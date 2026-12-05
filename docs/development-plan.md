@@ -10,3 +10,7 @@
 首版采用 Python / Django 模块化单体与服务端模板，本地开发使用 SQLite，部署目标为 PostgreSQL。共享教学、基础会计和财务分岗分别维护所属业务数据。
 
 A01 与 B01 的案例、分岗和评分采用 [工单 #1 定稿](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/1#issuecomment-4)。[工单 #2](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/2#issuecomment-6) 先交付建班、发布个人或小组任务、学生查看任务和教师反馈。用模拟班级完成演示和回归后，在工单 #5 安排试用班级和日期。两个里程碑当前均无截止日期。
+
+## 待排期
+
+历史数据导入与历史时间调整已纳入 [R-07、R-08](requirements.md#后续需求待选期)。先取一份历史数据样本确认字段映射和时间含义，再确定首批导入范围、验证预览、修订规则及实现版本。

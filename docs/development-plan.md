@@ -7,4 +7,6 @@
 
 两个实训模块共享班级、案例、任务与反馈，通过明确接口交换数据。先用最小教学案例验证流程，再依据课堂试用反馈安排扩展。
 
-技术栈、案例数据、评分细则、负责人和试用日期待确认。两个里程碑当前均无截止日期。
+首版采用 Python / Django 模块化单体与服务端模板，本地开发使用 SQLite，部署目标为 PostgreSQL。共享教学、基础会计和财务分岗分别维护所属业务数据。
+
+A01 与 B01 的案例、分岗和评分采用 [工单 #1 定稿](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/1#issuecomment-4)。[工单 #2](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/2#issuecomment-6) 先交付建班、发布个人或小组任务、学生查看任务和教师反馈。用模拟班级完成演示和回归后，在工单 #5 安排试用班级和日期。两个里程碑当前均无截止日期。

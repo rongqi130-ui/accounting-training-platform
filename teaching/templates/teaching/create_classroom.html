@@ -1,8 +1,10 @@
 {% extends "teaching/base.html" %}
 {% block title %}创建班级 · 会计实训{% endblock %}
 {% block content %}
-<p><a href="{% url 'dashboard' %}">返回工作台</a></p>
-<h1>创建班级</h1>
+<div class="page-heading">
+  <a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>
+  <h1>创建班级</h1>
+</div>
 <form class="panel narrow" method="post">
   {% csrf_token %}
   {{ form.as_p }}

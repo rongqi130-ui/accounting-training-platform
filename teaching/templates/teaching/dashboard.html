@@ -1,16 +1,29 @@
 {% extends "teaching/base.html" %}
+{% block title %}工作台 · 会计实训{% endblock %}
 {% block content %}
-<h1>我的教学与实训</h1>
+<div class="hero">
+  <div>
+    <h1>我的教学与实训</h1>
+    {% if can_create %}
+    <p>进入班级发布案例、跟进进度和评阅。</p>
+    {% else %}
+    <p>查看分配给你的任务及教师反馈。</p>
+    {% endif %}
+  </div>
+  {% if can_create %}<a class="button secondary" href="{% url 'create_classroom' %}">创建班级</a>{% endif %}
+</div>
 {% if can_create or classrooms %}
 <section>
-  <h2>我的班级</h2>
-  {% if can_create %}<a class="button" href="{% url 'create_classroom' %}">创建班级</a>{% endif %}
-  <ul>
-  {% for classroom in classrooms %}
-    <li><a href="{% url 'classroom' classroom.id %}">{{ classroom.name }}</a></li>
-  {% empty %}<li>暂无班级</li>
-  {% endfor %}
-  </ul>
+  <div class="section-heading"><h2>我的班级</h2>{% if classrooms %}<span class="meta">{{ classrooms|length }} 个班级</span>{% endif %}</div>
+  {% if classrooms %}
+  <div class="grid">
+    {% for classroom in classrooms %}
+    <a class="class-card" href="{% url 'classroom' classroom.id %}"><span>{{ classroom.name }}</span><span>进入班级 →</span></a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">暂无班级。创建班级后即可添加学生并发布案例。</p>
+  {% endif %}
 </section>
 {% endif %}
 {% if tasks or not can_create %}

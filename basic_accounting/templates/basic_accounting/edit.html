@@ -1,9 +1,11 @@
 {% extends "teaching/base.html" %}
 {% block title %}A01 凭证录入 · 会计实训{% endblock %}
 {% block content %}
-<p><a href="{% url 'task' task.id %}">返回实训任务</a></p>
-<h1>A01 凭证录入</h1>
-<p class="meta">期初银行存款借方 10,000.00 元，实收资本贷方 10,000.00 元。本期按教学简化口径处理。</p>
+<div class="page-heading">
+  <a class="back-link" href="{% url 'task' task.id %}">← 返回实训任务</a>
+  <h1>A01 凭证录入</h1>
+  <p class="meta">期初银行存款借方 10,000.00 元，实收资本贷方 10,000.00 元。本期按教学简化口径处理。</p>
+</div>
 <form method="post" novalidate>
   {% csrf_token %}
   {{ revision_form.non_field_errors }}
@@ -13,20 +15,22 @@
     <h2 id="source-{{ source.code }}">{{ source.code }} {{ source.documents }}</h2>
     <p>{{ source.description }}</p>
     {{ form.non_field_errors }}
-    <p>{{ form.memo.label_tag }}{{ form.memo }}{{ form.memo.errors }}</p>
+    <div class="form-field">{{ form.memo.label_tag }}{{ form.memo }}{{ form.memo.errors }}</div>
     <div class="grid">
       <div>
-        <p>{{ form.debit_account.label_tag }}{{ form.debit_account }}{{ form.debit_account.errors }}</p>
-        <p>{{ form.debit_amount.label_tag }}{{ form.debit_amount }}{{ form.debit_amount.errors }}</p>
+        <div class="form-field">{{ form.debit_account.label_tag }}{{ form.debit_account }}{{ form.debit_account.errors }}</div>
+        <div class="form-field">{{ form.debit_amount.label_tag }}{{ form.debit_amount }}{{ form.debit_amount.errors }}</div>
       </div>
       <div>
-        <p>{{ form.credit_account.label_tag }}{{ form.credit_account }}{{ form.credit_account.errors }}</p>
-        <p>{{ form.credit_amount.label_tag }}{{ form.credit_amount }}{{ form.credit_amount.errors }}</p>
+        <div class="form-field">{{ form.credit_account.label_tag }}{{ form.credit_account }}{{ form.credit_account.errors }}</div>
+        <div class="form-field">{{ form.credit_amount.label_tag }}{{ form.credit_amount }}{{ form.credit_amount.errors }}</div>
       </div>
     </div>
   </section>
   {% endfor %}
-  <button type="submit" name="action" value="submit">提交凭证并生成报表</button>
-  <button type="submit" class="secondary" name="action" value="save">保存草稿</button>
+  <div class="actions">
+    <button type="submit" name="action" value="submit">提交凭证并生成报表</button>
+    <button type="submit" class="secondary" name="action" value="save">保存草稿</button>
+  </div>
 </form>
 {% endblock %}

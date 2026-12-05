@@ -1,8 +1,13 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ classroom.name }} · 会计实训{% endblock %}
 {% block content %}
-<p><a href="{% url 'dashboard' %}">返回工作台</a></p>
-<h1>{{ classroom.name }}</h1>
+<div class="page-heading">
+  <a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>
+  <h1>{{ classroom.name }}</h1>
+</div>
+<nav class="jump-nav" aria-label="班级页面导航">
+  <a href="#publish">发布案例</a><a href="#roster">班级名单</a><a href="#progress">任务进度</a>
+</nav>
 <div class="grid">
   <section>
     <h2>创建小组</h2>
@@ -19,7 +24,7 @@
       <button type="submit">保存学生</button>
     </form>
   </section>
-  <section>
+  <section id="publish">
     <h2>发布案例</h2>
     <form method="post" action="{% url 'publish' classroom.id %}">
       {% csrf_token %}{{ publish_form.as_p }}
@@ -27,17 +32,23 @@
     </form>
   </section>
 </div>
-<section>
-  <h2>班级名单</h2>
-  <ul>
-  {% for enrollment in enrollments %}
-    <li>{{ enrollment.student }} · {{ enrollment.team|default:"未分组" }}</li>
-  {% empty %}<li>暂无学生</li>
-  {% endfor %}
-  </ul>
-</section>
-<section>
+<section id="progress">
   <h2>任务进度</h2>
   {% include "teaching/task_table.html" %}
+</section>
+<section id="roster">
+  <h2>班级名单</h2>
+  {% if enrollments %}
+  <div class="scroll-table">
+    <table>
+      <thead><tr><th scope="col">学生账号</th><th scope="col">小组</th></tr></thead>
+      <tbody>
+      {% for enrollment in enrollments %}
+        <tr><td>{{ enrollment.student }}</td><td>{{ enrollment.team|default:"未分组" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">暂无学生</p>{% endif %}
 </section>
 {% endblock %}

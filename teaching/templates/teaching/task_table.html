@@ -1,18 +1,23 @@
 {% if tasks %}
-<div class="scroll-table">
-<table>
-  <thead><tr><th>案例</th><th>班级</th><th>提交人或小组</th><th>发布时间</th><th>状态</th></tr></thead>
+<div class="scroll-table" tabindex="0" role="region" aria-label="实训任务列表">
+<table class="task-table">
+  <thead><tr><th scope="col">案例</th><th scope="col">班级</th><th scope="col">提交人或小组</th><th scope="col">发布时间</th><th scope="col">状态</th></tr></thead>
   <tbody>
   {% for task in tasks %}
   <tr>
-    <td><a href="{% url 'task' task.id %}">{{ task.publication.case }}</a></td>
+    <td><a class="table-link" href="{% url 'task' task.id %}">{{ task.publication.case.title }}</a>
+        <span class="table-note meta">{{ task.publication.case.code }} · {{ task.publication.case.get_mode_display }}</span></td>
     <td>{{ task.publication.classroom }}</td>
     <td>{{ task.recipient }}</td>
     <td>{{ task.publication.created_at|date:"Y-m-d H:i" }}</td>
-    <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{{ task.finance_exercise.get_stage_display }}{% else %}{{ task.get_status_display }}{% endif %}</td>
+    <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}
+        <span class="status status--{{ task.finance_exercise.stage }}">{{ task.finance_exercise.get_stage_display }}</span>
+        {% else %}
+        <span class="status status--{{ task.status }}">{{ task.get_status_display }}</span>
+        {% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p>暂无任务</p>{% endif %}
+{% else %}<p class="empty">暂无任务</p>{% endif %}

@@ -1,11 +1,22 @@
 {% extends "teaching/base.html" %}
-{% block title %}登录 · 会计实训{% endblock %}
+{% block title %}登录 · 大数据与会计综合实训{% endblock %}
+{% block body_class %}login-view{% endblock %}
 {% block content %}
-<h1>登录</h1>
-<form class="panel narrow" method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <input type="hidden" name="next" value="{{ next }}">
-  <button type="submit">登录</button>
-</form>
+<div class="login-shell">
+  <div class="login-intro">
+    <span class="brand-mark" aria-hidden="true">账</span>
+    <h1>大数据与会计<br>综合实训教学平台</h1>
+    <p>面向基础会计与财务分岗实训。</p>
+    <div class="ledger-illustration" aria-hidden="true"></div>
+  </div>
+  <div class="login-form">
+    <h2>登录</h2>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit">登录工作台</button>
+    </form>
+  </div>
+</div>
 {% endblock %}

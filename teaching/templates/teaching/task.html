@@ -1,9 +1,13 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ task.publication.case.title }} · 会计实训{% endblock %}
 {% block content %}
-<p>{% if teacher %}<a href="{% url 'classroom' task.publication.classroom_id %}">返回班级</a>{% else %}<a href="{% url 'dashboard' %}">返回工作台</a>{% endif %}</p>
-<h1>{{ task.publication.case.title }}</h1>
-<p class="meta">{{ task.publication.classroom }} · {{ task.recipient }} · {{ task.get_status_display }}</p>
+<div class="page-heading">
+  {% if teacher %}<a class="back-link" href="{% url 'classroom' task.publication.classroom_id %}">← 返回班级</a>
+  {% else %}<a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>{% endif %}
+  <h1>{{ task.publication.case.title }}</h1>
+  <p class="meta">{{ task.publication.case.code }} · {{ task.publication.classroom }} · {{ task.recipient }}</p>
+  <span class="status status--{{ task.status }}">{{ task.get_status_display }}</span>
+</div>
 <section>
   <h2>案例要求</h2>
   {% if structured %}
@@ -21,14 +25,15 @@
   {% if events %}
     <ol class="history">
       {% for event in events %}
-        <li><strong>{{ event.get_status_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
+        <li><span class="status status--{{ event.status }}">{{ event.get_status_display }}</span>
+        <span class="meta">{{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}</span>
         {% if event.body %}{{ event.body|linebreaks }}{% endif %}
         {% if event.voucher_submission %}
           <a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a>
         {% endif %}</li>
       {% endfor %}
     </ol>
-  {% else %}<p>暂无记录</p>{% endif %}
+  {% else %}<p class="empty">暂无记录</p>{% endif %}
 </section>
 {% if can_submit or can_review %}
 <section>
@@ -36,14 +41,16 @@
   <form method="post">
     {% csrf_token %}
     {{ form.non_field_errors }}{{ form.revision.errors }}{{ form.revision }}
-    <p><label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
-    {{ form.body.errors }}{{ form.body }}</p>
+    <div class="form-field"><label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
+    {{ form.body.errors }}{{ form.body }}</div>
+    <div class="actions">
     {% if can_submit %}
       <button type="submit" name="action" value="submit">提交作答</button>
     {% else %}
       <button type="submit" name="action" value="approve">通过</button>
       <button class="secondary" type="submit" name="action" value="return">退回修改</button>
     {% endif %}
+    </div>
   </form>
 </section>
 {% endif %}

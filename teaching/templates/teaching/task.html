@@ -9,6 +9,9 @@
   {% if structured %}
     <p>根据三张模拟原始单据填制记账凭证。提交后查看总账、试算平衡表、简式利润表和资产负债表。</p>
     {% if can_edit_vouchers %}<a class="button" href="{% url 'basic_accounting:edit' task.id %}">录入或修改凭证</a>{% endif %}
+  {% elif role_based %}
+    {{ task.publication.case.instructions|linebreaks }}
+    <a class="button" href="{% url 'finance_roles:workbench' task.id %}">进入分岗工作台</a>
   {% else %}
     {{ task.publication.case.instructions|linebreaks }}
   {% endif %}

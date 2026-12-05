@@ -9,7 +9,7 @@
     <td>{{ task.publication.classroom }}</td>
     <td>{{ task.recipient }}</td>
     <td>{{ task.publication.created_at|date:"Y-m-d H:i" }}</td>
-    <td>{{ task.get_status_display }}</td>
+    <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{{ task.finance_exercise.get_stage_display }}{% else %}{{ task.get_status_display }}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

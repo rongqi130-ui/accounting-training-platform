@@ -1,0 +1,81 @@
+{% extends "teaching/base.html" %}
+{% block title %}B01 财务分岗实训{% endblock %}
+{% block content %}
+<p><a href="{% url 'task' task.id %}">返回任务与教师评阅</a></p>
+<h1>B01 财务分岗实训</h1>
+<p class="meta">{{ task.publication.classroom }} · {{ task.team }} · {% if exercise %}{{ exercise.get_stage_display }}{% else %}待教师分配岗位{% endif %}</p>
+<div class="grid">
+  <section>
+    <h2>案例资料</h2>
+    <p>{{ request_reference }} 模拟付款申请为清偿已入账应付账款 {{ payable|floatformat:2 }} 元。</p>
+    <p>期初银行存款 {{ opening_bank|floatformat:2 }} 元，应付账款 {{ payable|floatformat:2 }} 元，实收资本 {{ opening_capital|floatformat:2 }} 元。</p>
+    <p>{{ receipt_reference }} 为审核通过后使用的模拟付款回执。</p>
+  </section>
+  <section>
+    <h2>岗位分配</h2>
+    {% if exercise %}
+      <dl><dt>制单岗</dt><dd>{{ exercise.maker }}</dd><dt>审核岗</dt><dd>{{ exercise.reviewer }}</dd><dt>出纳岗</dt><dd>{{ exercise.cashier }}</dd></dl>
+    {% else %}
+      <p>教师为本小组选择三位不同的学生，分别担任制单、审核和出纳。</p>
+    {% endif %}
+  </section>
+</div>
+{% if application %}
+<section>
+  <h2>当前付款申请</h2>
+  <p>用途：{{ application.purpose }}<br>金额：{{ application.amount|floatformat:2 }} 元</p>
+  <p>模拟附件说明：{{ application.supporting_note|default:"未填写" }}</p>
+</section>
+{% endif %}
+{% if form %}
+<section>
+  <h2>{% if "assign" in actions %}分配岗位{% elif "apply" in actions %}填写付款申请{% elif "pay" in actions %}登记模拟回执{% elif "supplement" in actions %}补充教师要求的说明{% else %}审核付款申请{% endif %}</h2>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    {% if "assign" in actions %}
+      <button name="action" value="assign">保存岗位</button>
+    {% elif "apply" in actions %}
+      <button name="action" value="apply">提交审核</button>
+    {% elif "pay" in actions %}
+      <button name="action" value="pay">登记模拟付款</button>
+    {% elif "supplement" in actions %}
+      <button name="action" value="supplement">重新提交教师评阅</button>
+    {% elif "authorize" in actions %}
+      <button name="action" value="authorize">审核通过</button>
+      <button class="secondary" name="action" value="return">退回制单岗</button>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{% if posting %}
+<section>
+  <h2>模拟付款账务结果</h2>
+  <p>回执 {{ posting.receipt_reference }} · {{ posting.handoff.actor }} · {{ posting.handoff.created_at|date:"Y-m-d H:i" }}</p>
+  <div class="scroll-table"><table>
+    <thead><tr><th>科目</th><th>借方（元）</th><th>贷方（元）</th><th>付款后余额（元）</th></tr></thead>
+    <tbody>
+      <tr><td>应付账款</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>—</td><td>{{ posting.payable_balance|floatformat:2 }}</td></tr>
+      <tr><td>银行存款</td><td>—</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>{{ posting.bank_balance|floatformat:2 }}</td></tr>
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>岗位交接记录</h2>
+  {% if history %}
+    <ol class="history">
+      {% for event in history %}
+        <li><strong>{{ event.get_action_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
+          <p>状态：{{ event.get_stage_display }}</p>
+          {% if event.note %}{{ event.note|linebreaks }}{% endif %}
+          {% if event.application %}
+            <p>{{ event.application.purpose }} · {{ event.application.amount|floatformat:2 }} 元</p>
+            <p>模拟附件说明：{{ event.application.supporting_note|default:"未填写" }}</p>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}<p>暂无交接记录</p>{% endif %}
+</section>
+{% endblock %}

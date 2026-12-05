@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from basic_accounting.case_a01 import is_a01
+from finance_roles.case_b01 import is_b01
 
 from .forms import ClassroomForm, EnrollmentForm, PublishForm, TaskActionForm, TeamForm
 from .models import Classroom, Task
@@ -22,7 +23,7 @@ def dashboard(request):
         "classrooms": request.user.owned_classrooms.order_by("name"),
         "tasks": visible_tasks(request.user).exclude(
             publication__classroom__teacher=request.user
-        ).order_by("-publication__created_at", "id"),
+        ).select_related("finance_exercise").order_by("-publication__created_at", "id"),
         "can_create": request.user.groups.filter(name=TEACHER_GROUP).exists(),
     })
 
@@ -46,7 +47,7 @@ def classroom_page(request, classroom, *, team_form=None, enrollment_form=None, 
         "classroom": classroom,
         "teams": classroom.teams.order_by("name"),
         "enrollments": classroom.enrollments.select_related("student", "team").order_by("student__username"),
-        "tasks": visible_tasks(request.user).filter(publication__classroom=classroom)
+        "tasks": visible_tasks(request.user).filter(publication__classroom=classroom).select_related("finance_exercise")
         .order_by("-publication__created_at", "id"),
         "team_form": team_form if team_form is not None else TeamForm(),
         "enrollment_form": enrollment_form if enrollment_form is not None else EnrollmentForm(classroom),
@@ -120,7 +121,10 @@ def task_detail(request, task_id):
     task = get_object_or_404(visible_tasks(request.user), pk=task_id)
     teacher = task.publication.classroom.teacher_id == request.user.pk
     structured = is_a01(task.publication.case)
+    role_based = is_b01(task.publication.case)
     can_submit = not teacher and task.status in (Task.Status.PENDING, Task.Status.RETURNED)
+    if request.method == "POST" and role_based and not teacher:
+        return redirect("finance_roles:workbench", task_id=task_id)
     if request.method == "POST" and structured and not teacher:
         if can_submit:
             return redirect("basic_accounting:edit", task_id=task_id)
@@ -149,6 +153,7 @@ def task_detail(request, task_id):
         "teacher": teacher,
         "can_review": teacher and task.status == Task.Status.SUBMITTED,
         "structured": structured,
+        "role_based": role_based,
         "can_edit_vouchers": structured and can_submit,
-        "can_submit": can_submit and not structured,
+        "can_submit": can_submit and not (structured or role_based),
     })

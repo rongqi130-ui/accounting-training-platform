@@ -15,6 +15,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "teaching",
+    "basic_accounting",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

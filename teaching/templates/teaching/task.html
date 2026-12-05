@@ -6,7 +6,12 @@
 <p class="meta">{{ task.publication.classroom }} · {{ task.recipient }} · {{ task.get_status_display }}</p>
 <section>
   <h2>案例要求</h2>
-  {{ task.publication.case.instructions|linebreaks }}
+  {% if structured %}
+    <p>根据三张模拟原始单据填制记账凭证。提交后查看总账、试算平衡表、简式利润表和资产负债表。</p>
+    {% if can_edit_vouchers %}<a class="button" href="{% url 'basic_accounting:edit' task.id %}">录入或修改凭证</a>{% endif %}
+  {% else %}
+    {{ task.publication.case.instructions|linebreaks }}
+  {% endif %}
 </section>
 <section>
   <h2>作答与反馈记录</h2>
@@ -14,7 +19,10 @@
     <ol class="history">
       {% for event in events %}
         <li><strong>{{ event.get_status_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
-        {% if event.body %}{{ event.body|linebreaks }}{% endif %}</li>
+        {% if event.body %}{{ event.body|linebreaks }}{% endif %}
+        {% if event.voucher_submission %}
+          <a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a>
+        {% endif %}</li>
       {% endfor %}
     </ol>
   {% else %}<p>暂无记录</p>{% endif %}

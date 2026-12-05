@@ -81,4 +81,4 @@ def record_task_action(task_id, actor, action, body, revision):
         raise ValidationError("当前角色或任务状态不支持这项操作。")
 
     Task.objects.filter(pk=task.pk).update(status=next_status, revision=revision + 1)
-    TaskEvent.objects.create(task=task, actor=actor, status=next_status, body=body)
+    return TaskEvent.objects.create(task=task, actor=actor, status=next_status, body=body)

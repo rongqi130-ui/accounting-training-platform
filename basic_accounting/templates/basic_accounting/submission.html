@@ -1,0 +1,60 @@
+{% extends "teaching/base.html" %}
+{% block title %}A01 账簿与报表 · 会计实训{% endblock %}
+{% block content %}
+<p><a href="{% url 'task' task.id %}">返回作答与反馈记录</a></p>
+<h1>A01 账簿与报表</h1>
+<p class="meta">{{ entry.event.actor }} · 提交于 {{ entry.event.created_at|date:"Y-m-d H:i" }} · 金额单位：元</p>
+<p><a href="#vouchers">凭证</a>　<a href="#ledger">总账</a>　<a href="#trial">试算平衡表</a>　<a href="#income">简式利润表</a>　<a href="#balance">简式资产负债表</a></p>
+<section id="vouchers">
+  <h2>记账凭证</h2>
+  <div class="scroll-table"><table>
+    <thead><tr><th>原始单据编号</th><th>摘要</th><th>借方科目</th><th>贷方科目</th><th>金额</th></tr></thead>
+    <tbody>{% for voucher in vouchers %}
+      <tr><td>{{ voucher.source.code }}</td><td>{{ voucher.memo }}</td><td>{{ voucher.debit }}</td><td>{{ voucher.credit }}</td><td>{{ voucher.amount|floatformat:"2g" }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+<section id="ledger">
+  <h2>总账</h2>
+  {% for row in reports.accounts %}
+    <details>
+      <summary>{{ row.code }} {{ row.name }}：期末{{ row.ending_side }} {{ row.ending_amount|floatformat:"2g" }}</summary>
+      <div class="scroll-table"><table>
+        <thead><tr><th>编号</th><th>摘要</th><th>借方</th><th>贷方</th><th>方向</th><th>余额</th></tr></thead>
+        <tbody>
+          <tr><td>—</td><td>期初余额</td><td>—</td><td>—</td><td>{{ row.opening_side }}</td><td>{{ row.opening_amount|floatformat:"2g" }}</td></tr>
+          {% for entry in row.entries %}
+            <tr><td>{{ entry.voucher }}</td><td>{{ entry.memo }}</td><td>{{ entry.debit|floatformat:"2g" }}</td><td>{{ entry.credit|floatformat:"2g" }}</td><td>{{ entry.balance_side }}</td><td>{{ entry.balance|floatformat:"2g" }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </details>
+  {% endfor %}
+</section>
+<section id="trial">
+  <h2>科目试算平衡表</h2>
+  <div class="scroll-table"><table>
+    <thead><tr><th>科目</th><th>期初借方</th><th>期初贷方</th><th>本期借方</th><th>本期贷方</th><th>期末借方</th><th>期末贷方</th></tr></thead>
+    <tbody>{% for row in reports.accounts %}
+      <tr><td>{{ row.name }}</td>{% include "basic_accounting/trial_amounts.html" %}</tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th scope="row">合计</th>{% include "basic_accounting/trial_amounts.html" with row=reports.totals %}</tr></tfoot>
+  </table></div>
+</section>
+<div class="grid">
+  <section id="income">
+    <h2>简式利润表</h2>
+    <table><thead><tr><th>项目</th><th>本期金额</th></tr></thead>
+      <tbody>{% for name, amount in reports.income %}<tr><td>{{ name }}</td><td>{{ amount|floatformat:"2g" }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section id="balance">
+    <h2>简式资产负债表</h2>
+    <table><thead><tr><th>项目</th><th>期末金额</th></tr></thead><tbody>
+      {% for name, amount in reports.assets %}<tr><td>{{ name }}</td><td>{{ amount|floatformat:"2g" }}</td></tr>{% endfor %}
+      {% for name, amount in reports.equity %}<tr><td>{{ name }}</td><td>{{ amount|floatformat:"2g" }}</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+<p class="meta">本案例暂不考虑税额及期末结转。试算平衡表列示结转前余额，资产负债表教学展示将本期净利润计入所有者权益。</p>
+{% endblock %}

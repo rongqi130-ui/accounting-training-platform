@@ -118,7 +118,9 @@ class TeachingFlowTests(TestCase):
         self.assertFalse(self.classroom.enrollments.filter(student=self.students[6]).exists())
 
     def test_return_resubmit_and_approval_preserve_history_and_reject_stale_retries(self):
-        self.publish_case("A01")
+        Case.objects.create(code="TEXT", title="文本实训", instructions="文本作答",
+                            mode=Case.Mode.INDIVIDUAL)
+        self.publish_case("TEXT")
         student = self.students[0]
         task = Task.objects.get(student=student)
         url = reverse("task", args=[task.pk])

@@ -8,6 +8,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from basic_accounting.case_a01 import is_a01
+
 from .forms import ClassroomForm, EnrollmentForm, PublishForm, TaskActionForm, TeamForm
 from .models import Classroom, Task
 from .services import TEACHER_GROUP, publish_tasks, record_task_action, save_enrollment, visible_tasks
@@ -117,6 +119,12 @@ def publish(request, classroom_id):
 def task_detail(request, task_id):
     task = get_object_or_404(visible_tasks(request.user), pk=task_id)
     teacher = task.publication.classroom.teacher_id == request.user.pk
+    structured = is_a01(task.publication.case)
+    can_submit = not teacher and task.status in (Task.Status.PENDING, Task.Status.RETURNED)
+    if request.method == "POST" and structured and not teacher:
+        if can_submit:
+            return redirect("basic_accounting:edit", task_id=task_id)
+        return redirect("task", task_id=task_id)
     form = TaskActionForm(
         request.POST if request.method == "POST" else None,
         initial={"revision": task.revision},
@@ -136,9 +144,11 @@ def task_detail(request, task_id):
             return redirect("task", task_id=task_id)
     return render(request, "teaching/task.html", {
         "task": task,
-        "events": task.events.select_related("actor"),
+        "events": task.events.select_related("actor", "voucher_submission"),
         "form": form,
         "teacher": teacher,
         "can_review": teacher and task.status == Task.Status.SUBMITTED,
-        "can_submit": not teacher and task.status in (Task.Status.PENDING, Task.Status.RETURNED),
+        "structured": structured,
+        "can_edit_vouchers": structured and can_submit,
+        "can_submit": can_submit and not structured,
     })

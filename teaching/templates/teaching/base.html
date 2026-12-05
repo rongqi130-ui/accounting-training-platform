@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}会计实训{% endblock %}</title>
+  <style>
+    :root { color-scheme: light; color: #202d29; background: #f5f7f4; font: 16px/1.6 system-ui, sans-serif; }
+    body { margin: 0; }
+    header { background: #183a31; color: white; }
+    header div, main { max-width: 72rem; margin: auto; padding: 1rem clamp(1rem, 4vw, 2rem); }
+    header div { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    header a { color: white; font-weight: 700; text-decoration: none; margin-right: auto; }
+    header button { background: white; color: #183a31; }
+    main { padding-block: 2rem; }
+    a { color: #166149; text-underline-offset: .2em; }
+    h1, h2 { line-height: 1.2; }
+    h1 { margin: .15em 0 .75em; }
+    h2 { font-size: 1.2rem; margin-top: 0; }
+    section, .panel { background: white; border: 1px solid #d9e3da; border-radius: .55rem; padding: 1.25rem; margin-bottom: 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+    .narrow { max-width: 30rem; }
+    form p { margin: .65rem 0; }
+    form p label { display: block; font-weight: 600; }
+    input, select, textarea, button { font: inherit; }
+    input:not([type=hidden]), select, textarea { width: 100%; box-sizing: border-box; border: 1px solid #85988d; border-radius: .35rem; padding: .5rem .65rem; background: white; }
+    textarea { min-height: 8rem; }
+    button, .button { display: inline-block; background: #20634d; color: white; border: 1px solid transparent; border-radius: .35rem; padding: .42rem .85rem; text-decoration: none; cursor: pointer; }
+    .secondary { color: #234a3b; background: white; border-color: #85988d; }
+    :focus-visible { outline: 3px solid #a76526; outline-offset: 3px; }
+    .errorlist, .error { color: #952c22; }
+    .messages { padding: .75rem 1rem .75rem 2rem; background: #eaf1e8; border-radius: .35rem; }
+    .scroll-table { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    td, th { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid #e3eae3; }
+    .history { padding-left: 1.25rem; }
+    .history li { margin-bottom: 1rem; }
+    .history p { margin: .25rem 0; overflow-wrap: anywhere; }
+    .meta { color: #4f645a; }
+  </style>
+</head>
+<body>
+<header><div>
+  <a href="{% url 'dashboard' %}">会计综合实训教学平台</a>
+  {% if user.is_authenticated %}
+    <span>{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">退出</button></form>
+  {% endif %}
+</div></header>
+<main>
+  {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

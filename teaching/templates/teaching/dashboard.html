@@ -1,0 +1,22 @@
+{% extends "teaching/base.html" %}
+{% block content %}
+<h1>我的教学与实训</h1>
+{% if can_create or classrooms %}
+<section>
+  <h2>我的班级</h2>
+  {% if can_create %}<a class="button" href="{% url 'create_classroom' %}">创建班级</a>{% endif %}
+  <ul>
+  {% for classroom in classrooms %}
+    <li><a href="{% url 'classroom' classroom.id %}">{{ classroom.name }}</a></li>
+  {% empty %}<li>暂无班级</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if tasks or not can_create %}
+<section>
+  <h2>我的实训任务</h2>
+  {% include "teaching/task_table.html" %}
+</section>
+{% endif %}
+{% endblock %}

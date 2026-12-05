@@ -1,0 +1,84 @@
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
+
+from .models import Case, Classroom, Enrollment, Publication, Task, TaskEvent
+
+TEACHER_GROUP = "teachers"
+
+
+def visible_tasks(user):
+    memberships = Enrollment.objects.filter(
+        student=user, classroom_id=OuterRef("publication__classroom_id")
+    )
+    return Task.objects.filter(
+        Q(publication__classroom__teacher=user)
+        | (Q(student=user) & Exists(memberships))
+        | Exists(memberships.filter(team_id=OuterRef("team_id")))
+    ).select_related("publication__classroom", "publication__case", "student", "team")
+
+
+@transaction.atomic
+def save_enrollment(classroom, student, team):
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    enrollment, created = classroom.enrollments.get_or_create(
+        student=student, defaults={"team": team}
+    )
+    if not created and enrollment.team_id == (team.pk if team else None):
+        return
+    if (not created or team) and classroom.publications.filter(case__mode=Case.Mode.TEAM).exists():
+        raise ValidationError("已发布小组任务，本班学生的分组已锁定。")
+    if created:
+        return
+    enrollment.team = team
+    enrollment.save(update_fields=["team"])
+
+
+@transaction.atomic
+def publish_tasks(classroom, case, request_key):
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    publication, created = Publication.objects.get_or_create(
+        request_key=request_key, defaults={"classroom": classroom, "case": case}
+    )
+    if not created:
+        if publication.classroom_id != classroom.pk or publication.case_id != case.pk:
+            raise ValidationError("发布表单已失效，请刷新页面后重试。")
+        return
+    enrollments = list(classroom.enrollments.values_list("student_id", "team_id"))
+    if not enrollments:
+        raise ValidationError("请先添加学生。")
+    if case.mode == Case.Mode.TEAM:
+        team_sizes = dict.fromkeys(classroom.teams.values_list("id", flat=True), 0)
+        for _, team_id in enrollments:
+            if team_id not in team_sizes:
+                raise ValidationError("请先为每位学生分配本班小组。")
+            team_sizes[team_id] += 1
+        if any(size != 3 for size in team_sizes.values()):
+            raise ValidationError("分岗案例要求每个小组恰好有三名学生。")
+        recipients = [{"team_id": team_id} for team_id in team_sizes]
+    else:
+        recipients = [{"student_id": student_id} for student_id, _ in enrollments]
+
+    Task.objects.bulk_create(Task(publication=publication, **recipient) for recipient in recipients)
+
+
+@transaction.atomic
+def record_task_action(task_id, actor, action, body, revision):
+    task = visible_tasks(actor).select_for_update(of=("self",)).get(pk=task_id)
+    teacher = task.publication.classroom.teacher_id == actor.pk
+    status = Task.Status
+    if revision != task.revision:
+        raise ValidationError("任务已更新，请查看最新记录后重新操作。")
+    if not teacher and action == "submit" and task.status in (status.PENDING, status.RETURNED):
+        if not body:
+            raise ValidationError("请填写实训作答。")
+        next_status = status.SUBMITTED
+    elif teacher and task.status == status.SUBMITTED and action in ("return", "approve"):
+        if action == "return" and not body:
+            raise ValidationError("退回任务时须填写理由。")
+        next_status = status.RETURNED if action == "return" else status.APPROVED
+    else:
+        raise ValidationError("当前角色或任务状态不支持这项操作。")
+
+    Task.objects.filter(pk=task.pk).update(status=next_status, revision=revision + 1)
+    TaskEvent.objects.create(task=task, actor=actor, status=next_status, body=body)

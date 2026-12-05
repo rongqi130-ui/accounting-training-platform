@@ -1,0 +1,39 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ task.publication.case.title }} · 会计实训{% endblock %}
+{% block content %}
+<p>{% if teacher %}<a href="{% url 'classroom' task.publication.classroom_id %}">返回班级</a>{% else %}<a href="{% url 'dashboard' %}">返回工作台</a>{% endif %}</p>
+<h1>{{ task.publication.case.title }}</h1>
+<p class="meta">{{ task.publication.classroom }} · {{ task.recipient }} · {{ task.get_status_display }}</p>
+<section>
+  <h2>案例要求</h2>
+  {{ task.publication.case.instructions|linebreaks }}
+</section>
+<section>
+  <h2>作答与反馈记录</h2>
+  {% if events %}
+    <ol class="history">
+      {% for event in events %}
+        <li><strong>{{ event.get_status_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
+        {% if event.body %}{{ event.body|linebreaks }}{% endif %}</li>
+      {% endfor %}
+    </ol>
+  {% else %}<p>暂无记录</p>{% endif %}
+</section>
+{% if can_submit or can_review %}
+<section>
+  <h2>{% if can_submit %}提交实训{% else %}教师评阅{% endif %}</h2>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}{{ form.revision.errors }}{{ form.revision }}
+    <p><label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
+    {{ form.body.errors }}{{ form.body }}</p>
+    {% if can_submit %}
+      <button type="submit" name="action" value="submit">提交作答</button>
+    {% else %}
+      <button type="submit" name="action" value="approve">通过</button>
+      <button class="secondary" type="submit" name="action" value="return">退回修改</button>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

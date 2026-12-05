@@ -1,0 +1,11 @@
+{% extends "teaching/base.html" %}
+{% block title %}登录 · 会计实训{% endblock %}
+{% block content %}
+<h1>登录</h1>
+<form class="panel narrow" method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit">登录</button>
+</form>
+{% endblock %}

@@ -8,7 +8,29 @@
 | 基础会计实训 | 原始单据识读、凭证录入校验、账簿与试算平衡 |
 | 财务分岗实训 | 制单、审核、出纳交接、退回重提与操作留痕 |
 
-项目处于初始化阶段。v0.1.0 计划完成上述功能并开展课堂试用。v0.2.0 根据试用反馈确定扩展范围。
+v0.1.0 开发中。共享教学已支持班级、小组、案例发布、作答、退回重提和评阅。A01 和 B01 目前以文本作答演示教学流程。凭证、账簿和分岗位业务分别由 #3、#4 实现。
+
+## 本地运行
+
+在 PowerShell 中运行，使用 Python 3.10 或更新版本及 Django 5.2。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py seed_demo
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+```
+
+在 [本地教学平台](http://127.0.0.1:8000/) 登录。创建演示数据时输入的密码用于本地演示账号。
+
+- 用 `demo_teacher` 登录，进入会计实训一班，发布 A01 个人任务和 B01 小组任务。
+- 用 `demo_student01` 登录，提交个人或第一组的文字作答。第一组的 `demo_student02` 能看到组内作答，第二组的 `demo_student04` 只看到自己和本组的任务。
+- 切回教师账号，在任务详情中退回或通过。退回需要填写理由，学生重提后仍可查看历次作答和反馈。
+
+演示命令同时创建会计实训二班及其独立教师账号 `demo_other_teacher`。发布按当时的名单生成任务，小组案例要求每位学生已分组且每组恰好三人。首个小组任务发布后锁定分组，避免事后变更分组带来历史作答访问变化。
+
+使用 `.\.venv\Scripts\python.exe manage.py test` 运行共享教学回归测试。
 
 ## 开发文档
 

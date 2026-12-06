@@ -1,0 +1,45 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ attempt.case.code }} 评分结果 · 自主实训{% endblock %}
+{% block content %}
+<div class="hero">
+  <div>
+    <h1>{{ attempt.case.code }} 评分结果</h1>
+    <p>个人账套 #{{ attempt.pk }} · {{ attempt.completed_at|date:"Y-m-d H:i" }} · 自主实训成绩</p>
+  </div>
+  <span class="status status--approved">{{ attempt.score }} / 100 分</span>
+</div>
+<nav class="jump-nav" aria-label="评分结果操作">
+  <a class="button secondary" href="{% url 'practice:history' %}">查看历史记录</a>
+  <form method="post" action="{% url 'practice:start' attempt.case_id %}">
+    {% csrf_token %}<button type="submit">再练一次</button>
+  </form>
+</nav>
+<section>
+  <h2>评分明细</h2>
+  <div class="grid">
+    {% for item in attempt.grading.items %}
+    <div class="class-card"><span>{{ item.label }}</span><span>{{ item.score }} / {{ item.maximum }}</span></div>
+    {% endfor %}
+  </div>
+  <p class="meta">摘要按是否填写计分。凭证科目和金额、科目发生额和余额按参考结果核对。</p>
+</section>
+<section>
+  <h2>参考分录与得分</h2>
+  <div class="scroll-table" role="region" aria-label="参考分录" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">单据</th><th scope="col">借方</th><th scope="col">贷方</th><th scope="col">金额（元）</th><th scope="col">得分</th></tr></thead>
+    <tbody>
+      {% for entry in attempt.grading.entries %}
+      <tr><th scope="row">{{ entry.code }}</th><td>{{ entry.debit }}</td><td>{{ entry.credit }}</td>
+          <td>{{ entry.amount|floatformat:"2g" }}</td><td>{{ entry.points }} / 15</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <details>
+    <summary>各科目发生额与余额得分</summary>
+    <ul>{% for account in attempt.grading.accounts %}<li>{{ account.name }}：{{ account.points }} / 6</li>{% endfor %}</ul>
+  </details>
+</section>
+{% include "basic_accounting/report_content.html" %}
+{% endblock %}

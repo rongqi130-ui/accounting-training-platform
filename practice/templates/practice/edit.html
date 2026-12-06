@@ -1,0 +1,24 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ attempt.case.code }} 凭证录入 · 自主实训{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
+  <h1>{{ attempt.case.code }} 凭证录入</h1>
+  <p class="meta">{{ attempt.case.title }} · 个人账套 #{{ attempt.pk }}</p>
+  <span class="status">进行中</span>
+</div>
+<section>
+  <h2>期初余额</h2>
+  <p>银行存款借方 {{ attempt.opening_balances.1002|floatformat:"2g" }} 元，实收资本贷方 {{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }} 元。录入三张凭证后提交评分；离开前可保存进度。</p>
+</section>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {{ revision.non_field_errors }}
+  {{ revision.revision }}{{ revision.revision.errors }}
+  {% include "basic_accounting/voucher_fields.html" %}
+  <div class="actions">
+    <button type="submit" name="action" value="submit">提交并评分</button>
+    <button type="submit" class="secondary" name="action" value="save">保存进度并返回</button>
+  </div>
+</form>
+{% endblock %}

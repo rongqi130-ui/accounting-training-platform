@@ -1,0 +1,35 @@
+{% extends "teaching/base.html" %}
+{% block title %}历史记录 · 自主实训{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
+  <h1>历史记录</h1>
+</div>
+<section>
+  <h2>已完成的练习</h2>
+  {% if page.object_list %}
+  <div class="scroll-table" role="region" aria-label="个人实训历史" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">案例</th><th scope="col">提交时间</th><th scope="col">得分</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for attempt in page %}
+        <tr>
+          <td>{{ attempt.case.code }} · {{ attempt.case.title }}</td>
+          <td>{{ attempt.completed_at|date:"Y-m-d H:i" }}</td>
+          <td><span class="status status--approved">{{ attempt.score }} / 100</span></td>
+          <td><a class="table-link" href="{% url 'practice:result' attempt.pk %}">查看结果</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.has_other_pages %}
+  <nav class="actions" aria-label="历史记录分页">
+    {% if page.has_previous %}<a class="button secondary small" href="?page={{ page.previous_page_number }}">上一页</a>{% endif %}
+    <span class="meta">第 {{ page.number }} 页，共 {{ page.paginator.num_pages }} 页</span>
+    {% if page.has_next %}<a class="button secondary small" href="?page={{ page.next_page_number }}">下一页</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}<p class="empty">暂无已完成的练习。</p>{% endif %}
+</section>
+{% endblock %}

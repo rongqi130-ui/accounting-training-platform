@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django import forms
 
-from .case_a01 import ACCOUNTS
+from .case_a01 import ACCOUNTS, SOURCES
 
 
 class RevisionForm(forms.Form):
@@ -46,3 +46,13 @@ class VoucherForm(forms.Form):
             field: format(value, ".2f") if isinstance(value, Decimal) else value
             for field, value in self.cleaned_data.items()
         }
+
+
+def voucher_forms(data, vouchers, *, submitting):
+    return [
+        (source, VoucherForm(
+            data, prefix=source.code, initial=vouchers.get(source.code, {}),
+            submitting=submitting,
+        ))
+        for source in SOURCES
+    ]

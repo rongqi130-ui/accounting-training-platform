@@ -1,0 +1,23 @@
+{% extends "teaching/base.html" %}
+{% block title %}自主实训中心 · 会计实训{% endblock %}
+{% block content %}
+<div class="hero">
+  <div><h1>自主实训中心</h1><p>自选案例，保存进度，提交后查看个人评分。</p></div>
+  <a class="button secondary" href="{% url 'practice:catalog' %}">选择案例</a>
+</div>
+<nav class="jump-nav" aria-label="自主实训导航">
+  <a href="{% url 'practice:history' %}">历史记录</a>
+</nav>
+<section>
+  <h2>进行中</h2>
+  {% if drafts %}
+  <div class="grid">
+    {% for draft in drafts %}
+    <a class="class-card" href="{% url 'practice:edit' draft.pk %}">
+      <span>{{ draft.case.code }} · {{ draft.case.title }}</span><span>继续练习</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}<p class="empty">暂无进行中的练习。</p>{% endif %}
+</section>
+{% endblock %}

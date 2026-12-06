@@ -10,24 +10,7 @@
   {% csrf_token %}
   {{ revision_form.non_field_errors }}
   {% for field in revision_form %}{{ field }}{{ field.errors }}{% endfor %}
-  {% for source, form in rows %}
-  <section aria-labelledby="source-{{ source.code }}">
-    <h2 id="source-{{ source.code }}">{{ source.code }} {{ source.documents }}</h2>
-    <p>{{ source.description }}</p>
-    {{ form.non_field_errors }}
-    <div class="form-field">{{ form.memo.label_tag }}{{ form.memo }}{{ form.memo.errors }}</div>
-    <div class="grid">
-      <div>
-        <div class="form-field">{{ form.debit_account.label_tag }}{{ form.debit_account }}{{ form.debit_account.errors }}</div>
-        <div class="form-field">{{ form.debit_amount.label_tag }}{{ form.debit_amount }}{{ form.debit_amount.errors }}</div>
-      </div>
-      <div>
-        <div class="form-field">{{ form.credit_account.label_tag }}{{ form.credit_account }}{{ form.credit_account.errors }}</div>
-        <div class="form-field">{{ form.credit_amount.label_tag }}{{ form.credit_amount }}{{ form.credit_amount.errors }}</div>
-      </div>
-    </div>
-  </section>
-  {% endfor %}
+  {% include "basic_accounting/voucher_fields.html" %}
   <div class="actions">
     <button type="submit" name="action" value="submit">提交凭证并生成报表</button>
     <button type="submit" class="secondary" name="action" value="save">保存草稿</button>

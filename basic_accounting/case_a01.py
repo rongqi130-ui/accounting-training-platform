@@ -41,11 +41,25 @@ def side(value):
     return "平"
 
 
-def build_reports(vouchers):
+def voucher_rows(vouchers):
+    return [
+        {
+            "source": source,
+            "memo": vouchers[source.code]["memo"],
+            "debit": ACCOUNTS[vouchers[source.code]["debit_account"]],
+            "credit": ACCOUNTS[vouchers[source.code]["credit_account"]],
+            "amount": vouchers[source.code]["debit_amount"],
+        }
+        for source in SOURCES
+    ]
+
+
+def build_reports(vouchers, opening=None):
+    opening = OPENING if opening is None else opening
     ledger = defaultdict(list)
     debits = defaultdict(lambda: ZERO)
     credits = defaultdict(lambda: ZERO)
-    balances = {code: OPENING.get(code, ZERO) for code in ACCOUNTS}
+    balances = {code: Decimal(opening.get(code, ZERO)) for code in ACCOUNTS}
 
     for source in SOURCES:
         voucher = vouchers[source.code]
@@ -65,11 +79,11 @@ def build_reports(vouchers):
     accounts = []
     columns = ("opening_debit", "opening_credit", "debit", "credit", "ending_debit", "ending_credit")
     for code, label in ACCOUNTS.items():
-        opening, ending = OPENING.get(code, ZERO), balances[code]
+        beginning, ending = Decimal(opening.get(code, ZERO)), balances[code]
         accounts.append({
             "code": code, "name": label, "entries": ledger[code],
-            "opening_side": side(opening), "opening_amount": abs(opening),
-            "opening_debit": max(opening, ZERO), "opening_credit": max(-opening, ZERO),
+            "opening_side": side(beginning), "opening_amount": abs(beginning),
+            "opening_debit": max(beginning, ZERO), "opening_credit": max(-beginning, ZERO),
             "debit": debits[code], "credit": credits[code],
             "ending_debit": max(ending, ZERO), "ending_credit": max(-ending, ZERO),
             "ending_side": side(ending), "ending_amount": abs(ending),

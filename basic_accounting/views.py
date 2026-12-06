@@ -8,8 +8,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 from teaching.models import Task
 from teaching.services import visible_tasks
 
-from .case_a01 import ACCOUNTS, SOURCES, build_reports, is_a01
-from .forms import RevisionForm, VoucherForm
+from .case_a01 import build_reports, is_a01, voucher_rows
+from .forms import RevisionForm, voucher_forms
 from .models import VoucherDraft, VoucherSubmission
 from .services import save_workbook
 
@@ -34,14 +34,7 @@ def edit(request, task_id):
     revision_form = RevisionForm(posted, initial={
         "revision": task.revision, "draft_version": draft.version if draft else 0,
     })
-    rows = [
-        (source, VoucherForm(
-            posted, prefix=source.code,
-            initial=previous.vouchers.get(source.code, {}) if previous else {},
-            submitting=submitting,
-        ))
-        for source in SOURCES
-    ]
+    rows = voucher_forms(posted, previous.vouchers if previous else {}, submitting=submitting)
     if request.method == "POST":
         valid_rows = [form.is_valid() for _, form in rows]
         if action not in ("save", "submit"):
@@ -75,16 +68,7 @@ def submission(request, task_id, event_id):
     entry = get_object_or_404(
         VoucherSubmission.objects.select_related("event__actor"), event_id=event_id, event__task=task
     )
-    vouchers = [
-        {
-            "source": source,
-            "memo": entry.vouchers[source.code]["memo"],
-            "debit": ACCOUNTS[entry.vouchers[source.code]["debit_account"]],
-            "credit": ACCOUNTS[entry.vouchers[source.code]["credit_account"]],
-            "amount": entry.vouchers[source.code]["debit_amount"],
-        }
-        for source in SOURCES
-    ]
     return render(request, "basic_accounting/submission.html", {
-        "task": task, "entry": entry, "vouchers": vouchers, "reports": build_reports(entry.vouchers),
+        "task": task, "entry": entry, "vouchers": voucher_rows(entry.vouchers),
+        "reports": build_reports(entry.vouchers),
     })

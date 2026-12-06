@@ -1,32 +1,132 @@
 {% extends "teaching/base.html" %}
 {% block title %}工作台 · 会计实训{% endblock %}
+{% block body_class %}{% if can_create %}teacher-workbench{% endif %}{% endblock %}
+{% block page_styles %}{% if can_create %}<style>{% include "teaching/dashboard.css" %}</style>{% endif %}{% endblock %}
+{% block site_header %}
+{% if can_create %}
+<aside class="wb-rail" aria-label="教师工作区">
+  <a class="wb-brand" href="{% url 'dashboard' %}">
+    <span class="wb-brand-mark" aria-hidden="true">账</span>
+    <span>大数据与会计综合实训<small>教学平台</small></span>
+  </a>
+  <nav class="wb-main-nav" aria-label="主导航">
+    <a href="{% url 'dashboard' %}" aria-current="page">工作台</a>
+    {% if can_manage_resources %}
+    <a href="{% url 'resources:index' %}">教学资源中心</a>
+    {% endif %}
+    {% if can_self_practice %}
+    <a href="{% url 'practice:home' %}">自主实训</a>
+    {% endif %}
+  </nav>
+  <nav class="wb-page-nav" aria-label="本页导航">
+    <h2>本页</h2>
+    <a href="#wb-tasks">近期实训任务</a>
+    <a href="#wb-actions">快捷操作</a>
+    <a href="#wb-classes">我的班级</a>
+  </nav>
+  <div class="wb-account">
+    <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="wb-account-name">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="wb-button wb-button--rail" type="submit">退出</button>
+    </form>
+  </div>
+</aside>
+{% else %}
+{{ block.super }}
+{% endif %}
+{% endblock %}
 {% block content %}
+{% if can_create %}
+<header class="wb-toolbar">
+  <div class="wb-heading">
+    <span class="wb-breadcrumb" aria-hidden="true">工作台 /</span>
+    <h1>教学工作台</h1>
+    <span class="wb-count">{{ classrooms|length }} 个班级</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    {% if can_manage_resources %}<a class="wb-button" href="{% url 'resources:create' %}">新建案例</a>{% endif %}
+    <a class="wb-button wb-button--primary" href="{% url 'create_classroom' %}"><span aria-hidden="true">+</span> 创建班级</a>
+  </div>
+</header>
+<div class="wb-summary" role="group" aria-label="教学概览">
+  <div><span>我的班级</span><strong>{{ classrooms|length }} 个</strong></div>
+</div>
+<section class="wb-section" id="wb-tasks" aria-labelledby="wb-tasks-heading">
+  <div class="wb-section-heading"><h2 id="wb-tasks-heading">近期实训任务</h2></div>
+  <div class="scroll-table wb-table" role="region" aria-label="近期实训任务列表" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">案例</th><th scope="col">班级</th><th scope="col">提交人或小组</th><th scope="col">状态</th><th scope="col">发布时间</th></tr>
+      </thead>
+      <tbody>
+        {% for classroom in classrooms %}
+        {% for publication in classroom.publications.all|slice:":4" %}
+        {% for task in publication.tasks.all|slice:":10" %}
+        <tr>
+          <th scope="row">
+            <a href="{% url 'task' task.id %}">{{ publication.case.title }}</a>
+            <span class="wb-note">{{ publication.case.code }} · {{ publication.case.get_mode_display }}</span>
+          </th>
+          <td>{{ classroom.name }}</td>
+          <td>{{ task.recipient }}</td>
+          <td><span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span></td>
+          <td class="wb-mono"><time datetime="{{ publication.created_at|date:'c' }}">{{ publication.created_at|date:"Y-m-d H:i" }}</time></td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+        {% endfor %}
+        <tr class="wb-empty-row"><td colspan="5">暂无已发布的实训任务。进入班级后即可发布案例。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="wb-section" id="wb-actions" aria-labelledby="wb-actions-heading">
+  <div class="wb-section-heading"><h2 id="wb-actions-heading">快捷操作</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% url 'create_classroom' %}">创建班级</a>
+    {% if can_manage_resources %}
+    <a class="wb-button" href="{% url 'resources:create' %}">新建教学案例</a>
+    <a class="wb-button" href="{% url 'resources:index' %}">教学资源中心</a>
+    {% endif %}
+  </div>
+</section>
+<section class="wb-section" id="wb-classes" aria-labelledby="wb-classes-heading">
+  <div class="wb-section-heading">
+    <h2 id="wb-classes-heading">我的班级</h2>
+    {% if classrooms %}<span class="wb-count">{{ classrooms|length }} 个班级</span>{% endif %}
+  </div>
+  {% if classrooms %}
+  <div class="wb-class-grid">
+    {% for classroom in classrooms %}
+    <a class="wb-class-card" href="{% url 'classroom' classroom.id %}">
+      <span class="wb-class-name">{{ classroom.name }}</span>
+      <span class="wb-class-meta">学生 {{ classroom.enrollments.count }} 人 · 小组 {{ classroom.teams.count }} 个 · 已发布 {{ classroom.publications.count }} 项</span>
+      <span class="wb-class-enter">进入班级 →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="wb-empty">暂无班级。创建班级后即可添加学生并发布案例。</p>
+  {% endif %}
+</section>
+{% else %}
 <div class="hero">
   <div>
     <h1>我的教学与实训</h1>
-    {% if can_create %}
-    <p>进入班级发布案例、跟进进度和评阅。</p>
-    {% else %}
     <p>查看分配给你的任务及教师反馈。</p>
-    {% endif %}
   </div>
-  {% if can_create %}<a class="button secondary" href="{% url 'create_classroom' %}">创建班级</a>{% endif %}
 </div>
-{% if can_create or classrooms %}
+{% if classrooms %}
 <section>
-  <div class="section-heading"><h2>我的班级</h2>{% if classrooms %}<span class="meta">{{ classrooms|length }} 个班级</span>{% endif %}</div>
-  {% if classrooms %}
+  <div class="section-heading"><h2>我的班级</h2><span class="meta">{{ classrooms|length }} 个班级</span></div>
   <div class="grid">
     {% for classroom in classrooms %}
     <a class="class-card" href="{% url 'classroom' classroom.id %}"><span>{{ classroom.name }}</span><span>进入班级 →</span></a>
     {% endfor %}
   </div>
-  {% else %}
-  <p class="empty">暂无班级。创建班级后即可添加学生并发布案例。</p>
-  {% endif %}
 </section>
 {% endif %}
-{% if tasks or not can_create %}
 <section>
   <h2>我的实训任务</h2>
   {% include "teaching/task_table.html" %}

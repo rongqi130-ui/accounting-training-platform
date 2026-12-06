@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import OperationalError, connection, transaction
 from django.db.models import F
 
+from .attachment_validation import validate_attachment
 from .case_design import (
     ACCOUNT_CODE_PATTERN, BUSINESS_FIELDS, BUSINESS_NUMBER_PATTERN, COMPANY_FIELDS, DOCUMENT_FIELDS,
     DOCUMENT_TYPES, completeness_issues, decimal_value, document_fields,
@@ -57,6 +58,41 @@ def check_identifier(value, seen, description):
     seen.add(canonical)
 
 
+def snapshot_accounts(rows):
+    accounts = [select_fields(row, ("code", "name", "kind", "normal_side")) for row in rows]
+    check_unique_codes((row["code"] for row in accounts), ACCOUNT_CODE_PATTERN, "科目编码")
+    local_codes = {row["code"].upper(): row["code"] for row in accounts}
+    parents = {}
+    for account, row in zip(accounts, rows, strict=True):
+        code = account["code"]
+        if any(not isinstance(account[field], str) or not account[field].strip()
+               for field in ("name", "kind", "normal_side")):
+            raise invalid(f"科目 {code} 的名称、类型或余额方向无效。")
+        parent = row.get("parent_code")
+        if parent is None or parent == "":
+            continue
+        if not isinstance(parent, str) or not re.fullmatch(ACCOUNT_CODE_PATTERN, parent):
+            raise invalid(f"科目 {code} 的父级标识无效，必须使用本账套科目编码。")
+        target = local_codes.get(parent.upper())
+        if target is None:
+            raise invalid(f"科目 {code} 的父级科目 {parent} 在本账套不存在。")
+        if target == code:
+            raise invalid(f"科目 {code} 不能引用自身作为父级。")
+        parents[code] = account["parent_code"] = target
+
+    checked = set()
+    for code in parents:
+        path = set()
+        current = code
+        while current in parents and current not in checked:
+            if current in path:
+                raise invalid(f"科目 {code} 的父级链在科目 {current} 形成循环引用。")
+            path.add(current)
+            current = parents[current]
+        checked.update(path)
+    return accounts
+
+
 def source_payload(source):
     if not isinstance(source.company, dict):
         raise invalid("企业资料的数据结构无效。")
@@ -65,13 +101,7 @@ def source_payload(source):
         raise invalid("企业资料或会计期间的字段格式无效。")
     company = {key: value.strip() if value is not None else None for key, value in company.items()}
 
-    accounts = [select_fields(row, ("code", "name", "kind", "normal_side"))
-                for row in records(source.accounts, "会计科目")]
-    check_unique_codes((row["code"] for row in accounts), ACCOUNT_CODE_PATTERN, "科目编码")
-    for account in accounts:
-        if any(not isinstance(account[field], str) or not account[field].strip()
-               for field in ("name", "kind", "normal_side")):
-            raise invalid(f"科目 {account['code']} 的名称、类型或余额方向无效。")
+    accounts = snapshot_accounts(records(source.accounts, "会计科目"))
     balances = [select_fields(row, ("account", "debit", "credit"))
                 for row in records(source.opening_balances, "期初余额")]
     check_unique_codes((row["account"] for row in balances), ACCOUNT_CODE_PATTERN, "期初余额科目")
@@ -106,7 +136,13 @@ def source_payload(source):
                 if not isinstance(value, str):
                     raise invalid(f"原始凭证 {identity['id']} 的{DOCUMENT_FIELDS[key][0]}格式无效。")
                 fields[key] = value.strip()
-        documents.append({**identity, "fields": fields})
+        attachment_declared = doc.get("has_attachment", False)
+        if not isinstance(attachment_declared, bool):
+            raise invalid(f"原始凭证 {identity['id']} 的附件关联标记无效。")
+        document = {**identity, "fields": fields}
+        if attachment_declared:
+            document["has_attachment"] = True
+        documents.append(document)
     return CaseContent(company=company, accounts=accounts, opening_balances=balances,
                        transactions=businesses, source_documents=documents)
 
@@ -149,6 +185,26 @@ def normalize_money(snapshot):
         for field, value in document["fields"].items():
             if DOCUMENT_FIELDS[field][1] == "amount":
                 document["fields"][field] = format(decimal_value(value), ".2f")
+
+
+def validated_attachments(source, snapshot):
+    documents = {doc["id"]: doc for doc in snapshot.source_documents}
+    attachments = list(source.document_attachments.all())
+    attached = set()
+    for item in attachments:
+        doc = documents.get(str(item.document_id))
+        if doc is None:
+            raise invalid(f"附件 {item.name} 未关联原始凭证 {item.document_id}。")
+        try:
+            validate_attachment(item.name, item.data, item.content_type)
+        except ValidationError as error:
+            reason = " ".join(error.messages)
+            raise invalid(f"原始凭证 {doc['fields']['number']} 的附件 {item.name}：{reason}") from error
+        attached.add(doc["id"])
+    for doc in documents.values():
+        if doc.get("has_attachment") and doc["id"] not in attached:
+            raise invalid(f"原始凭证 {doc['fields']['number']} 已关联的附件文件缺失。")
+    return attachments
 
 
 def initialize_book(actor, resource_id, request_key, *, draft_revision=None, version_id=None):
@@ -206,10 +262,7 @@ def _initialize_book(actor, resource_id, request_key, draft_revision, version_id
         snapshot = source_payload(source)
         answers, rules = validated_assessment(source, snapshot)
         normalize_money(snapshot)
-        document_ids = {doc["id"] for doc in snapshot.source_documents}
-        attachments = list(source.document_attachments.all())
-        if any(str(item.document_id) not in document_ids for item in attachments):
-            raise invalid("来源案例包含未关联原始凭证的附件。")
+        attachments = validated_attachments(source, snapshot)
 
         book, created = AccountingBook.objects.get_or_create(
             created_by=actor, request_key=request_key,

@@ -91,3 +91,10 @@
 - 从 `ef78da4` 实现教师内部账套初始化。可选已有案例版本或当前草稿修订号，独立快照保留企业期间、科目、期初余额、业务及凭证附件，评分数据单独授权读取。
 - 初始化复用案例和评分校验，按创建者及请求 UUID 去重，以事务方式写入账套、内容、附件与评分数据。现有编辑及固定案例运行路径按原流程回归。
 - 原有 110 项与新增 14 项测试全部通过，真实 Chrome 34 项场景通过。旧 SQLite 业务库副本升级及并发验证通过。开发已完成，等待独立验收。[B-1A 专项报告](v0.3.0-phase3b-1a-acceptance.md) · [工单 #18](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/18)
+
+## 2026-12-06 · 3B-1A-R1 科目层级及附件完整性
+
+- 从 `37be5e1` 重现两个 P2 问题。账套按本地科目编码保存并校验父子关系，支持任意录入顺序和多级结构。上传与初始化共用 Pillow、pypdf 解析，拒绝缺失、截断、结构损坏及超限的附件。
+- 137 项自动化测试、41 项 Chrome 场景通过。配置、迁移一致性、隔离旧 SQLite 完整性及外键检查均通过。本轮无需新增迁移。
+- [专项修复报告](v0.3.0-phase3b-1a-r1-repair.md) 已归档，[#18](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/18) 待复验。教师端科目层级编辑和历史附件排查分别登记至 [#36](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/36) 与 [#37](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/37)。
+- 2026-12-07 接手时修复尚未提交；完整保留现场并复核覆盖，无额外业务代码修改。隔离重跑 137 项测试及配置、迁移和 SQLite 检查均通过，既有 41 项 Chrome 证据完整，继续等待独立复验。

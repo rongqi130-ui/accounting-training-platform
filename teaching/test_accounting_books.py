@@ -12,6 +12,7 @@ from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from .accounting_books import initialize_book, read_book_assessment, read_book_content
+from .attachment_test_data import PDF
 from .models import AccountingBook, Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
 from .scoring_rules import default_rules, scoring_issues
 from .services import TEACHER_GROUP, classroom_cases
@@ -47,7 +48,7 @@ def source_case(owner, code="BOOK-01", *, debit_code="1002", credit_code="4001",
         ]}],
     }}, scoring_rules=default_rules(content))
     CaseDocumentAttachment.objects.create(content=content, document_id=UUID(document), name="document.pdf",
-                                          content_type="application/pdf", data=b"%PDF-1.7\n%%EOF")
+                                          content_type="application/pdf", data=PDF)
     return resource, content
 
 
@@ -135,7 +136,7 @@ class AccountingBookInitializationTests(TestCase):
         self.assertEqual(self.initialize(key).pk, book.pk)
         self.assertEqual(read_book_content(self.owner, book.pk), expected)
         self.assertEqual(read_book_assessment(self.owner, book.pk), assessment)
-        self.assertEqual(bytes(book.content_snapshot.document_attachments.get().data), b"%PDF-1.7\n%%EOF")
+        self.assertEqual(bytes(book.content_snapshot.document_attachments.get().data), PDF)
         with self.assertRaisesMessage(ValidationError, "此请求标识已用于其他来源"):
             initialize_book(self.owner, self.resource.pk, key, draft_revision=5)
         with self.assertRaisesMessage(ValidationError, "草稿已更新或归档"):

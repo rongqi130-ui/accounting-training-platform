@@ -4,6 +4,7 @@ from pathlib import PurePath
 from django import forms
 from django.forms import formset_factory
 
+from .attachment_validation import ATTACHMENT_LIMIT, validate_attachment
 from .case_design import (
     ACCOUNT_CODE_PATTERN, ACCOUNT_PRESETS, ACCOUNT_TYPES, BUSINESS_NUMBER_PATTERN, BUSINESS_TYPES, COMPANY_FIELDS,
     DECIMAL_FORMAT_ERROR, DECIMAL_INPUT_PATTERN, DIRECTIONS, DOCUMENT_FIELDS, MAX_ENTRY_ROWS,
@@ -110,15 +111,6 @@ class BusinessForm(forms.Form):
         return self.cleaned_data["number"].upper()
 
 
-ATTACHMENT_LIMIT = 2 * 1024 * 1024
-ATTACHMENT_FORMATS = {
-    ".pdf": ("application/pdf", b"%PDF-", b"%%EOF"),
-    ".png": ("image/png", b"\x89PNG\r\n\x1a\n", b"IEND\xaeB`\x82"),
-    ".jpeg": ("image/jpeg", b"\xff\xd8\xff", b"\xff\xd9"),
-}
-ATTACHMENT_FORMATS[".jpg"] = ATTACHMENT_FORMATS[".jpeg"]
-
-
 class DocumentForm(forms.Form):
     def __init__(self, kind, *args, attachment=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -145,19 +137,11 @@ class DocumentForm(forms.Form):
         if upload.size > ATTACHMENT_LIMIT:
             raise forms.ValidationError("附件不能超过 2 MiB。")
         filename = PurePath(upload.name.replace("\\", "/")).name
-        if not filename or not filename.isprintable():
-            raise forms.ValidationError("附件名称无效。")
-        allowed = ATTACHMENT_FORMATS.get(PurePath(filename).suffix.lower())
-        if not allowed:
-            raise forms.ValidationError("附件只接受 PDF、PNG 或 JPEG。")
-        content_type, start, end = allowed
-        data = upload.read(ATTACHMENT_LIMIT + 1)
-        if len(data) > ATTACHMENT_LIMIT:
-            raise forms.ValidationError("附件不能超过 2 MiB。")
-        valid_end = data[-1024:].rstrip().endswith(end) if content_type == "application/pdf" else data.endswith(end)
-        if (upload.content_type not in ("", None, "application/octet-stream", content_type)
-                or not data.startswith(start) or not valid_end):
-            raise forms.ValidationError("文件内容与附件类型不符。")
+        try:
+            data = upload.read(ATTACHMENT_LIMIT + 1)
+        except OSError as error:
+            raise forms.ValidationError("无法读取上传附件，请重新选择文件。") from error
+        content_type = validate_attachment(filename, data, upload.content_type)
         return {"name": filename, "content_type": content_type, "data": data}
 
     def clean(self):

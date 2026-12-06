@@ -1,4 +1,3 @@
-from base64 import b64decode
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -7,15 +6,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .case_editor_forms import ATTACHMENT_LIMIT
+from .attachment_test_data import PNG
+from .attachment_validation import ATTACHMENT_LIMIT
 from .case_editor_views import editor_url
 from .models import Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
 from .services import TEACHER_GROUP
-
-
-PNG = b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9J0AAAAASUVORK5CYII="
-)
 
 
 class CaseEditorTests(TestCase):

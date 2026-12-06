@@ -330,8 +330,11 @@ def documents(page, business, document_id):
         fields = serializable({field: form.cleaned_data[field] for field in document_fields(kind)})
         row = {"id": document_id, "business_id": key, "kind": kind, "fields": fields}
         upload = form.cleaned_data["attachment"]
+        remove = form.cleaned_data.get("remove_attachment")
+        if not remove and (upload or attachment or (document and document.get("has_attachment"))):
+            row["has_attachment"] = True
         return page.save(page.url(None, key, document_id), changes={"source_documents": replace_record(records, row)},
-                         removed=[document_id] if form.cleaned_data.get("remove_attachment") else (),
+                         removed=[document_id] if remove else (),
                          attachments=[(document_id, upload)] if upload else (), **context)
     return page.render(**context)
 

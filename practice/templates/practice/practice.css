@@ -1,0 +1,96 @@
+.practice-center {
+  --sp-canvas: #f6f7f9;
+  --sp-paper: #fff;
+  --sp-divider: #e2e5eb;
+  --sp-subtle: #f1f2f6;
+  --sp-ink: #1a1b21;
+  --sp-muted: #444652;
+  --sp-blue: #0d368b;
+  --sp-radius: 4px;
+}
+
+.practice-center .messages { margin: 8px 16px; }
+.practice-center .sp-toolbar { min-height: 48px; }
+.practice-center .sp-toolbar h1 { font-size: 20px; line-height: 28px; }
+.sp-heading { gap: 12px; }
+.sp-breadcrumb { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 12px; }
+.sp-breadcrumb a { color: var(--sp-muted); text-decoration: none; }
+.sp-breadcrumb a:hover { color: var(--sp-blue); text-decoration: underline; }
+.sp-breadcrumb [aria-current="page"] { color: var(--sp-ink); }
+.sp-section { min-width: 0; }
+.sp-section-note { margin: 2px 0 0; color: var(--sp-muted); font-size: 12px; }
+.sp-section-link { flex: none; }
+
+.sp-filter {
+  padding: 10px 12px;
+  border: 1px solid var(--sp-divider);
+  border-radius: var(--sp-radius);
+  background: var(--sp-paper);
+}
+.sp-filter-heading { margin-bottom: 8px; }
+.sp-filter-heading h2 { font-size: 13px; }
+.sp-filter-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.sp-filter-fields { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(160px, 220px); flex: 1; gap: 8px; }
+.sp-filter-field { min-width: 0; margin: 0; }
+.sp-filter-field label { margin-bottom: 3px; color: var(--sp-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+.sp-filter-field input, .sp-filter-field select {
+  min-height: 28px;
+  padding: 3px 8px;
+  border-color: var(--sp-divider);
+  border-radius: var(--sp-radius);
+  font-size: 12px;
+  line-height: 20px;
+}
+.sp-filter-actions { display: flex; align-items: center; gap: 8px; margin: 0; }
+.sp-filter-actions .wb-button { min-height: 28px; }
+.sp-clear { color: var(--sp-blue); font-size: 12px; white-space: nowrap; }
+
+.sp-table { overflow: auto; }
+.sp-table table { min-width: 46rem; }
+.sp-table--catalog table { min-width: 68rem; }
+.sp-table .sp-case { min-width: 14rem; }
+.sp-table .sp-description { min-width: 20rem; max-width: 34rem; margin: 0; color: var(--sp-muted); overflow-wrap: anywhere; }
+.sp-table .sp-category, .sp-table .sp-mode { white-space: nowrap; }
+.sp-table .sp-progress { min-width: 8rem; color: var(--sp-muted); }
+.sp-table .sp-actions { min-width: 6rem; }
+.sp-case-code { display: block; margin-bottom: 1px; color: var(--sp-muted); font: 400 11px/16px var(--wb-mono); }
+.sp-case-title { display: block; color: var(--sp-ink); overflow-wrap: anywhere; }
+a.sp-case-title { text-decoration: none; }
+a.sp-case-title:hover { color: var(--sp-blue); text-decoration: underline; }
+.sp-status--active { color: #234f7d; background: #e6f0fc; }
+.sp-start-form { margin: 0; }
+.sp-start-form .wb-button { min-width: 72px; }
+.sp-footnote { margin: 10px 16px 16px; color: var(--sp-muted); font-size: 12px; }
+.sp-empty { padding: 20px 16px; text-align: center; }
+.sp-empty h3 { margin: 0 0 4px; color: var(--sp-ink); font-size: 13px; line-height: 20px; }
+.sp-empty p { margin: 0 0 10px; color: var(--sp-muted); font-size: 12px; }
+.sp-empty .wb-button { margin-top: 2px; }
+
+@media (max-width: 1250px) {
+  .sp-table--catalog table { min-width: 64rem; }
+  .sp-table .sp-description { min-width: 17rem; }
+}
+
+@media (max-width: 1080px) {
+  .sp-filter-form { align-items: stretch; flex-direction: column; }
+  .sp-filter-actions { align-self: flex-start; }
+  .sp-table--catalog table { min-width: 60rem; }
+}
+
+@media (max-width: 720px) {
+  .practice-center .messages { margin-inline: 12px; }
+  .practice-center .sp-toolbar h1 { font-size: 20px; }
+  .sp-heading { align-items: flex-start; flex-direction: column; gap: 1px; }
+  .sp-filter { margin-inline: 12px; }
+  .sp-filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .sp-filter-actions { width: 100%; }
+  .sp-section-link { width: auto; }
+  .sp-footnote { margin-inline: 12px; }
+}
+
+@media (max-width: 390px) {
+  .sp-toolbar .wb-toolbar-actions .wb-button { flex: 1; }
+  .sp-filter { padding: 9px 10px; }
+  .sp-filter-actions { flex-wrap: wrap; }
+  .sp-empty { padding-inline: 12px; }
+}

@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
 from django.forms import formset_factory
 
 from .case_editor_forms import EntryLineForm, money_input
@@ -40,6 +41,19 @@ class BusinessScoringForm(WeightsForm):
 MOCK_ANSWER_FIELDS = ("business", "account", "debit", "credit", "DELETE")
 MOCK_FIELD_LIMIT = 128
 COMPACT_FORM_THRESHOLD = 160
+COMPACT_FIELD_RECOVERY_LIMIT = 2 * MOCK_FIELD_LIMIT
+# An astral code point can be sent as two JSON Unicode escapes.
+JSON_MAX_BYTES_PER_CHARACTER = len(json.dumps("\U00010000", ensure_ascii=True)) - 2
+JSON_ROW_OVERHEAD = len(json.dumps([""] * len(MOCK_ANSWER_FIELDS)))
+
+
+def compact_payload_limit(total):
+    """Bound the decoded request field before parsing, including room to return field errors."""
+    row_limit = JSON_ROW_OVERHEAD + len(MOCK_ANSWER_FIELDS) * COMPACT_FIELD_RECOVERY_LIMIT * JSON_MAX_BYTES_PER_CHARACTER
+    structure = len("[]") + max(0, total - 1) * len(", ")
+    payload_limit = structure + total * row_limit
+    request_limit = settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+    return min(payload_limit, request_limit) if request_limit is not None else payload_limit
 
 
 class MockAnswerChoice(forms.ChoiceField):
@@ -98,7 +112,7 @@ def mock_answer_data(post, limit):
         for name, value in management.items():
             data[name] = value
         return data
-    if len(payload) > limit * 580 + 2:
+    if len(payload.encode("utf-8")) > compact_payload_limit(total):
         raise ValueError("测试分录数据超出大小限制。")
     try:
         rows = json.loads(payload)
@@ -111,5 +125,11 @@ def mock_answer_data(post, limit):
                 or any(not isinstance(value, str) for value in row)):
             raise ValueError(f"第 {index + 1} 行测试分录格式无效。")
         for field, value in zip(MOCK_ANSWER_FIELDS, row, strict=True):
+            if len(value) > COMPACT_FIELD_RECOVERY_LIMIT:
+                raise ValueError("测试分录数据超出大小限制。")
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError as error:
+                raise ValueError(f"第 {index + 1} 行测试分录格式无效。") from error
             management[f"lines-{index}-{field}"] = value
     return management

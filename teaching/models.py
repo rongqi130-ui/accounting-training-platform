@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 
 class Classroom(models.Model):
@@ -37,6 +38,31 @@ class Enrollment(models.Model):
         ]
 
 
+class CaseCategory(models.Model):
+    name = models.CharField("分类名称", max_length=60)
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, editable=False,
+    )
+    system_key = models.CharField(max_length=20, null=True, unique=True, editable=False)
+    archived = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(creator__isnull=True, system_key__isnull=False, archived=False)
+                | Q(creator__isnull=False, system_key__isnull=True),
+                name="case_category_has_one_origin",
+            ),
+            models.UniqueConstraint(
+                Lower("name"), "creator", condition=Q(creator__isnull=False), name="unique_teacher_case_category",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Case(models.Model):
     class Mode(models.TextChoices):
         INDIVIDUAL = "individual", "个人提交"
@@ -47,6 +73,9 @@ class Case(models.Model):
     title = models.CharField(max_length=120)
     instructions = models.TextField()
     mode = models.CharField(max_length=12, choices=Mode)
+    resource = models.ForeignKey(
+        "CaseResource", on_delete=models.PROTECT, related_name="versions", null=True, blank=True, editable=False,
+    )
 
     class Meta:
         constraints = [
@@ -55,6 +84,78 @@ class Case(models.Model):
 
     def __str__(self):
         return f"{self.code} v{self.version} {self.title}（{self.get_mode_display()}）"
+
+
+class CaseResource(models.Model):
+    class Status(models.TextChoices):
+        BUILTIN = "builtin", "内置可用"
+        DRAFT = "draft", "草稿"
+        ARCHIVED = "archived", "已归档"
+
+    class Difficulty(models.TextChoices):
+        INTRODUCTORY = "intro", "入门"
+        INTERMEDIATE = "intermediate", "中级"
+        ADVANCED = "advanced", "进阶"
+
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, editable=False, related_name="case_resources",
+    )
+    category = models.ForeignKey(CaseCategory, on_delete=models.PROTECT, null=True, blank=True, verbose_name="案例分类")
+    code = models.CharField("案例编号", max_length=20)
+    title = models.CharField("案例名称", max_length=120)
+    description = models.TextField("案例简介", max_length=4000, blank=True)
+    objectives = models.TextField("实训目标", max_length=4000, blank=True)
+    difficulty = models.CharField("难度", max_length=12, choices=Difficulty, blank=True)
+    course = models.CharField("适用课程", max_length=120, blank=True)
+    mode = models.CharField("实训类型", max_length=12, choices=Case.Mode)
+    status = models.CharField(max_length=8, choices=Status, default=Status.DRAFT, editable=False)
+    revision = models.PositiveIntegerField(default=0, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(creator__isnull=True, status="builtin")
+                | Q(creator__isnull=False, status__in=["draft", "archived"]),
+                name="case_resource_status_matches_owner",
+            ),
+            models.UniqueConstraint(fields=["creator", "code"], name="unique_teacher_case_resource_code"),
+            models.UniqueConstraint(
+                fields=["code"], condition=Q(creator__isnull=True), name="unique_builtin_case_resource_code",
+            ),
+        ]
+
+
+class CaseContent(models.Model):
+    """Structured authoring content or the snapshot for one concrete Case version."""
+
+    draft = models.OneToOneField(
+        CaseResource, on_delete=models.PROTECT, null=True, blank=True, related_name="draft_content",
+    )
+    version = models.OneToOneField(
+        Case, on_delete=models.PROTECT, null=True, blank=True, related_name="content_snapshot",
+    )
+    company = models.JSONField(default=dict, blank=True)
+    accounts = models.JSONField(default=list, blank=True)
+    opening_balances = models.JSONField(default=list, blank=True)
+    transactions = models.JSONField(default=list, blank=True)
+    source_documents = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(draft__isnull=False, version__isnull=True)
+                | Q(draft__isnull=True, version__isnull=False),
+                name="case_content_has_one_parent",
+            ),
+        ]
+
+
+class CaseAssessment(models.Model):
+    content = models.OneToOneField(CaseContent, on_delete=models.PROTECT, related_name="assessment")
+    reference_answers = models.JSONField(default=dict, blank=True)
+    scoring_rules = models.JSONField(default=dict, blank=True)
 
 
 class Publication(models.Model):

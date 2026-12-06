@@ -1,6 +1,7 @@
 from django import forms
 
-from .models import Case, Classroom, Team
+from .models import Classroom, Team
+from .services import classroom_cases
 
 
 class ClassroomForm(forms.ModelForm):
@@ -23,7 +24,7 @@ class EnrollmentForm(forms.Form):
 
 
 class PublishForm(forms.Form):
-    case = forms.ModelChoiceField(label="案例", queryset=Case.objects.order_by("code", "-version"))
+    case = forms.ModelChoiceField(label="案例", queryset=classroom_cases().order_by("code", "-version"))
     request_key = forms.UUIDField(widget=forms.HiddenInput)
 
 

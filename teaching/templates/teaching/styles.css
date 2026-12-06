@@ -97,6 +97,12 @@
   }
   .class-card:hover { background: var(--tint); border-color: var(--field); }
   .class-card span:last-child { color: var(--accent); font-size: .84rem; font-weight: 600; }
+  .resource-statistics {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem;
+  }
+  .resource-statistics .class-card {
+    flex-wrap: wrap; gap: .25rem .65rem; padding: clamp(.6rem, 2vw, 1rem);
+  }
 
   form p, .form-field { margin: .72rem 0; }
   form p label, .form-field label { display: block; margin-bottom: .25rem; font-size: .9rem; font-weight: 650; }
@@ -200,6 +206,7 @@
     .top-nav a { padding: .2rem .55rem; }
     .account-menu { margin-left: 0; gap: .55rem; }
     .hero { align-items: start; flex-direction: column; }
+    .resource-statistics .class-card { display: grid; }
     .login-shell { grid-template-columns: minmax(0, 1fr); }
     .login-intro { min-height: 0; padding-bottom: 1rem; }
     .ledger-illustration { display: none; }

@@ -1,0 +1,28 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ heading }} · 教学资源中心{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% if resource %}
+  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
+  {% else %}
+  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
+  {% endif %}
+  <h1>{{ heading }}</h1>
+</div>
+<section>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+    <div class="grid">
+      {% for field in form.visible_fields %}
+      <div class="form-field">
+        {{ field.label_tag }}{{ field }}{{ field.errors }}
+        {% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="actions"><button type="submit">保存草稿</button></div>
+  </form>
+</section>
+{% endblock %}

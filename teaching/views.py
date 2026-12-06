@@ -13,7 +13,7 @@ from finance_roles.case_b01 import is_b01
 
 from .forms import ClassroomForm, EnrollmentForm, PublishForm, TaskActionForm, TeamForm
 from .models import Classroom, Task
-from .services import TEACHER_GROUP, publish_tasks, record_task_action, save_enrollment, visible_tasks
+from .services import TEACHER_GROUP, is_teacher, publish_tasks, record_task_action, save_enrollment, visible_tasks
 
 
 @login_required
@@ -24,14 +24,14 @@ def dashboard(request):
         "tasks": visible_tasks(request.user).exclude(
             publication__classroom__teacher=request.user
         ).select_related("finance_exercise").order_by("-publication__created_at", "id"),
-        "can_create": request.user.groups.filter(name=TEACHER_GROUP).exists(),
+        "can_create": is_teacher(request.user),
     })
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
 def create_classroom(request):
-    if not request.user.groups.filter(name=TEACHER_GROUP).exists():
+    if not is_teacher(request.user):
         raise PermissionDenied
     form = ClassroomForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():

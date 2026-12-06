@@ -1,0 +1,47 @@
+{% extends "teaching/base.html" %}
+{% block title %}案例分类 · 教学资源中心{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
+  <h1>案例分类</h1>
+</div>
+<section>
+  <h2>{% if category %}编辑分类{% else %}新建分类{% endif %}</h2>
+  <form method="post">
+    {% csrf_token %}{{ form.as_p }}
+    <div class="actions">
+      <button type="submit">保存分类</button>
+      {% if category %}<a href="{% url 'resources:categories' %}">取消编辑</a>{% endif %}
+    </div>
+  </form>
+</section>
+<section>
+  <h2>可用分类与状态</h2>
+  <div class="scroll-table" role="region" aria-label="案例分类列表" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">分类名称</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for item in categories %}
+        <tr>
+          <th scope="row">{{ item.name }}</th>
+          <td>{% if item.archived %}已停用{% elif item.creator_id %}已启用{% else %}系统内置{% endif %}</td>
+          <td>
+            {% if item.creator_id %}
+            <form method="post" action="{% url 'resources:category_status' item.pk %}">
+              {% csrf_token %}
+              <a href="{% url 'resources:category_edit' item.pk %}">编辑</a>
+              {% if item.archived %}
+              <button class="secondary small" type="submit" name="status" value="activate">启用</button>
+              {% else %}
+              <button class="secondary small" type="submit" name="status" value="archive">停用</button>
+              {% endif %}
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

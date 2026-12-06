@@ -2,9 +2,17 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
-from .models import Case, Classroom, Enrollment, Publication, Task, TaskEvent
+from .models import Case, CaseResource, Classroom, Enrollment, Publication, Task, TaskEvent
 
 TEACHER_GROUP = "teachers"
+
+
+def is_teacher(user):
+    return user.is_authenticated and user.is_active and user.groups.filter(name=TEACHER_GROUP).exists()
+
+
+def classroom_cases():
+    return Case.objects.filter(Q(resource__isnull=True) | Q(resource__status=CaseResource.Status.BUILTIN))
 
 
 def visible_tasks(user):
@@ -37,6 +45,8 @@ def save_enrollment(classroom, student, team):
 @transaction.atomic
 def publish_tasks(classroom, case, request_key):
     classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    if not classroom_cases().filter(pk=case.pk).exists():
+        raise ValidationError("该案例尚未开放用于班级实训。")
     publication, created = Publication.objects.get_or_create(
         request_key=request_key, defaults={"classroom": classroom, "case": case}
     )

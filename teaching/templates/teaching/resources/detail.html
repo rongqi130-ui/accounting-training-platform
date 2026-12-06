@@ -1,0 +1,54 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ resource.title }} · 教学资源中心{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
+  <h1>{{ resource.title }}</h1>
+  <span class="status{% if resource.status == 'builtin' %} status--approved{% endif %}">{{ resource.get_status_display }}</span>
+</div>
+{% if can_edit %}
+<nav class="jump-nav" aria-label="案例操作">
+  <a class="button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
+  <form method="post" action="{% url 'resources:copy' resource.pk %}">
+    {% csrf_token %}<button class="secondary" type="submit">复制为新草稿</button>
+  </form>
+</nav>
+{% endif %}
+<div class="grid">
+  <section>
+    <h2>基本信息</h2>
+    <dl>
+      <dt>案例编号</dt><dd>{{ resource.code }}</dd>
+      <dt>分类</dt><dd>{{ resource.category|default:"未分类" }}</dd>
+      <dt>实训类型</dt><dd>{{ resource.get_mode_display }}</dd>
+      <dt>难度</dt><dd>{{ resource.get_difficulty_display|default:"未设置" }}</dd>
+      <dt>适用课程</dt><dd>{{ resource.course|default:"未填写" }}</dd>
+      <dt>创建者</dt><dd>{{ resource.creator|default:"系统内置" }}</dd>
+      <dt>{% if resource.creator %}创建时间{% else %}收录时间{% endif %}</dt>
+      <dd>{{ resource.created_at|date:"Y-m-d H:i" }}</dd>
+    </dl>
+  </section>
+  <section>
+    <h2>案例简介</h2>
+    {{ resource.description|default:"暂无简介。"|linebreaks }}
+    <h2>实训目标</h2>
+    {{ resource.objectives|default:"暂无实训目标。"|linebreaks }}
+  </section>
+</div>
+{% if versions %}
+<section>
+  <h2>实训版本</h2>
+  <ul>{% for version in versions %}<li>{{ version.code }} · 第 {{ version.version }} 版</li>{% endfor %}</ul>
+  <p>我的班级已发布 {{ publication_count }} 批，生成 {{ task_count }} 项任务。</p>
+</section>
+{% endif %}
+{% if can_edit %}
+<details>
+  <summary>归档案例</summary>
+  <p>归档后可在资源中心查看该案例。</p>
+  <form method="post" action="{% url 'resources:archive' resource.pk %}">
+    {% csrf_token %}<button class="secondary" type="submit">确认归档</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

@@ -7,5 +7,6 @@ urlpatterns = [
     path("tasks/", include("basic_accounting.urls")),
     path("tasks/", include("finance_roles.urls")),
     path("practice/", include("practice.urls")),
+    path("resources/", include("teaching.resource_urls")),
     path("", include("teaching.urls")),
 ]

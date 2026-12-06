@@ -17,6 +17,9 @@
       </a>
       <nav aria-label="主导航" class="top-nav">
         <a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>工作台</a>
+        {% if can_manage_resources %}
+        <a href="{% url 'resources:index' %}"{% if request.resolver_match.namespace == 'resources' %} aria-current="page"{% endif %}>教学资源中心</a>
+        {% endif %}
         {% if can_self_practice %}
         <a href="{% url 'practice:home' %}"{% if request.resolver_match.namespace == 'practice' %} aria-current="page"{% endif %}>自主实训</a>
         {% endif %}

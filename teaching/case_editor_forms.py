@@ -18,8 +18,15 @@ def date_input(label):
 
 
 class PlainDecimalField(forms.DecimalField):
+    def __init__(self, *args, raw_limit=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.raw_limit = raw_limit
+
     def to_python(self, value):
         if isinstance(value, str):
+            if self.raw_limit is not None and len(value) > self.raw_limit:
+                raise forms.ValidationError("原始输入最多 %(limit)d 个字符（含空格）。",
+                                            code="max_length", params={"limit": self.raw_limit})
             value = decimal_text(value)
         if value in self.empty_values:
             return None
@@ -29,11 +36,16 @@ class PlainDecimalField(forms.DecimalField):
         return result
 
 
-def money_input(label, minimum="0", *, maximum=None, digits=14):
+def money_input(label, minimum="0", *, maximum=None, digits=14, raw_limit=None):
+    pattern = DECIMAL_INPUT_PATTERN
+    title = DECIMAL_FORMAT_ERROR
+    if raw_limit is not None:
+        pattern = rf"(?=.{{0,{raw_limit}}}$){pattern}"
+        title = f"原始输入最多 {raw_limit} 个字符（含空格）。{title}"
     return PlainDecimalField(
         label=label, required=False, max_digits=digits, decimal_places=2, min_value=Decimal(minimum),
-        max_value=maximum, widget=forms.TextInput(attrs={
-            "inputmode": "decimal", "pattern": DECIMAL_INPUT_PATTERN, "title": DECIMAL_FORMAT_ERROR,
+        max_value=maximum, raw_limit=raw_limit, widget=forms.TextInput(attrs={
+            "inputmode": "decimal", "pattern": pattern, "title": title,
         }),
     )
 

@@ -20,16 +20,18 @@
 <section>
   <h2>模拟学生分录</h2>
   <p class="meta">采用已保存的配置和标准答案。每笔业务的输入行合成一笔分录供本次测试。本案例最多可提交 {{ line_limit }} 行。</p>
+  <p class="meta">金额原始输入最多 {{ mock_field_limit }} 个字符（含空格）。校验时先检查原始长度，再去掉首尾的空格和制表符，按非负十进制校验。整数最多 12 位，小数最多两位。</p>
   <form method="post" action="#score-result" class="score-test-form" data-draft-form data-score-test
-        data-compact-threshold="{{ compact_threshold }}" data-compact-fields="{{ compact_fields }}">
+        data-line-limit="{{ line_limit }}" data-compact-threshold="{{ compact_threshold }}"
+        data-compact-fields="{{ compact_fields }}">
     {% csrf_token %}{{ revision.revision }}
     {{ lines.management_form }}{{ lines.non_form_errors }}
     <div data-line-rows>
-      {% for line in lines %}{% include "teaching/resources/editor_entry_line.html" with line=line %}{% endfor %}
+      {% for line in lines %}{% include "teaching/resources/editor_entry_line.html" with line=line numbered=True line_number=forloop.counter %}{% endfor %}
     </div>
-    <template data-empty-line>{% include "teaching/resources/editor_entry_line.html" with line=lines.empty_form %}</template>
+    <template data-empty-line>{% include "teaching/resources/editor_entry_line.html" with line=lines.empty_form numbered=True %}</template>
     <div class="actions">
-      <output data-line-count aria-live="polite"></output>
+      <output data-line-count aria-live="polite">已添加 {{ lines.total_form_count }} / {{ line_limit }} 行</output>
       <button type="button" class="secondary" data-add-line>添加分录行</button>
       <button type="submit">计算测试得分</button>
     </div>

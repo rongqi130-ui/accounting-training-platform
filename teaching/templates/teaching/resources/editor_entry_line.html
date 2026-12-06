@@ -1,5 +1,5 @@
 <fieldset class="editor-entry-line" data-entry-line>
-  <legend>分录行</legend>
+  <legend>分录行{% if numbered %} <span data-line-number>{{ line_number }}</span>{% endif %}</legend>
   {{ line.non_field_errors }}
   <div class="grid">
     {% for field in line %}

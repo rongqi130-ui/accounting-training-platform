@@ -37,8 +37,24 @@ class BusinessScoringForm(WeightsForm):
             field.widget.attrs["aria-label"] = f"{number} {field.label}"
 
 
+MOCK_ANSWER_FIELDS = ("business", "account", "debit", "credit", "DELETE")
+MOCK_FIELD_LIMIT = 128
+COMPACT_FORM_THRESHOLD = 160
+
+
+class MockAnswerChoice(forms.ChoiceField):
+    def to_python(self, value):
+        if isinstance(value, str) and len(value) > MOCK_FIELD_LIMIT:
+            raise forms.ValidationError("原始输入最多 %(limit)d 个字符。",
+                                        code="max_length", params={"limit": MOCK_FIELD_LIMIT})
+        return super().to_python(value)
+
+
 class MockAnswerLine(EntryLineForm):
-    business = forms.ChoiceField(label="经济业务", required=False)
+    business = MockAnswerChoice(label="经济业务", required=False)
+    account = MockAnswerChoice(label="会计科目", required=False)
+    debit = money_input("借方金额（元）", raw_limit=MOCK_FIELD_LIMIT)
+    credit = money_input("贷方金额（元）", raw_limit=MOCK_FIELD_LIMIT)
     memo = None
     field_order = ["business", "account", "debit", "credit", "DELETE"]
 
@@ -48,13 +64,12 @@ class MockAnswerLine(EntryLineForm):
 
     def clean(self):
         values = super().clean()
+        deletion = self.data.get(self.add_prefix("DELETE"))
+        if isinstance(deletion, str) and len(deletion) > MOCK_FIELD_LIMIT:
+            self.add_error("DELETE", "删除标记格式无效。")
         if any(values.get(key) for key in ("account", "debit", "credit")) and not values.get("business"):
             self.add_error("business", "请选择这行分录所属的经济业务。")
         return values
-
-
-MOCK_ANSWER_FIELDS = ("business", "account", "debit", "credit", "DELETE")
-COMPACT_FORM_THRESHOLD = 160
 
 
 def mock_answer_formset(limit):
@@ -74,8 +89,15 @@ def mock_answer_data(post, limit):
     if not 0 <= initial <= min(2, total):
         raise ValueError("测试分录行信息无效。")
     payload = post.get("lines-payload")
+    management = {
+        "lines-TOTAL_FORMS": str(total), "lines-INITIAL_FORMS": str(initial),
+        "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": str(limit),
+    }
     if payload is None:
-        return post
+        data = post.copy()
+        for name, value in management.items():
+            data[name] = value
+        return data
     if len(payload) > limit * 580 + 2:
         raise ValueError("测试分录数据超出大小限制。")
     try:
@@ -84,11 +106,10 @@ def mock_answer_data(post, limit):
         raise ValueError("测试分录数据格式无效。") from error
     if not isinstance(rows, list) or len(rows) != total:
         raise ValueError("测试分录行数与提交数据不一致。")
-    data = {"lines-TOTAL_FORMS": str(total), "lines-INITIAL_FORMS": str(initial)}
     for index, row in enumerate(rows):
         if (not isinstance(row, list) or len(row) != len(MOCK_ANSWER_FIELDS)
-                or any(not isinstance(value, str) or len(value) > 128 for value in row)):
+                or any(not isinstance(value, str) for value in row)):
             raise ValueError(f"第 {index + 1} 行测试分录格式无效。")
         for field, value in zip(MOCK_ANSWER_FIELDS, row, strict=True):
-            data[f"lines-{index}-{field}"] = value
-    return data
+            management[f"lines-{index}-{field}"] = value
+    return management

@@ -23,13 +23,17 @@
     const add = form.querySelector("[data-add-line]");
     if (add) {
       const total = form.elements["lines-TOTAL_FORMS"];
-      const limit = Number(form.elements["lines-MAX_NUM_FORMS"].value);
+      const limit = Number(scoringTest ? form.dataset.lineLimit : form.elements["lines-MAX_NUM_FORMS"].value);
       const count = form.querySelector("[data-line-count]");
       const updateButton = () => {
         add.disabled = Number(total.value) >= limit;
         if (count) count.textContent = `已添加 ${total.value} / ${limit} 行`;
       };
       updateButton();
+      form.addEventListener("score-line-removed", () => {
+        updateButton();
+        refresh();
+      });
       add.addEventListener("click", () => {
         const row = form.querySelector("[data-empty-line]").content.cloneNode(true);
         row.querySelectorAll("[id], [name], [for]").forEach(element => {
@@ -42,6 +46,8 @@
         const first = row.querySelector("select");
         form.querySelector("[data-line-rows]").append(row);
         total.value = Number(total.value) + 1;
+        const number = first?.closest("[data-entry-line]").querySelector("[data-line-number]");
+        if (number) number.textContent = total.value;
         updateButton();
         refresh();
         first?.focus();

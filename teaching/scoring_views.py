@@ -8,7 +8,7 @@ from .case_editor_views import DraftPage
 from .dynamic_grading import InvalidScoringInput, grade_content, prepare_scoring
 from .resource_views import resource_teacher
 from .scoring_forms import (
-    COMPACT_FORM_THRESHOLD, MOCK_ANSWER_FIELDS, BusinessScoringForm, GlobalScoringForm,
+    COMPACT_FORM_THRESHOLD, MOCK_ANSWER_FIELDS, MOCK_FIELD_LIMIT, BusinessScoringForm, GlobalScoringForm,
     mock_answer_data, mock_answer_formset,
 )
 from .scoring_rules import CRITERIA, bind_rules, default_rules, scoring_issues
@@ -109,7 +109,7 @@ def render_test(page):
     line_limit = min(MAX_CASE_ENTRY_ROWS, max(120, entry_row_count(page.answers) + MAX_ENTRY_ROWS))
     context = {
         "line_limit": line_limit, "compact_threshold": COMPACT_FORM_THRESHOLD,
-        "compact_fields": " ".join(MOCK_ANSWER_FIELDS),
+        "compact_fields": " ".join(MOCK_ANSWER_FIELDS), "mock_field_limit": MOCK_FIELD_LIMIT,
     }
     post = page.posted
     status, problem = 200, ""

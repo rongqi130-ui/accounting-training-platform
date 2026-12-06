@@ -16,10 +16,17 @@
   const allocation = form.querySelector("[data-equal-points]");
   const note = form.querySelector("[data-allocation-note]");
 
-  function cents(value) {
-    if (!/^(?:\d{1,12}(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return null;
+  function cents(field) {
+    const value = field.value.replace(/^[ \t]+|[ \t]+$/g, "");
+    if (!value || field.validity.patternMismatch) return null;
     const [whole, fraction = ""] = value.split(".");
     return BigInt(whole || "0") * 100n + BigInt(fraction.padEnd(2, "0"));
+  }
+
+  function weightCents(field) {
+    const value = cents(field);
+    field.setCustomValidity(value !== null && value > 10000n ? "权重须在 0 至 100 之间。" : "");
+    return value !== null && value <= 10000n ? value : null;
   }
 
   const display = value => (value / 100n) + "." + String(value % 100n).padStart(2, "0");
@@ -31,13 +38,13 @@
   }
 
   function renderWeights(node, values) {
-    const complete = values.every(value => value !== null && value <= 10000n);
+    const complete = values.every(value => value !== null);
     const weight = sum(values);
     show(node, display(weight) + "%" + (complete ? "" : " · 待核对"), complete && weight === 10000n);
   }
 
   function refresh() {
-    const global = keys.map(key => cents(form.elements[key].value));
+    const global = keys.map(key => weightCents(form.elements[key]));
     renderWeights(defaultSum, global);
     for (const row of rows) {
       row.weights.forEach(({input, inherited}, index) => {
@@ -46,12 +53,12 @@
         inherited.hidden = row.override.checked;
         inherited.textContent = global[index] === null ? "—" : display(global[index]);
       });
-      renderWeights(row.sum, row.override.checked ? row.weights.map(field => cents(field.input.value)) : global);
+      renderWeights(row.sum, row.override.checked ? row.weights.map(field => weightCents(field.input)) : global);
     }
     if (maximumSum) {
-      const parts = rows.map(row => cents(row.maximum.value));
+      const parts = rows.map(row => cents(row.maximum));
       const complete = parts.every(part => part !== null && part > 0n);
-      const totalPoints = cents(total.value);
+      const totalPoints = cents(total);
       const allocated = sum(parts);
       show(maximumSum, display(allocated) + " / " + (totalPoints === null ? "—" : display(totalPoints))
         + (complete ? "" : " · 待核对"), complete && allocated === totalPoints);
@@ -69,12 +76,14 @@
   if (allocation) {
     allocation.hidden = false;
     allocation.addEventListener("click", () => {
-      const totalPoints = cents(total.value);
+      const totalPoints = cents(total);
       const count = BigInt(rows.length);
       const valid = totalPoints !== null && totalPoints >= count;
       note.hidden = valid;
       if (!valid) {
-        note.textContent = "请填写足以给每笔业务分配至少 0.01 分的案例总分。";
+        note.textContent = total.validity.patternMismatch
+          ? total.title
+          : "请填写足以给每笔业务分配至少 0.01 分的案例总分。";
         return;
       }
       rows.forEach((row, index) => {

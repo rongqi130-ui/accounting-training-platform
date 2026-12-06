@@ -67,7 +67,7 @@
     <ul class="errorlist" aria-label="待修正的评分配置">
       {% for location, issue in issues %}<li><a href="#rule-{{ location }}">{{ issue }}</a></li>{% endfor %}
     </ul>
-    {% else %}
+    {% elif not problem %}
     <p class="status status--approved">已保存或默认配置通过校验</p>
     {% endif %}
     <div class="actions">

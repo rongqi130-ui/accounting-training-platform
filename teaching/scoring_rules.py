@@ -1,6 +1,6 @@
 from decimal import Decimal, ROUND_DOWN, localcontext
 
-from .case_design import decimal_value
+from .case_design import decimal_text, decimal_value
 
 CENT = Decimal("0.01")
 HUNDRED = Decimal("100.00")
@@ -14,7 +14,7 @@ PARTIAL_MODES = {"proportional": "按匹配比例给分", "complete": "整笔正
 
 
 def number(value):
-    if value is None or value == "" or not isinstance(value, (str, int, Decimal)) or isinstance(value, bool):
+    if value is None or isinstance(value, str) and not decimal_text(value):
         return None
     return decimal_value(value)
 
@@ -50,6 +50,22 @@ def default_rules(content):
             for row, maximum in zip(content.transactions, equal_maxima(HUNDRED, len(content.transactions)), strict=True)
         },
     })
+
+
+def sync_business_rules(content, saved, transactions, copies):
+    rules = saved if isinstance(saved, dict) and saved else default_rules(content)
+    previous = rules.get("businesses")
+    previous = previous if isinstance(previous, dict) else {}
+    rows = {}
+    for business in transactions:
+        key = business["id"]
+        row = previous.get(key)
+        if not isinstance(row, dict):
+            source = previous.get(copies.get(key))
+            source = source if isinstance(source, dict) else {}
+            row = {"maximum": None, "weights": source.get("weights"), "partial": source.get("partial")}
+        rows[key] = row
+    return {**rules, "businesses": rows}
 
 
 def weight_values(weights):
@@ -92,7 +108,9 @@ def scoring_issues(content, rules):
             issues.append((key, f"{label} 缺少业务评分配置。"))
             continue
         maximum = number(row.get("maximum"))
-        if not maximum:
+        if row.get("maximum") is None:
+            issues.append((key, f"{label} 的业务满分待分配。"))
+        elif not maximum:
             issues.append((key, f"{label} 的业务满分须大于零，最多两位小数。"))
         else:
             maxima.append(maximum)

@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from django import forms
@@ -8,10 +9,7 @@ from .scoring_rules import PARTIAL_MODES
 
 
 def percent(label):
-    return forms.DecimalField(
-        label=label, required=False, min_value=Decimal("0"), max_value=Decimal("100"),
-        max_digits=5, decimal_places=2, widget=forms.NumberInput(attrs={"inputmode": "decimal"}),
-    )
+    return money_input(label, maximum=Decimal("100"), digits=5)
 
 
 class WeightsForm(forms.Form):
@@ -55,6 +53,42 @@ class MockAnswerLine(EntryLineForm):
         return values
 
 
-MockAnswerLines = formset_factory(
-    MockAnswerLine, extra=0, can_delete=True, max_num=120, validate_max=True, absolute_max=140,
-)
+MOCK_ANSWER_FIELDS = ("business", "account", "debit", "credit", "DELETE")
+COMPACT_FORM_THRESHOLD = 160
+
+
+def mock_answer_formset(limit):
+    return formset_factory(MockAnswerLine, extra=0, can_delete=True, max_num=limit,
+                           validate_max=True, absolute_max=limit)
+
+
+def mock_answer_data(post, limit):
+    """Expand compact submissions into the same fields validated by the regular formset."""
+    try:
+        total = int(post.get("lines-TOTAL_FORMS", ""))
+        initial = int(post.get("lines-INITIAL_FORMS", ""))
+    except ValueError as error:
+        raise ValueError("测试分录行信息无效。") from error
+    if total > limit:
+        raise ValueError(f"本案例试评分最多可提交 {limit} 行。")
+    if not 0 <= initial <= min(2, total):
+        raise ValueError("测试分录行信息无效。")
+    payload = post.get("lines-payload")
+    if payload is None:
+        return post
+    if len(payload) > limit * 580 + 2:
+        raise ValueError("测试分录数据超出大小限制。")
+    try:
+        rows = json.loads(payload)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("测试分录数据格式无效。") from error
+    if not isinstance(rows, list) or len(rows) != total:
+        raise ValueError("测试分录行数与提交数据不一致。")
+    data = {"lines-TOTAL_FORMS": str(total), "lines-INITIAL_FORMS": str(initial)}
+    for index, row in enumerate(rows):
+        if (not isinstance(row, list) or len(row) != len(MOCK_ANSWER_FIELDS)
+                or any(not isinstance(value, str) or len(value) > 128 for value in row)):
+            raise ValueError(f"第 {index + 1} 行测试分录格式无效。")
+        for field, value in zip(MOCK_ANSWER_FIELDS, row, strict=True):
+            data[f"lines-{index}-{field}"] = value
+    return data

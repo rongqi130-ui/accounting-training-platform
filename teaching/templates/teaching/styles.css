@@ -102,7 +102,7 @@
   .editor-entry-line { margin-block: .75rem; min-inline-size: 0; border: 1px solid var(--line); border-radius: .5rem; }
   .score-editor [hidden] { display: none; }
   .score-default-fields { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
-  .score-table input[type="number"] { min-inline-size: 5rem; }
+  .score-table input[inputmode="decimal"] { min-inline-size: 5rem; }
   .score-table select { min-inline-size: 8.75rem; }
   .score-table output { white-space: nowrap; }
   .score-table input[type="checkbox"], .score-test-form input[type="checkbox"] {

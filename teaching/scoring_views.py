@@ -3,11 +3,14 @@ from django.http import HttpResponseBadRequest
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from .case_design import serializable
+from .case_design import MAX_CASE_ENTRY_ROWS, MAX_ENTRY_ROWS, entry_row_count, serializable
 from .case_editor_views import DraftPage
 from .dynamic_grading import InvalidScoringInput, grade_content, prepare_scoring
 from .resource_views import resource_teacher
-from .scoring_forms import BusinessScoringForm, GlobalScoringForm, MockAnswerLines
+from .scoring_forms import (
+    COMPACT_FORM_THRESHOLD, MOCK_ANSWER_FIELDS, BusinessScoringForm, GlobalScoringForm,
+    mock_answer_data, mock_answer_formset,
+)
 from .scoring_rules import CRITERIA, bind_rules, default_rules, scoring_issues
 
 
@@ -103,11 +106,30 @@ def scoring_test(request, resource_id):
 
 def render_test(page):
     page.template_name = "teaching/resources/scoring_test.html"
-    lines = MockAnswerLines(
-        page.posted, initial=[{}, {}], prefix="lines",
+    line_limit = min(MAX_CASE_ENTRY_ROWS, max(120, entry_row_count(page.answers) + MAX_ENTRY_ROWS))
+    context = {
+        "line_limit": line_limit, "compact_threshold": COMPACT_FORM_THRESHOLD,
+        "compact_fields": " ".join(MOCK_ANSWER_FIELDS),
+    }
+    post = page.posted
+    status, problem = 200, ""
+    if post is not None:
+        if not page.revision.is_valid():
+            status = 400
+        elif page.revision.cleaned_data["revision"] != page.resource.revision:
+            status, problem = 409, "草稿已经更新，请重新打开评分测试并核对答案。"
+        else:
+            try:
+                post = mock_answer_data(post, line_limit)
+            except ValueError as error:
+                status, problem = 400, str(error)
+    lines = mock_answer_formset(line_limit)(
+        post if status == 200 else None, initial=[{}, {}], prefix="lines",
         form_kwargs={"accounts": page.content.accounts, "businesses": page.content.transactions},
     )
-    context = {"lines": lines}
+    context["lines"] = lines
+    if status != 200:
+        return page.render(problem=problem, status=status, **context)
     rules = page.saved_rules()
     if page.posted is None:
         try:
@@ -115,10 +137,6 @@ def render_test(page):
         except InvalidScoringInput as error:
             context["input_issues"] = error.issues
         return page.render(**context)
-    if not page.revision.is_valid():
-        return page.render(status=400, **context)
-    if page.revision.cleaned_data["revision"] != page.resource.revision:
-        return page.render(problem="草稿已经更新，请重新打开评分测试并核对答案。", status=409, **context)
     if not lines.is_valid():
         return page.render(problem="请核对测试分录中的字段。", **context)
     try:

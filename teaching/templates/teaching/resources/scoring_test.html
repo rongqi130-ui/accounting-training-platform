@@ -19,8 +19,9 @@
 {% endif %}
 <section>
   <h2>模拟学生分录</h2>
-  <p class="meta">采用已保存的配置和标准答案。每笔业务的输入行合成一笔分录供本次测试。</p>
-  <form method="post" action="#score-result" class="score-test-form" data-draft-form data-score-test>
+  <p class="meta">采用已保存的配置和标准答案。每笔业务的输入行合成一笔分录供本次测试。本案例最多可提交 {{ line_limit }} 行。</p>
+  <form method="post" action="#score-result" class="score-test-form" data-draft-form data-score-test
+        data-compact-threshold="{{ compact_threshold }}" data-compact-fields="{{ compact_fields }}">
     {% csrf_token %}{{ revision.revision }}
     {{ lines.management_form }}{{ lines.non_form_errors }}
     <div data-line-rows>
@@ -28,6 +29,7 @@
     </div>
     <template data-empty-line>{% include "teaching/resources/editor_entry_line.html" with line=lines.empty_form %}</template>
     <div class="actions">
+      <output data-line-count aria-live="polite"></output>
       <button type="button" class="secondary" data-add-line>添加分录行</button>
       <button type="submit">计算测试得分</button>
     </div>
@@ -53,14 +55,16 @@
   </div>
   {% for business in result.businesses %}
   <details id="result-{{ business.business_id }}">
-    <summary>{{ business.code }} · 得分 {{ business.score }} / {{ business.maximum }} 分</summary>
+    <summary>{{ business.code }} · 得分 {{ business.score }} / {{ business.maximum }} 分{% if not business.correct %} · 分录有差异{% endif %}</summary>
     {% if business.validation %}
     <ul class="errorlist">{% for issue in business.validation %}<li>{{ issue }}</li>{% endfor %}</ul>
     {% endif %}
+    {% for note in business.precision_notes %}<p class="meta">{{ note }}</p>{% endfor %}
     {% include "practice/grading_details.html" with details=business.details %}
   </details>
   {% endfor %}
 </section>
 {% endif %}
+<script>{% include "teaching/resources/scoring_test.js" %}</script>
 <script>{% include "teaching/resources/editor.js" %}</script>
 {% endblock %}

@@ -13,15 +13,16 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .case_design import (
-    ACCOUNT_TYPES, BUSINESS_TYPES, DIRECTIONS, DOCUMENT_FIELDS, DOCUMENT_TYPES, answer_for, balance_totals,
-    completeness_issues, document_fields, entry_issues, find_record, next_business_number, opening_issues,
-    replace_record, serializable,
+    ACCOUNT_TYPES, BUSINESS_TYPES, DIRECTIONS, DOCUMENT_FIELDS, DOCUMENT_TYPES, MAX_CASE_ENTRY_ROWS,
+    answer_for, balance_totals, completeness_issues, document_fields, entry_capacity_message, entry_issues,
+    entry_row_count, find_record, next_business_number, opening_issues, replace_record, serializable,
 )
 from .case_editor_forms import (
     AccountForm, BusinessForm, CompanyForm, DocumentForm, DraftRevisionForm, EntryForm, EntryLines, ExplanationForm,
 )
 from .models import CaseAssessment, CaseContent, CaseDocumentAttachment
 from .resource_views import editable_drafts, resource_teacher
+from .scoring_rules import scoring_issues, sync_business_rules
 
 EDITOR_STEPS = {
     "company": "模拟企业", "accounts": "会计科目及期初余额", "businesses": "经济业务",
@@ -76,18 +77,31 @@ class DraftPage:
             "revision": self.revision, "problem": problem, **context,
         }, status=status)
 
-    def save(self, target, *, changes=None, answers=None, scoring=None, removed=(), attachments=(), **context):
+    def save(self, target, *, changes=None, answers=None, scoring=None, removed=(), attachments=(),
+             scoring_copies=None, **context):
         if not self.revision.is_valid():
             return self.render(status=400, **context)
         expected_revision = self.revision.cleaned_data["revision"]
         conflict = "草稿已更新或归档。请在新页面核对最新版本，然后重新保存。"
         if expected_revision != self.resource.revision:
             return self.render(problem=conflict, status=409, **context)
+        if answers is not None:
+            row_count = entry_row_count(answers)
+            if row_count > MAX_CASE_ENTRY_ROWS and row_count >= entry_row_count(self.answers):
+                return self.render(problem=entry_capacity_message(), status=400, **context)
+        update_businesses = changes and "transactions" in changes
+        business_ids_changed = update_businesses and (
+            {row["id"] for row in self.content.transactions} != {row["id"] for row in changes["transactions"]}
+        )
         with transaction.atomic():
             updated = self.drafts.filter(pk=self.resource.pk, revision=expected_revision).update(
                 revision=F("revision") + 1, updated_at=timezone.now(),
             )
             if updated:
+                if update_businesses:
+                    saved = self.assessment.scoring_rules if self.assessment else None
+                    if saved:
+                        scoring = sync_business_rules(self.content, saved, changes["transactions"], scoring_copies or {})
                 for field, value in (changes or {}).items():
                     setattr(self.content, field, value)
                 if not self.content.pk:
@@ -108,6 +122,8 @@ class DraftPage:
         if not updated:
             return self.render(problem=conflict, status=409, **context)
         messages.success(self.request, "已保存草稿。")
+        if business_ids_changed or (update_businesses and scoring is not None and scoring_issues(self.content, scoring)):
+            messages.warning(self.request, "业务评分配置需要核对，请在评分配置中检查各业务满分和案例总分，必要时重新分配。")
         return redirect(target)
 
 
@@ -226,7 +242,7 @@ def copy_business(page, business, context):
             **answer, "entries": [{**entry, "id": str(uuid4())} for entry in answer.get("entries", [])],
         }
     return page.save(page.url(None, copy_key), changes={"transactions": rows, "source_documents": documents},
-                     answers=answers, attachments=attachments, **context)
+                     answers=answers, attachments=attachments, scoring_copies={copy_key: key}, **context)
 
 
 def businesses(page, business):

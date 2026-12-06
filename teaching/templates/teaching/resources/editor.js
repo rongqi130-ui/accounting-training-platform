@@ -24,7 +24,11 @@
     if (add) {
       const total = form.elements["lines-TOTAL_FORMS"];
       const limit = Number(form.elements["lines-MAX_NUM_FORMS"].value);
-      const updateButton = () => { add.disabled = Number(total.value) >= limit; };
+      const count = form.querySelector("[data-line-count]");
+      const updateButton = () => {
+        add.disabled = Number(total.value) >= limit;
+        if (count) count.textContent = `已添加 ${total.value} / ${limit} 行`;
+      };
       updateButton();
       add.addEventListener("click", () => {
         const row = form.querySelector("[data-empty-line]").content.cloneNode(true);

@@ -1,5 +1,6 @@
+import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from basic_accounting.case_a01 import ACCOUNTS, ZERO
 
@@ -45,6 +46,15 @@ COMPANY_FIELDS = {
     "period_start": "会计期间开始", "period_end": "会计期间结束",
 }
 BUSINESS_FIELDS = {"date": "业务日期", "kind": "业务类型", "description": "业务描述", "amount": "业务金额"}
+DECIMAL_PATTERN = r"(?:[0-9]{1,12}(?:\.[0-9]{1,2})?|\.[0-9]{1,2})"
+DECIMAL_INPUT_PATTERN = rf"[ \t]*(?:{DECIMAL_PATTERN})?[ \t]*"
+DECIMAL_FORMAT_ERROR = "请输入非负十进制数字，整数最多 12 位，小数最多两位。"
+MAX_ENTRY_ROWS = 30
+MAX_CASE_ENTRY_ROWS = 1500
+
+
+def decimal_text(value):
+    return value.strip(" \t")
 
 
 def serializable(fields):
@@ -56,15 +66,16 @@ def serializable(fields):
 
 
 def decimal_value(value):
-    if value is None or value == "":
+    if value is None:
         return ZERO
-    try:
-        result = Decimal(str(value))
-    except (InvalidOperation, ValueError):
+    if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
         return None
-    if not result.is_finite() or result < ZERO or result >= Decimal("1000000000000"):
+    if isinstance(value, int) and not 0 <= value < 10**12:
         return None
-    return result if result.as_tuple().exponent >= -2 else None
+    text = decimal_text(str(value))
+    if not text:
+        return ZERO
+    return Decimal(text) if re.fullmatch(DECIMAL_PATTERN, text) else None
 
 
 def read_date(value):
@@ -98,6 +109,21 @@ def answer_for(answers, business_id):
     return answer if isinstance(answer, dict) else {}
 
 
+def entry_row_count(answers):
+    count = 0
+    for answer in answers.values():
+        entries = answer.get("entries") if isinstance(answer, dict) else None
+        if isinstance(entries, list):
+            for entry in entries:
+                lines = entry.get("lines") if isinstance(entry, dict) else None
+                count += max(1, len(lines)) if isinstance(lines, list) else 1
+    return count
+
+
+def entry_capacity_message():
+    return f"单个案例最多可使用 {MAX_CASE_ENTRY_ROWS} 行会计分录。"
+
+
 def balance_totals(rows):
     totals = []
     for side in DIRECTIONS:
@@ -128,6 +154,8 @@ def entry_issues(entry, account_codes):
     lines = entry.get("lines", [])
     if len(lines) < 2:
         issues.append("至少需要两行会计分录。")
+    if len(lines) > MAX_ENTRY_ROWS:
+        issues.append(f"每笔标准分录最多 {MAX_ENTRY_ROWS} 行。")
     if not entry.get("memo"):
         issues.append("缺少分录摘要。")
     for index, line in enumerate(lines, 1):
@@ -146,6 +174,8 @@ def entry_issues(entry, account_codes):
 
 def completeness_issues(content, answers):
     issues = []
+    if entry_row_count(answers) > MAX_CASE_ENTRY_ROWS:
+        issues.append(("answers", None, None, entry_capacity_message()))
     start = read_date(content.company.get("period_start"))
     end = read_date(content.company.get("period_end"))
     for key, label in COMPANY_FIELDS.items():

@@ -5,7 +5,8 @@ from django import forms
 from django.forms import formset_factory
 
 from .case_design import (
-    ACCOUNT_PRESETS, ACCOUNT_TYPES, BUSINESS_TYPES, COMPANY_FIELDS, DIRECTIONS, DOCUMENT_FIELDS, document_fields,
+    ACCOUNT_PRESETS, ACCOUNT_TYPES, BUSINESS_TYPES, COMPANY_FIELDS, DECIMAL_FORMAT_ERROR, DECIMAL_INPUT_PATTERN,
+    DIRECTIONS, DOCUMENT_FIELDS, MAX_ENTRY_ROWS, decimal_text, decimal_value, document_fields,
 )
 
 
@@ -16,10 +17,24 @@ def date_input(label):
     )
 
 
-def money_input(label, minimum="0"):
-    return forms.DecimalField(
-        label=label, required=False, max_digits=14, decimal_places=2, min_value=Decimal(minimum),
-        widget=forms.NumberInput(attrs={"inputmode": "decimal"}),
+class PlainDecimalField(forms.DecimalField):
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = decimal_text(value)
+        if value in self.empty_values:
+            return None
+        result = decimal_value(value)
+        if result is None:
+            raise forms.ValidationError(DECIMAL_FORMAT_ERROR, code="invalid")
+        return result
+
+
+def money_input(label, minimum="0", *, maximum=None, digits=14):
+    return PlainDecimalField(
+        label=label, required=False, max_digits=digits, decimal_places=2, min_value=Decimal(minimum),
+        max_value=maximum, widget=forms.TextInput(attrs={
+            "inputmode": "decimal", "pattern": DECIMAL_INPUT_PATTERN, "title": DECIMAL_FORMAT_ERROR,
+        }),
     )
 
 
@@ -168,4 +183,6 @@ class EntryLineForm(forms.Form):
         return values
 
 
-EntryLines = formset_factory(EntryLineForm, extra=0, can_delete=True, max_num=30, validate_max=True, absolute_max=40)
+EntryLines = formset_factory(
+    EntryLineForm, extra=0, can_delete=True, max_num=MAX_ENTRY_ROWS, validate_max=True, absolute_max=MAX_ENTRY_ROWS + 10,
+)

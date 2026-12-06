@@ -34,6 +34,10 @@ A01、B01 继续从班级发布。A01 自主实训沿用原入口。当前正式
 
 每张教学单据可关联一个 PDF、PNG 或 JPEG 附件，上限 2 MiB。草稿、附件、标准分录及知识点解析仅由案例所属教师访问。
 
+## V0.3.0 第三阶段 A · 评分配置
+
+从本人案例详情或编辑步骤进入「评分配置」，可为业务设置满分、科目权重、借贷方向权重、金额权重及部分给分规则。点击「测试评分」可输入模拟分录，查看按已保存配置计算的得分和扣分原因。结果仅供本次教师测试。
+
 ## 本地运行
 
 在 PowerShell 中运行，使用 Python 3.10 或更新版本及 Django 5.2。
@@ -65,6 +69,7 @@ python -m venv .venv
 - [开发日志](docs/development-log.md)
 - [V0.3.0 第一阶段验收](docs/v0.3.0-phase1-acceptance.md)
 - [V0.3.0 第二阶段验收](docs/v0.3.0-phase2-acceptance.md)
+- [V0.3.0 第三阶段 A 验收](docs/v0.3.0-phase3a-acceptance.md)
 - [版本变更](CHANGELOG.md)
 - [A01 操作与验收手册](docs/a01-guide.md)
 - [B01 操作与验收手册](docs/b01-guide.md)

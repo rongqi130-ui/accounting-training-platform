@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .models import Case, CaseAssessment, CaseCategory, CaseContent, CaseDocumentAttachment, CaseResource, Publication, Task
 from .resource_forms import CategoryForm, ResourceFilterForm, ResourceForm, visible_categories
+from .scoring_rules import bind_rules
 from .services import is_teacher
 
 
@@ -153,7 +154,9 @@ def copy(request, resource_id):
             if assessment := CaseAssessment.objects.filter(content=content).first():
                 CaseAssessment.objects.create(
                     content=duplicated_content, reference_answers=assessment.reference_answers,
-                    scoring_rules=assessment.scoring_rules,
+                    scoring_rules=bind_rules(duplicated_content, assessment.scoring_rules)
+                    if isinstance(assessment.scoring_rules, dict) and "scope" in assessment.scoring_rules
+                    else assessment.scoring_rules,
                 )
             CaseDocumentAttachment.objects.bulk_create([
                 CaseDocumentAttachment(

@@ -100,6 +100,16 @@
   .editor-steps [aria-current] { background: var(--accent); color: white; }
   .history.editor-index { padding-inline-start: 0; list-style: none; }
   .editor-entry-line { margin-block: .75rem; min-inline-size: 0; border: 1px solid var(--line); border-radius: .5rem; }
+  .score-editor [hidden] { display: none; }
+  .score-default-fields { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+  .score-table input[type="number"] { min-inline-size: 5rem; }
+  .score-table select { min-inline-size: 8.75rem; }
+  .score-table output { white-space: nowrap; }
+  .score-table input[type="checkbox"], .score-test-form input[type="checkbox"] {
+    inline-size: 1.2rem; block-size: 1.2rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent);
+  }
+  .score-test-form .form-field { margin: .35rem 0; }
+  .score-invalid { color: #932b25; font-weight: 650; }
   .document-preview dt { font-weight: 650; }
   .document-preview dd { margin: 0 0 .6rem; overflow-wrap: anywhere; }
   .resource-statistics {
@@ -202,6 +212,12 @@
 }
 
 @layer responsive {
+  @media (min-width: 52rem) {
+    .score-test-form .editor-entry-line .grid {
+      grid-template-columns: minmax(8rem, 1.2fr) minmax(10rem, 1.5fr) repeat(2, minmax(7rem, 1fr)) auto;
+      align-items: end;
+    }
+  }
   @media (max-width: 42rem) {
     .workspace, .topbar-inner, .login-view .workspace { width: calc(100% - 1.6rem); }
     .workspace { padding-block: 1.3rem 2rem; }

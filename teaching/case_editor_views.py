@@ -43,34 +43,40 @@ def editor_url(resource_id, step, business_id=None, item_id=None, **query):
 
 
 class DraftPage:
-    def __init__(self, request, resource_id, step):
+    template_name = "teaching/resources/editor.html"
+
+    def __init__(self, request, resource_id, step, *, lock=False):
         self.request = request
         self.step = step
         self.drafts = editable_drafts(request.user)
-        self.resource = get_object_or_404(self.drafts, pk=resource_id)
+        self.resource = get_object_or_404(self.drafts.select_for_update() if lock else self.drafts, pk=resource_id)
         self.content = CaseContent.objects.filter(draft=self.resource).first() or CaseContent(draft=self.resource)
         self.posted = request.POST if request.method == "POST" else None
         self.action = request.POST.get("action")
         self.revision = DraftRevisionForm(self.posted, initial={"revision": self.resource.revision}, auto_id=False)
 
     @cached_property
-    def answers(self):
+    def assessment(self):
         if self.content.pk:
-            assessment = CaseAssessment.objects.filter(content=self.content).first()
-            if assessment and isinstance(assessment.reference_answers, dict):
-                return assessment.reference_answers
+            return CaseAssessment.objects.filter(content=self.content).first()
+        return None
+
+    @cached_property
+    def answers(self):
+        if self.assessment and isinstance(self.assessment.reference_answers, dict):
+            return self.assessment.reference_answers
         return {}
 
     def url(self, step=None, *args, **query):
         return editor_url(self.resource.pk, step or self.step, *args, **query)
 
     def render(self, *, problem="", status=200, **context):
-        return render(self.request, "teaching/resources/editor.html", {
-            "resource": self.resource, "step": self.step, "title": EDITOR_STEPS[self.step],
+        return render(self.request, self.template_name, {
+            "resource": self.resource, "step": self.step, "title": EDITOR_STEPS.get(self.step),
             "revision": self.revision, "problem": problem, **context,
         }, status=status)
 
-    def save(self, target, *, changes=None, answers=None, removed=(), attachments=(), **context):
+    def save(self, target, *, changes=None, answers=None, scoring=None, removed=(), attachments=(), **context):
         if not self.revision.is_valid():
             return self.render(status=400, **context)
         expected_revision = self.revision.cleaned_data["revision"]
@@ -88,10 +94,13 @@ class DraftPage:
                     self.content.save()
                 elif changes:
                     self.content.save(update_fields=list(changes))
+                private = {}
                 if answers is not None:
-                    CaseAssessment.objects.update_or_create(
-                        content=self.content, defaults={"reference_answers": answers},
-                    )
+                    private["reference_answers"] = answers
+                if scoring is not None:
+                    private["scoring_rules"] = scoring
+                if private:
+                    CaseAssessment.objects.update_or_create(content=self.content, defaults=private)
                 if removed:
                     self.content.document_attachments.filter(document_id__in=removed).delete()
                 for document_id, attachment in attachments:

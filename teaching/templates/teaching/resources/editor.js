@@ -1,5 +1,6 @@
 (() => {
   const form = document.querySelector("[data-draft-form]");
+  const scoringTest = form?.hasAttribute("data-score-test");
   let dirty = false;
   let submitting = false;
   if (form) {
@@ -13,7 +14,8 @@
     const initial = fingerprint();
     const refresh = () => {
       dirty = form.hasAttribute("data-unsaved") || fingerprint() !== initial;
-      status.textContent = dirty ? "当前有未保存的修改。" : "当前没有未保存的修改。";
+      status.textContent = scoringTest ? (dirty ? "测试答案等待计算。" : "结果仅供本次教师测试。")
+        : (dirty ? "当前有未保存的修改。" : "当前没有未保存的修改。");
     };
     refresh();
     form.addEventListener("change", refresh);
@@ -60,6 +62,7 @@
       return;
     }
     submitting = true;
-    if (event.target === form) form.querySelector("[role=status]").textContent = "正在保存草稿…";
+    if (event.target === form) form.querySelector("[role=status]").textContent = scoringTest
+      ? "正在计算得分…" : "正在保存草稿…";
   });
 })();

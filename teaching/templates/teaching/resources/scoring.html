@@ -1,0 +1,82 @@
+{% extends "teaching/base.html" %}
+{% block title %}评分配置 · {{ resource.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
+  <h1>评分配置</h1>
+  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
+</div>
+{% include "teaching/resources/editor_steps.html" %}
+{% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}
+{{ revision.revision.errors }}
+<form method="post" class="score-editor" data-draft-form{% if global_form.is_bound %} data-unsaved{% endif %}>
+  {% csrf_token %}{{ revision.revision }}
+  <section>
+    <div class="section-heading">
+      <h2>案例总分与默认规则</h2>
+      <a href="{% url 'resources:scoring_test' resource.pk %}">测试评分</a>
+    </div>
+    <div class="grid score-default-fields">
+      {% for field in global_form %}
+      <div class="form-field" id="rule-{{ field.name }}">
+        {{ field.label_tag }}{{ field }}{{ field.errors }}
+      </div>
+      {% endfor %}
+    </div>
+    <p id="rule-weights" class="meta">
+      默认权重合计 <output data-default-sum aria-live="polite"></output>
+    </p>
+  </section>
+  <section>
+    <div class="section-heading">
+      <h2>业务分值与独立规则</h2>
+      {% if rows %}<button class="secondary small" type="button" data-equal-points hidden>平均分配业务分值</button>{% endif %}
+    </div>
+    {% if rows %}
+    <div class="scroll-table" role="region" aria-label="业务评分配置" tabindex="0">
+      <table class="score-table">
+        <thead><tr>
+          <th scope="col">业务</th><th scope="col">满分</th><th scope="col">独立权重</th>
+          <th scope="col">科目 %</th><th scope="col">方向 %</th><th scope="col">金额 %</th>
+          <th scope="col">权重合计</th><th scope="col">部分给分</th>
+        </tr></thead>
+        <tbody>
+          {% for row in rows %}
+          <tr id="rule-{{ row.business.id }}" data-scoring-row>
+            <th scope="row">{{ row.business.number }}
+              <div class="meta">{{ row.business.description|default:""|truncatechars:35 }}</div></th>
+            <td>{{ row.form.maximum }}{{ row.form.maximum.errors }}</td>
+            <td>{{ row.form.override }}{{ row.form.override.errors }}</td>
+            <td data-row-weight="account"><span data-inherited hidden></span>{{ row.form.account }}{{ row.form.account.errors }}</td>
+            <td data-row-weight="direction"><span data-inherited hidden></span>{{ row.form.direction }}{{ row.form.direction.errors }}</td>
+            <td data-row-weight="amount"><span data-inherited hidden></span>{{ row.form.amount }}{{ row.form.amount.errors }}</td>
+            <td><output data-weight-sum></output></td>
+            <td>{{ row.form.partial }}{{ row.form.partial.errors }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="meta">业务满分合计 <output data-max-sum aria-live="polite"></output></p>
+    <p data-allocation-note role="status" hidden></p>
+    {% else %}
+    <p class="empty">请先添加经济业务，再分配业务分值。</p>
+    <a href="{% url 'resources:editor' resource.pk 'businesses' %}">编辑经济业务</a>
+    {% endif %}
+    {% if issues %}
+    <ul class="errorlist" aria-label="待修正的评分配置">
+      {% for location, issue in issues %}<li><a href="#rule-{{ location }}">{{ issue }}</a></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="status status--approved">已保存或默认配置通过校验</p>
+    {% endif %}
+    <div class="actions">
+      <button type="submit" name="action" value="save">保存评分草稿</button>
+      <button type="submit" name="action" value="reset" class="secondary" formnovalidate
+              data-confirm="用默认权重和平均业务分值替换当前配置并保存？">恢复默认并保存</button>
+    </div>
+  </section>
+</form>
+<script>{% include "teaching/resources/scoring.js" %}</script>
+<script>{% include "teaching/resources/editor.js" %}</script>
+{% endblock %}

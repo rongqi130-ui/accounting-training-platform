@@ -1,7 +1,7 @@
 {% extends "teaching/base.html" %}
 {% block title %}工作台 · 会计实训{% endblock %}
-{% block body_class %}{% if can_create %}teacher-workbench{% endif %}{% endblock %}
-{% block page_styles %}{% if can_create %}<style>{% include "teaching/dashboard.css" %}</style>{% endif %}{% endblock %}
+{% block body_class %}{% if can_create %}teacher-workbench{% else %}student-workbench{% endif %}{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}</style>{% endblock %}
 {% block site_header %}
 {% if can_create %}
 <aside class="wb-rail" aria-label="教师工作区">
@@ -33,7 +33,32 @@
   </div>
 </aside>
 {% else %}
-{{ block.super }}
+<aside class="wb-rail" aria-label="学生学习区">
+  <a class="wb-brand" href="{% url 'dashboard' %}">
+    <span class="wb-brand-mark" aria-hidden="true">账</span>
+    <span>大数据与会计综合实训<small>教学平台</small></span>
+  </a>
+  <nav class="wb-main-nav" aria-label="主导航">
+    <a href="{% url 'dashboard' %}" aria-current="page">学习工作台</a>
+    {% if can_self_practice %}
+    <a href="{% url 'practice:home' %}">自主实训</a>
+    <a href="{% url 'practice:history' %}">历史成绩</a>
+    <a href="{% url 'practice:mistakes' %}">错题记录</a>
+    {% endif %}
+  </nav>
+  <nav class="wb-page-nav" aria-label="本页导航">
+    <h2>本页</h2>
+    <a href="#wb-tasks">我的实训任务</a>
+    {% if can_self_practice %}<a href="#wb-practice">自主学习</a>{% endif %}
+  </nav>
+  <div class="wb-account">
+    <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="wb-account-name">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="wb-button wb-button--rail" type="submit">退出</button>
+    </form>
+  </div>
+</aside>
 {% endif %}
 {% endblock %}
 {% block content %}
@@ -111,25 +136,61 @@
   {% endif %}
 </section>
 {% else %}
-<div class="hero">
-  <div>
-    <h1>我的教学与实训</h1>
-    <p>查看分配给你的任务及教师反馈。</p>
+<header class="wb-toolbar">
+  <div class="wb-heading">
+    <span class="wb-breadcrumb" aria-hidden="true">学习工作台 /</span>
+    <h1>学习工作台</h1>
+    <span class="wb-count">{{ tasks|length }} 项任务</span>
   </div>
+  <div class="wb-toolbar-actions">
+    {% if can_self_practice %}<a class="wb-button wb-button--primary" href="{% url 'practice:home' %}">进入自主实训</a>{% endif %}
+  </div>
+</header>
+<div class="wb-summary" role="group" aria-label="学习概览">
+  <div><span>我的实训任务</span><strong>{{ tasks|length }} 项</strong></div>
 </div>
-{% if classrooms %}
-<section>
-  <div class="section-heading"><h2>我的班级</h2><span class="meta">{{ classrooms|length }} 个班级</span></div>
-  <div class="grid">
-    {% for classroom in classrooms %}
-    <a class="class-card" href="{% url 'classroom' classroom.id %}"><span>{{ classroom.name }}</span><span>进入班级 →</span></a>
-    {% endfor %}
+<section class="wb-section" id="wb-tasks" aria-labelledby="wb-tasks-heading">
+  <div class="wb-section-heading"><h2 id="wb-tasks-heading">我的实训任务</h2></div>
+  {% if tasks %}
+  <div class="scroll-table wb-table" role="region" aria-label="我的实训任务列表" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">案例</th><th scope="col">班级</th><th scope="col">提交人或小组</th><th scope="col">状态</th><th scope="col">发布时间</th><th scope="col">操作</th></tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <th scope="row">
+            <a href="{% url 'task' task.id %}">{{ task.publication.case.title }}</a>
+            <span class="wb-note">{{ task.publication.case.code }} · {{ task.publication.case.get_mode_display }}</span>
+          </th>
+          <td>{{ task.publication.classroom }}</td>
+          <td>{{ task.recipient }}</td>
+          <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}
+              <span class="wb-status wb-status--{{ task.finance_exercise.stage }}">{{ task.finance_exercise.get_stage_display }}</span>
+              {% else %}
+              <span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span>
+              {% endif %}</td>
+          <td class="wb-mono"><time datetime="{{ task.publication.created_at|date:'c' }}">{{ task.publication.created_at|date:"Y-m-d H:i" }}</time></td>
+          <td><a class="wb-row-action" href="{% url 'task' task.id %}">{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{% if task.finance_exercise.stage == "ready" %}开始实训{% else %}继续实训{% endif %}{% elif task.status == "pending" %}开始实训{% elif task.status == "returned" %}继续实训{% elif task.status == "submitted" %}查看详情{% else %}查看结果{% endif %}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="wb-empty">暂无实训任务。教师发布任务后会显示在这里。</p>
+  {% endif %}
+</section>
+{% if can_self_practice %}
+<section class="wb-section" id="wb-practice" aria-labelledby="wb-practice-heading">
+  <div class="wb-section-heading"><h2 id="wb-practice-heading">自主学习</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% url 'practice:home' %}">自主实训</a>
+    <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
+    <a class="wb-button" href="{% url 'practice:mistakes' %}">错题记录</a>
   </div>
 </section>
 {% endif %}
-<section>
-  <h2>我的实训任务</h2>
-  {% include "teaching/task_table.html" %}
-</section>
 {% endif %}
 {% endblock %}

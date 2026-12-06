@@ -1,4 +1,4 @@
-.teacher-workbench {
+.teacher-workbench, .student-workbench {
   --wb-canvas: #f6f7f9;
   --wb-paper: #fff;
   --wb-divider: #e2e5eb;
@@ -22,7 +22,7 @@
   font: 13px/20px "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
 }
 
-.teacher-workbench .workspace {
+.teacher-workbench .workspace, .student-workbench .workspace {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -31,9 +31,9 @@
   padding: 0;
 }
 
-.teacher-workbench .messages { margin: 8px 16px; }
-.teacher-workbench a { text-underline-offset: .18em; }
-.teacher-workbench :focus-visible { outline: 2px solid var(--wb-blue-hover); outline-offset: 2px; }
+.teacher-workbench .messages, .student-workbench .messages { margin: 8px 16px; }
+.teacher-workbench a, .student-workbench a { text-underline-offset: .18em; }
+.teacher-workbench :focus-visible, .student-workbench :focus-visible { outline: 2px solid var(--wb-blue-hover); outline-offset: 2px; }
 .wb-rail :focus-visible { outline-color: #b4c5ff; }
 
 .wb-rail {
@@ -221,6 +221,8 @@
 .wb-table time { white-space: nowrap; }
 .wb-mono { color: var(--wb-muted); font: 400 12px/18px var(--wb-mono); font-variant-numeric: tabular-nums; }
 .wb-note { display: block; color: var(--wb-muted); font-size: 11px; font-weight: 400; }
+.wb-row-action { color: var(--wb-blue); font-size: 12px; font-weight: 500; white-space: nowrap; text-decoration: none; }
+.wb-row-action:hover { text-decoration: underline; }
 .wb-empty-row td { color: var(--wb-muted); text-align: left; }
 .wb-table tbody:has(tr:not(.wb-empty-row)) .wb-empty-row { display: none; }
 
@@ -234,9 +236,9 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.wb-status--submitted { background: #e6f0fc; color: #234f7d; }
+.wb-status--submitted, .wb-status--review, .wb-status--payment { background: #e6f0fc; color: #234f7d; }
 .wb-status--returned { background: #fef3c7; color: #78350f; }
-.wb-status--approved { background: #dcfce7; color: #14532d; }
+.wb-status--approved, .wb-status--paid { background: #dcfce7; color: #14532d; }
 
 .wb-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .wb-quick .wb-button { min-height: 32px; padding: 5px 12px; }
@@ -272,11 +274,11 @@
 }
 
 @media (max-width: 1250px) {
-  .teacher-workbench { grid-template-columns: 192px minmax(0, 1fr); }
+  .teacher-workbench, .student-workbench { grid-template-columns: 192px minmax(0, 1fr); }
 }
 
 @media (max-width: 720px) {
-  .teacher-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .teacher-workbench, .student-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .wb-rail { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; height: auto; overflow: visible; }
   .wb-brand { min-width: 0; border: 0; }
   .wb-account { grid-column: 2; grid-row: 1; margin: 0; padding: 6px 12px 6px 2px; border: 0; }

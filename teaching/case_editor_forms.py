@@ -5,8 +5,9 @@ from django import forms
 from django.forms import formset_factory
 
 from .case_design import (
-    ACCOUNT_PRESETS, ACCOUNT_TYPES, BUSINESS_TYPES, COMPANY_FIELDS, DECIMAL_FORMAT_ERROR, DECIMAL_INPUT_PATTERN,
-    DIRECTIONS, DOCUMENT_FIELDS, MAX_ENTRY_ROWS, decimal_text, decimal_value, document_fields,
+    ACCOUNT_CODE_PATTERN, ACCOUNT_PRESETS, ACCOUNT_TYPES, BUSINESS_NUMBER_PATTERN, BUSINESS_TYPES, COMPANY_FIELDS,
+    DECIMAL_FORMAT_ERROR, DECIMAL_INPUT_PATTERN, DIRECTIONS, DOCUMENT_FIELDS, MAX_ENTRY_ROWS,
+    decimal_text, decimal_value, document_fields,
 )
 
 
@@ -73,7 +74,7 @@ class AccountForm(forms.Form):
         choices=[("", "手动设置科目"), *((code, f"{code} {item[0]}") for code, item in ACCOUNT_PRESETS.items())],
         help_text="选择常用科目时沿用其编码、名称、类型和余额方向。",
     )
-    code = forms.RegexField(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,19}$", label="科目编码", required=False, max_length=20)
+    code = forms.RegexField(rf"^{ACCOUNT_CODE_PATTERN}$", label="科目编码", required=False, max_length=20)
     name = forms.CharField(label="科目名称", max_length=120, required=False)
     kind = forms.ChoiceField(label="科目类型", choices=[("", "请选择"), *ACCOUNT_TYPES.items()], required=False)
     normal_side = forms.ChoiceField(label="余额方向", choices=[("", "请选择"), *DIRECTIONS.items()], required=False)
@@ -97,7 +98,7 @@ class AccountForm(forms.Form):
 
 
 class BusinessForm(forms.Form):
-    number = forms.RegexField(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$", label="业务编号", max_length=30)
+    number = forms.RegexField(rf"^{BUSINESS_NUMBER_PATTERN}$", label="业务编号", max_length=30)
     date = date_input("业务日期")
     kind = forms.ChoiceField(label="业务类型", choices=[("", "请选择"), *BUSINESS_TYPES.items()], required=False)
     description = forms.CharField(

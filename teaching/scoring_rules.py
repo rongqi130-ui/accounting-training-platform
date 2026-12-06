@@ -22,6 +22,8 @@ def number(value):
 def score_scope(content):
     if content.version_id is not None:
         return {"version": content.version_id}
+    if content.book_id is not None:
+        return {"book": str(content.book_id)}
     return {"draft": content.draft_id}
 
 

@@ -1,0 +1,252 @@
+import re
+from time import sleep
+from uuid import UUID
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import OperationalError, connection, transaction
+from django.db.models import F
+
+from .case_design import (
+    ACCOUNT_CODE_PATTERN, BUSINESS_FIELDS, BUSINESS_NUMBER_PATTERN, COMPANY_FIELDS, DOCUMENT_FIELDS,
+    DOCUMENT_TYPES, completeness_issues, decimal_value, document_fields,
+)
+from .models import AccountingBook, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
+from .scoring_rules import bind_rules, default_rules, scoring_issues
+from .services import is_teacher
+
+
+BOOK_FIELDS = ("company", "accounts", "opening_balances", "transactions", "source_documents")
+
+
+def require_teacher(actor):
+    if not is_teacher(actor):
+        raise PermissionDenied("仅教师可以初始化及访问自有案例账套。")
+
+
+def invalid(message):
+    return ValidationError(message, code="invalid_book_source")
+
+
+def records(value, description):
+    if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
+        raise invalid(f"{description}的数据结构无效。")
+    return value
+
+
+def select_fields(row, fields):
+    return {field: row.get(field) for field in fields}
+
+
+def check_unique_codes(values, pattern, description):
+    seen = set()
+    for value in values:
+        if not isinstance(value, str) or not re.fullmatch(pattern, value):
+            raise invalid(f"{description}无效：{value or '（空）'}。")
+        if value.upper() in seen:
+            raise invalid(f"{description}重复：{value}。")
+        seen.add(value.upper())
+
+
+def check_identifier(value, seen, description):
+    try:
+        canonical = str(UUID(value))
+    except (ValueError, AttributeError, TypeError):
+        raise invalid(f"{description}的标识无效。") from None
+    if canonical != value or canonical in seen:
+        raise invalid(f"{description}的标识无效或重复。")
+    seen.add(canonical)
+
+
+def source_payload(source):
+    if not isinstance(source.company, dict):
+        raise invalid("企业资料的数据结构无效。")
+    company = select_fields(source.company, COMPANY_FIELDS)
+    if any(value is not None and not isinstance(value, str) for value in company.values()):
+        raise invalid("企业资料或会计期间的字段格式无效。")
+    company = {key: value.strip() if value is not None else None for key, value in company.items()}
+
+    accounts = [select_fields(row, ("code", "name", "kind", "normal_side"))
+                for row in records(source.accounts, "会计科目")]
+    check_unique_codes((row["code"] for row in accounts), ACCOUNT_CODE_PATTERN, "科目编码")
+    for account in accounts:
+        if any(not isinstance(account[field], str) or not account[field].strip()
+               for field in ("name", "kind", "normal_side")):
+            raise invalid(f"科目 {account['code']} 的名称、类型或余额方向无效。")
+    balances = [select_fields(row, ("account", "debit", "credit"))
+                for row in records(source.opening_balances, "期初余额")]
+    check_unique_codes((row["account"] for row in balances), ACCOUNT_CODE_PATTERN, "期初余额科目")
+
+    businesses = [select_fields(row, ("id", "number", *BUSINESS_FIELDS))
+                  for row in records(source.transactions, "经济业务")]
+    check_unique_codes((row["number"] for row in businesses), BUSINESS_NUMBER_PATTERN, "业务编号")
+    business_ids = set()
+    for business in businesses:
+        number = business["number"]
+        check_identifier(business["id"], business_ids, f"业务 {number}")
+        for field in ("date", "kind", "description"):
+            value = business[field]
+            if value is not None and not isinstance(value, str):
+                raise invalid(f"业务 {number} 的{BUSINESS_FIELDS[field]}格式无效。")
+            if isinstance(value, str):
+                business[field] = value.strip()
+
+    documents = []
+    document_ids = set()
+    for doc in records(source.source_documents, "原始凭证"):
+        identity = select_fields(doc, ("id", "business_id", "kind"))
+        check_identifier(identity["id"], document_ids, "原始凭证")
+        business_id, kind = identity["business_id"], identity["kind"]
+        if not isinstance(business_id, str) or business_id not in business_ids:
+            raise invalid(f"原始凭证 {identity['id']} 未关联来源版本中的经济业务。")
+        if not isinstance(kind, str) or kind not in DOCUMENT_TYPES or not isinstance(doc.get("fields"), dict):
+            raise invalid(f"原始凭证 {identity['id']} 的类型或字段格式无效。")
+        fields = select_fields(doc["fields"], document_fields(kind))
+        for key, value in fields.items():
+            if DOCUMENT_FIELDS[key][1] != "amount" and value is not None:
+                if not isinstance(value, str):
+                    raise invalid(f"原始凭证 {identity['id']} 的{DOCUMENT_FIELDS[key][0]}格式无效。")
+                fields[key] = value.strip()
+        documents.append({**identity, "fields": fields})
+    return CaseContent(company=company, accounts=accounts, opening_balances=balances,
+                       transactions=businesses, source_documents=documents)
+
+
+def validated_assessment(source, snapshot):
+    assessment = CaseAssessment.objects.filter(content=source).first()
+    answers = assessment.reference_answers if assessment else {}
+    business_ids = {business["id"] for business in snapshot.transactions}
+    if not isinstance(answers, dict) or answers.keys() - business_ids:
+        raise invalid("标准答案结构无效或引用了不存在的经济业务。")
+    for business in snapshot.transactions:
+        answer = answers.get(business["id"], {})
+        number = business["number"]
+        if not isinstance(answer, dict) or not isinstance(answer.get("explanation", ""), str):
+            raise invalid(f"业务 {number} 的标准答案格式无效。")
+        entry_ids = set()
+        for entry in records(answer.get("entries", []), f"业务 {number} 的标准分录"):
+            check_identifier(entry.get("id"), entry_ids, f"业务 {number} 的标准分录")
+            if not isinstance(entry.get("memo", ""), str):
+                raise invalid(f"业务 {number} 的标准分录摘要格式无效。")
+            for line in records(entry.get("lines", []), f"业务 {number} 的标准分录行"):
+                if not isinstance(line.get("account"), str):
+                    raise invalid(f"业务 {number} 的标准分录科目格式无效。")
+
+    issues = [message for _, _, _, message in completeness_issues(snapshot, answers)]
+    rules = assessment.scoring_rules if assessment and assessment.scoring_rules != {} else default_rules(source)
+    issues.extend(message for _, message in scoring_issues(source, rules))
+    if issues:
+        raise ValidationError(issues, code="invalid_book_source")
+    return answers, rules
+
+
+def normalize_money(snapshot):
+    for balance in snapshot.opening_balances:
+        for side in ("debit", "credit"):
+            balance[side] = format(decimal_value(balance[side]), ".2f")
+    for business in snapshot.transactions:
+        business["amount"] = format(decimal_value(business["amount"]), ".2f")
+    for document in snapshot.source_documents:
+        for field, value in document["fields"].items():
+            if DOCUMENT_FIELDS[field][1] == "amount":
+                document["fields"][field] = format(decimal_value(value), ".2f")
+
+
+def initialize_book(actor, resource_id, request_key, *, draft_revision=None, version_id=None):
+    """Initialize one teacher-owned book. Replay the same source and key, or use a new key for a new book."""
+    require_teacher(actor)
+    if type(resource_id) is not int or resource_id < 1:
+        raise invalid("来源案例标识无效。")
+    if (draft_revision is None) == (version_id is None):
+        raise invalid("请明确选择案例版本或草稿修订号。")
+    if draft_revision is not None and (type(draft_revision) is not int or draft_revision < 0):
+        raise invalid("草稿修订号无效。")
+    if version_id is not None and (type(version_id) is not int or version_id < 1):
+        raise invalid("案例版本标识无效。")
+    try:
+        request_key = UUID(str(request_key))
+    except (ValueError, AttributeError, TypeError):
+        raise invalid("需要有效的初始化请求标识。") from None
+
+    for delay in (0.025, 0.05, 0.1, 0.2, None):
+        try:
+            return _initialize_book(actor, resource_id, request_key, draft_revision, version_id)
+        except OperationalError as error:
+            locked = "database is locked" in str(error) or "database table is locked" in str(error)
+            if connection.vendor != "sqlite" or not locked:
+                raise
+            if delay is None or connection.in_atomic_block:
+                raise ValidationError("账套初始化暂时繁忙，请使用同一请求标识重试。", code="book_busy") from error
+            sleep(delay)
+
+
+def _initialize_book(actor, resource_id, request_key, draft_revision, version_id):
+    with transaction.atomic():
+        owned = CaseResource.objects.filter(pk=resource_id, creator=actor)
+        # Acquire the SQLite writer lock before reading any source rows. On
+        # PostgreSQL this UPDATE locks the resource row used by the editor.
+        if not owned.update(revision=F("revision")):
+            raise PermissionDenied("无法初始化该案例账套。")
+        book = AccountingBook.objects.filter(created_by=actor, request_key=request_key).first()
+        selection = (resource_id, version_id, draft_revision)
+        if book:
+            if (book.resource_id, book.source_version_id, book.source_revision) != selection:
+                raise ValidationError("此请求标识已用于其他来源。", code="book_request_conflict")
+            return book
+
+        resource = owned.get()
+        if draft_revision is not None:
+            if resource.status != CaseResource.Status.DRAFT or resource.revision != draft_revision:
+                raise ValidationError("草稿已更新或归档，请重新选择修订版本。", code="book_source_changed")
+            source = CaseContent.objects.filter(draft=resource).first()
+        else:
+            source = CaseContent.objects.filter(version_id=version_id, version__resource=resource).first()
+        if source is None:
+            raise invalid("所选案例版本没有可用的内容快照。")
+
+        snapshot = source_payload(source)
+        answers, rules = validated_assessment(source, snapshot)
+        normalize_money(snapshot)
+        document_ids = {doc["id"] for doc in snapshot.source_documents}
+        attachments = list(source.document_attachments.all())
+        if any(str(item.document_id) not in document_ids for item in attachments):
+            raise invalid("来源案例包含未关联原始凭证的附件。")
+
+        book, created = AccountingBook.objects.get_or_create(
+            created_by=actor, request_key=request_key,
+            defaults={"resource": resource, "source_version_id": version_id, "source_revision": draft_revision},
+        )
+        if not created:
+            # The unique constraint also resolves simultaneous reuse across different resources.
+            if (book.resource_id, book.source_version_id, book.source_revision) != selection:
+                raise ValidationError("此请求标识已用于其他来源。", code="book_request_conflict")
+            return book
+        snapshot.book = book
+        snapshot.save()
+        CaseAssessment.objects.create(content=snapshot, reference_answers=answers,
+                                      scoring_rules=bind_rules(snapshot, rules))
+        CaseDocumentAttachment.objects.bulk_create([
+            CaseDocumentAttachment(content=snapshot, document_id=item.document_id, name=item.name,
+                                   content_type=item.content_type, data=item.data)
+            for item in attachments
+        ])
+        return book
+
+
+def _owned_book_content(actor, book_id):
+    require_teacher(actor)
+    snapshot = CaseContent.objects.filter(book_id=book_id, book__created_by=actor, book__resource__creator=actor).first()
+    if snapshot is None:
+        raise PermissionDenied("无法访问该案例账套。")
+    return snapshot
+
+
+def read_book_content(actor, book_id):
+    snapshot = _owned_book_content(actor, book_id)
+    return {field: getattr(snapshot, field) for field in BOOK_FIELDS}
+
+
+def read_book_assessment(actor, book_id):
+    """Private scoring data for the teacher who owns this book and its source."""
+    snapshot = _owned_book_content(actor, book_id)
+    assessment = snapshot.assessment
+    return {"reference_answers": assessment.reference_answers, "scoring_rules": assessment.scoring_rules}

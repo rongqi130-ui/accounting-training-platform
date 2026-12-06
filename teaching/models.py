@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -127,14 +129,41 @@ class CaseResource(models.Model):
         ]
 
 
+class AccountingBook(models.Model):
+    class Status(models.TextChoices):
+        READY = "ready", "已初始化"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    resource = models.ForeignKey(CaseResource, on_delete=models.PROTECT, related_name="accounting_books")
+    source_version = models.ForeignKey(Case, on_delete=models.PROTECT, null=True, blank=True)
+    source_revision = models.PositiveIntegerField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="accounting_books")
+    request_key = models.UUIDField(editable=False)
+    status = models.CharField(max_length=12, choices=Status, default=Status.READY)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(source_version__isnull=False, source_revision__isnull=True)
+                | Q(source_version__isnull=True, source_revision__isnull=False),
+                name="accounting_book_has_one_source",
+            ),
+            models.UniqueConstraint(fields=["created_by", "request_key"], name="unique_accounting_book_request"),
+        ]
+
+
 class CaseContent(models.Model):
-    """Structured authoring content or the snapshot for one concrete Case version."""
+    """Structured content for one draft, version, or initialized accounting book."""
 
     draft = models.OneToOneField(
         CaseResource, on_delete=models.PROTECT, null=True, blank=True, related_name="draft_content",
     )
     version = models.OneToOneField(
         Case, on_delete=models.PROTECT, null=True, blank=True, related_name="content_snapshot",
+    )
+    book = models.OneToOneField(
+        AccountingBook, on_delete=models.PROTECT, null=True, blank=True, related_name="content_snapshot", editable=False,
     )
     company = models.JSONField(default=dict, blank=True)
     accounts = models.JSONField(default=list, blank=True)
@@ -145,8 +174,9 @@ class CaseContent(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(draft__isnull=False, version__isnull=True)
-                | Q(draft__isnull=True, version__isnull=False),
+                condition=Q(draft__isnull=False, version__isnull=True, book__isnull=True)
+                | Q(draft__isnull=True, version__isnull=False, book__isnull=True)
+                | Q(draft__isnull=True, version__isnull=True, book__isnull=False),
                 name="case_content_has_one_parent",
             ),
         ]

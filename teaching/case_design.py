@@ -46,6 +46,8 @@ COMPANY_FIELDS = {
     "period_start": "会计期间开始", "period_end": "会计期间结束",
 }
 BUSINESS_FIELDS = {"date": "业务日期", "kind": "业务类型", "description": "业务描述", "amount": "业务金额"}
+ACCOUNT_CODE_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,19}"
+BUSINESS_NUMBER_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,29}"
 DECIMAL_PATTERN = r"(?:[0-9]{1,12}(?:\.[0-9]{1,2})?|\.[0-9]{1,2})"
 DECIMAL_INPUT_PATTERN = rf"[ \t]*(?:{DECIMAL_PATTERN})?[ \t]*"
 DECIMAL_FORMAT_ERROR = "请输入非负十进制数字，整数最多 12 位，小数最多两位。"

@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import Case, CaseAssessment, CaseCategory, CaseContent, CaseResource, Publication, Task
+from .models import Case, CaseAssessment, CaseCategory, CaseContent, CaseDocumentAttachment, CaseResource, Publication, Task
 from .resource_forms import CategoryForm, ResourceFilterForm, ResourceForm, visible_categories
 from .services import is_teacher
 
@@ -155,6 +155,12 @@ def copy(request, resource_id):
                     content=duplicated_content, reference_answers=assessment.reference_answers,
                     scoring_rules=assessment.scoring_rules,
                 )
+            CaseDocumentAttachment.objects.bulk_create([
+                CaseDocumentAttachment(
+                    content=duplicated_content, document_id=file.document_id, name=file.name,
+                    content_type=file.content_type, data=file.data,
+                ) for file in content.document_attachments.all()
+            ])
     messages.success(request, "已复制为独立的案例草稿。")
     return redirect("resources:edit", resource_id=duplicate.pk)
 

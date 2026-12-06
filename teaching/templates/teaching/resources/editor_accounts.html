@@ -1,0 +1,45 @@
+<section>
+  <div class="section-heading">
+    <h2>科目与期初余额</h2>
+    <a href="{% url 'resources:editor' resource.pk 'accounts' %}">添加科目</a>
+  </div>
+  {% if accounts %}
+  <div class="scroll-table" role="region" aria-label="科目与期初余额" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">会计科目</th><th scope="col">类型</th><th scope="col">余额方向</th>
+        <th scope="col">期初借方（元）</th><th scope="col">期初贷方（元）</th></tr>
+      </thead>
+      <tbody>
+      {% for account in accounts %}
+      <tr>
+        <th scope="row"><a href="{{ account.url }}">{{ account.code }} {{ account.name }}</a></th>
+        <td>{{ account.kind_name }}</td><td>{{ account.side_name }}</td>
+        <td>{{ account.balance.debit|default_if_none:""|floatformat:"2" }}</td>
+        <td>{{ account.balance.credit|default_if_none:""|floatformat:"2" }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row" colspan="3">期初合计</th>
+        <td>{{ total_debit|floatformat:"2" }}</td><td>{{ total_credit|floatformat:"2" }}</td></tr></tfoot>
+    </table>
+  </div>
+  {% if issues %}
+  <ul class="errorlist">{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+  {% else %}<p class="meta">期初借贷平衡，未填余额按零计。</p>{% endif %}
+  {% else %}<p class="empty">尚未添加会计科目。</p>{% endif %}
+</section>
+<section>
+  <h2>{% if selected %}编辑 {{ selected.code }} {{ selected.name }}{% else %}添加科目{% endif %}</h2>
+  <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}{{ revision.revision }}
+    {% include "teaching/resources/editor_fields.html" %}
+    <button type="submit" name="action" value="save">保存科目及期初余额</button>
+  </form>
+  {% if selected %}
+  <form method="post" class="actions" data-confirm="删除该科目及其期初余额？">
+    {% csrf_token %}{{ revision.revision }}
+    <button type="submit" class="secondary" name="action" value="delete">删除科目</button>
+  </form>
+  {% endif %}
+</section>

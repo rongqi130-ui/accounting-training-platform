@@ -1,0 +1,41 @@
+<section>
+  <div class="section-heading"><h2>业务顺序</h2>
+    <a href="{% url 'resources:editor' resource.pk 'businesses' %}">新增业务</a>
+  </div>
+  {% if businesses %}
+  <ol class="history editor-index">
+    {% for row in businesses %}
+    <li><a href="{{ row.url }}">{{ row.position }}. {{ row.number }}</a>
+      <span class="meta">{{ row.date|default:"日期未填" }} · {{ row.kind_name|default:"类型未填" }}</span>
+      <p>{{ row.description|default:"未填写业务描述"|truncatechars:100 }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="empty">尚未添加经济业务。</p>{% endif %}
+</section>
+<section>
+  <h2>{% if business %}编辑 {{ business.number }}{% else %}新增经济业务{% endif %}</h2>
+  <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}{{ revision.revision }}
+    {% include "teaching/resources/editor_fields.html" %}
+    <button type="submit" name="action" value="save">保存业务</button>
+  </form>
+  {% if business %}
+  <form method="post" class="actions">
+    {% csrf_token %}{{ revision.revision }}
+    {% if business.id != businesses.0.id %}
+    <button type="submit" class="secondary" name="action" value="up">上移</button>{% endif %}
+    {% with last=businesses|last %}
+    {% if business.id != last.id %}
+    <button type="submit" class="secondary" name="action" value="down">下移</button>{% endif %}
+    {% endwith %}
+    <button type="submit" class="secondary" name="action" value="copy">复制业务</button>
+    <button type="submit" class="secondary" name="action" value="delete"
+            data-confirm="删除该业务及其原始凭证、附件和标准答案？">删除业务</button>
+  </form>
+  <nav class="jump-nav" aria-label="所选业务的关联资料">
+    <a href="{% url 'resources:editor_business' resource.pk 'documents' business.id %}">原始凭证</a>
+    <a href="{% url 'resources:editor_business' resource.pk 'answers' business.id %}">标准答案</a>
+  </nav>
+  {% endif %}
+</section>

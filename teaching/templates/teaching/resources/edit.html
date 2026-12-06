@@ -9,8 +9,9 @@
   {% endif %}
   <h1>{{ heading }}</h1>
 </div>
+{% if resource %}{% include "teaching/resources/editor_steps.html" with step="basic" %}{% endif %}
 <section>
-  <form method="post">
+  <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
@@ -25,4 +26,5 @@
     <div class="actions"><button type="submit">保存草稿</button></div>
   </form>
 </section>
+<script>{% include "teaching/resources/editor.js" %}</script>
 {% endblock %}

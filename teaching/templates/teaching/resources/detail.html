@@ -9,6 +9,7 @@
 {% if can_edit %}
 <nav class="jump-nav" aria-label="案例操作">
   <a class="button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
+  <a href="{% url 'resources:editor' resource.pk 'company' %}">编辑会计内容</a>
   <form method="post" action="{% url 'resources:copy' resource.pk %}">
     {% csrf_token %}<button class="secondary" type="submit">复制为新草稿</button>
   </form>

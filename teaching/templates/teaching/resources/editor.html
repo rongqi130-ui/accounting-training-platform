@@ -1,0 +1,40 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ title }} · {{ resource.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
+  <h1>{{ title }}</h1>
+  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
+</div>
+{% include "teaching/resources/editor_steps.html" %}
+{% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}
+{% if revision.errors %}{{ revision.revision.errors }}{% endif %}
+{% if step == "company" %}
+<section>
+  <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}{{ revision.revision }}
+    {% include "teaching/resources/editor_fields.html" %}
+    <button type="submit" name="action" value="save">保存企业资料</button>
+  </form>
+</section>
+{% elif step == "accounts" %}
+  {% include "teaching/resources/editor_accounts.html" %}
+{% elif step == "businesses" %}
+  {% include "teaching/resources/editor_businesses.html" %}
+{% elif step == "documents" %}
+  {% include "teaching/resources/editor_documents.html" %}
+{% elif step == "answers" %}
+  {% include "teaching/resources/editor_answers.html" %}
+{% else %}
+<section>
+  <h2>检查结果</h2>
+  {% if issues %}
+  <p>共 {{ issues|length }} 项待处理。点击问题可进入对应编辑位置。</p>
+  <ul>{% for url, issue in issues %}<li><a href="{{ url }}">{{ issue }}</a></li>{% endfor %}</ul>
+  {% else %}
+  <p class="status status--approved">完整性检查通过</p>
+  {% endif %}
+</section>
+{% endif %}
+<script>{% include "teaching/resources/editor.js" %}</script>
+{% endblock %}

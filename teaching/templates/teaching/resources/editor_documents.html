@@ -1,0 +1,42 @@
+{% include "teaching/resources/editor_business_picker.html" %}
+{% if business %}
+<section>
+  <h2>{{ business.number }} 的原始凭证</h2>
+  <ul>
+    {% for row in documents %}
+    <li><a href="{{ row.url }}">{{ row.label }} · {{ row.fields.number|default:"编号未填" }}</a></li>
+    {% empty %}<li>尚未关联原始凭证。</li>{% endfor %}
+  </ul>
+  <nav class="jump-nav" aria-label="新增原始凭证">
+    {% for kind, url in types %}<a href="{{ url }}" aria-label="新增{{ kind }}">{{ kind }}</a>{% endfor %}
+  </nav>
+</section>
+{% if form %}
+<div class="grid">
+  <section>
+    <h2>{{ document_type }}</h2>
+    <form method="post" enctype="multipart/form-data" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
+      {% csrf_token %}{{ revision.revision }}
+      {% include "teaching/resources/editor_fields.html" %}
+      <button type="submit" name="action" value="save">保存原始凭证</button>
+    </form>
+    {% if document %}
+    <form method="post" class="actions" data-confirm="删除此原始凭证及附件？">
+      {% csrf_token %}{{ revision.revision }}
+      <button type="submit" name="action" value="delete" class="secondary">删除原始凭证</button>
+    </form>
+    {% endif %}
+  </section>
+  {% if document %}
+  <section class="document-preview">
+    <h2>单据预览</h2>
+    <p class="meta">{{ document_type }} · 教学模拟单据</p>
+    <dl>{% for label, value in preview %}<dt>{{ label }}</dt><dd>{{ value|default:"未填写" }}</dd>{% endfor %}</dl>
+    {% if attachment %}
+    <a href="{% url 'resources:editor_attachment' resource.pk document.id %}" download>下载附件 {{ attachment.name }}</a>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}

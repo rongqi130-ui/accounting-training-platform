@@ -97,6 +97,11 @@
   }
   .class-card:hover { background: var(--tint); border-color: var(--field); }
   .class-card span:last-child { color: var(--accent); font-size: .84rem; font-weight: 600; }
+  .editor-steps [aria-current] { background: var(--accent); color: white; }
+  .history.editor-index { padding-inline-start: 0; list-style: none; }
+  .editor-entry-line { margin-block: .75rem; min-inline-size: 0; border: 1px solid var(--line); border-radius: .5rem; }
+  .document-preview dt { font-weight: 650; }
+  .document-preview dd { margin: 0 0 .6rem; overflow-wrap: anywhere; }
   .resource-statistics {
     grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem;
   }

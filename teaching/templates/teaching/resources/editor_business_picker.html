@@ -1,0 +1,12 @@
+{% if businesses %}
+<nav class="jump-nav editor-steps" aria-label="切换经济业务">
+  {% for row in businesses %}
+  <a href="{{ row.url }}"{% if row.id == business.id %} aria-current="true"{% endif %}>
+    {{ row.position }}. {{ row.number }}</a>
+  {% endfor %}
+</nav>
+{% else %}
+<section><p>先添加经济业务，再录入对应资料。</p>
+  <a href="{% url 'resources:editor' resource.pk 'businesses' %}">添加经济业务</a>
+</section>
+{% endif %}

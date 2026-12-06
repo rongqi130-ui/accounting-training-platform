@@ -1,0 +1,51 @@
+{% include "teaching/resources/editor_business_picker.html" %}
+{% if business %}
+<section>
+  <div class="section-heading"><h2>{{ business.number }} 的标准分录</h2><a href="{{ new_entry_url }}">新增分录</a></div>
+  <ol class="history editor-index">
+    {% for row in entries %}
+    <li><a href="{{ row.url }}">第 {{ row.position }} 笔 · {{ row.memo|default:"摘要未填" }}</a>
+      {% if row.issues %}
+      <ul>{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+      {% else %}<span class="status status--approved">校验通过</span>{% endif %}
+    </li>
+    {% empty %}<li>尚未录入标准分录。</li>{% endfor %}
+  </ol>
+</section>
+{% if entry_form %}
+<section>
+  <h2>{% if entry %}编辑分录{% else %}新增分录{% endif %}</h2>
+  <form method="post" data-draft-form data-lines-form{% if entry_form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}{{ revision.revision }}
+    {{ entry_form.as_p }}
+    {{ lines.management_form }}{{ lines.non_form_errors }}
+    <div data-line-rows>
+      {% for line in lines %}
+      {% include "teaching/resources/editor_entry_line.html" with line=line %}
+      {% endfor %}
+    </div>
+    <template data-empty-line>{% include "teaching/resources/editor_entry_line.html" with line=lines.empty_form %}</template>
+    <div class="actions">
+      <button type="button" class="secondary" data-add-line>添加分录行</button>
+      <button type="submit" name="action" value="save">保存分录</button>
+      <a href="{% url 'resources:editor_business' resource.pk 'answers' business.id %}">返回标准分录</a>
+    </div>
+  </form>
+  {% if entry %}
+  <form method="post" class="actions" data-confirm="删除该笔标准分录？">
+    {% csrf_token %}{{ revision.revision }}
+    <button type="submit" class="secondary" name="action" value="delete">删除分录</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section>
+  <h2>知识点解析</h2>
+  <form method="post" data-draft-form{% if explanation_form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}{{ revision.revision }}
+    {{ explanation_form.as_p }}
+    <button type="submit" name="action" value="explanation">保存知识点解析</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}

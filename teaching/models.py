@@ -158,6 +158,19 @@ class CaseAssessment(models.Model):
     scoring_rules = models.JSONField(default=dict, blank=True)
 
 
+class CaseDocumentAttachment(models.Model):
+    content = models.ForeignKey(CaseContent, on_delete=models.PROTECT, related_name="document_attachments")
+    document_id = models.UUIDField()
+    name = models.CharField(max_length=180)
+    content_type = models.CharField(max_length=24)
+    data = models.BinaryField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["content", "document_id"], name="one_attachment_per_case_document"),
+        ]
+
+
 class Publication(models.Model):
     classroom = models.ForeignKey(Classroom, on_delete=models.PROTECT, related_name="publications")
     case = models.ForeignKey(Case, on_delete=models.PROTECT)

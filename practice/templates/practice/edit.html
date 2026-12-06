@@ -11,9 +11,11 @@
   <h2>期初余额</h2>
   <p>银行存款借方 {{ attempt.opening_balances.1002|floatformat:"2g" }} 元，实收资本贷方 {{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }} 元。录入三张凭证后提交评分。</p>
 </section>
-<form id="practice-draft" method="post" novalidate
+<style>#draft-controls [hidden] { display: none; }</style>
+<form id="practice-draft" method="post" novalidate autocomplete="off"
       data-autosave="{% url 'practice:autosave' attempt.pk %}"
       data-home="{% url 'practice:home' %}" data-logout="{% url 'logout' %}"
+      data-server-revision="{{ attempt.revision }}"
       data-storage-key="practice-draft:{{ user.pk }}:{{ attempt.pk }}"
       {% if has_post %}data-bound{% endif %}>
   {% csrf_token %}
@@ -22,7 +24,20 @@
   <section id="draft-controls" aria-label="草稿保存" hidden>
     <p id="draft-status" role="status" aria-live="polite">已保存</p>
     <button id="draft-retry" type="button" class="secondary" hidden>重试保存</button>
-    <button id="draft-restore" type="button" class="secondary" hidden>恢复本机草稿</button>
+    <button id="draft-review" type="button" class="secondary" hidden>加载服务器草稿</button>
+    <button id="draft-restore" type="button" class="secondary" hidden>用本机草稿继续</button>
+    <button id="draft-use-server" type="button" class="secondary" hidden>保留服务器草稿</button>
+    <details id="draft-compare" hidden>
+      <summary>查看本机草稿和服务器的差异</summary>
+      <ul id="draft-differences"></ul>
+    </details>
+    <a id="draft-result" href="{% url 'practice:result' attempt.pk %}" target="_blank" rel="noopener" hidden>在新标签页查看正式结果</a>
+    <details id="other-drafts" hidden>
+      <summary>查看本机其他草稿</summary>
+      <label for="other-draft">选择其他标签页或旧版本的草稿</label>
+      <select id="other-draft"></select>
+      <button id="draft-import" type="button" class="secondary">读取所选草稿</button>
+    </details>
   </section>
   {% include "basic_accounting/voucher_fields.html" %}
   <div class="actions">

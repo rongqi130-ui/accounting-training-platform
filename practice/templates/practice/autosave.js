@@ -1,23 +1,31 @@
-(() => {
+(async () => {
   const form = document.getElementById("practice-draft");
   const controls = document.getElementById("draft-controls");
   const status = document.getElementById("draft-status");
   const retry = document.getElementById("draft-retry");
+  const review = document.getElementById("draft-review");
   const restore = document.getElementById("draft-restore");
+  const useServer = document.getElementById("draft-use-server");
+  const compare = document.getElementById("draft-compare");
+  const differences = document.getElementById("draft-differences");
+  const result = document.getElementById("draft-result");
+  const otherDrafts = document.getElementById("other-drafts");
+  const otherDraft = document.getElementById("other-draft");
+  const voucherFields = Array.from(form.querySelectorAll("input:not([type=hidden]), select"))
+    .filter(field => field.name);
   const revision = form.elements.revision;
-  const fields = Array.from(form.querySelectorAll("input:not([type=hidden]), select"));
-  const storageKey = form.dataset.storageKey;
+  const scope = form.dataset.storageKey;
   const messages = {
     dirty: "有未保存的修改",
     saving: "正在保存草稿…",
     saved: "已保存",
     failed: "保存失败。请检查网络或登录状态后重试。",
     invalid: "保存失败。请检查金额格式、科目和摘要长度。",
-    conflict: "保存冲突。服务器已有更新，请在新标签页核对，或刷新后恢复本机草稿。",
-    completed: "这份实训已完成。刷新可查看正式结果。",
-    recovery: "本机有一份尚未确认保存的草稿，请核对当前版本后选择是否恢复。",
+    conflict: "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+    completed: "这份实训已完成。本标签页的待保存内容仍保留在本机。",
+    recovery: "页面显示服务器草稿。你可以保留它，或用选中的本机草稿继续。",
   };
-  const readFields = () => fields.map(field => field.value);
+  const readFields = () => voucherFields.map(field => field.value);
   const equal = (left, right) => right !== null && left.every((value, index) => value === right[index]);
   let lastValues = readFields();
   let savedValues = form.hasAttribute("data-bound") ? null : lastValues;
@@ -31,6 +39,92 @@
   let written = null;
   let recovery = null;
 
+  function makeId() {
+    return Array.from(crypto.getRandomValues(new Uint32Array(4)),
+      value => value.toString(16).padStart(8, "0")).join("");
+  }
+
+  function claim(key) {
+    // A reload can reuse the ID after its old document closes. A cloned tab cannot
+    // claim the same ID while the original editor still owns it.
+    return new Promise(resolve => {
+      navigator.locks.request(key, {ifAvailable: true}, lock => {
+        resolve(Boolean(lock));
+        if (lock) return new Promise(() => {}); // Released when the document closes.
+      }).catch(() => resolve(false));
+    });
+  }
+
+  async function openStorage() {
+    const id = makeId();
+    try {
+      const previous = sessionStorage.getItem(scope);
+      const inherited = /^[a-f0-9]{32}$/.test(previous || "") ? previous : id;
+      const previousKey = scope + ":" + inherited;
+      if (navigator.locks) {
+        if (await claim(previousKey)) {
+          sessionStorage.setItem(scope, inherited);
+          return {storage: localStorage, key: previousKey};
+        }
+        const newKey = scope + ":" + id;
+        if (inherited !== id && await claim(newKey)) {
+          sessionStorage.setItem(scope, id);
+          return {storage: localStorage, key: newKey};
+        }
+      }
+    } catch {
+      // Session storage below is isolated by the browser even without Web Locks.
+    }
+    try {
+      const pointer = scope + ":tab";
+      const oldKey = sessionStorage.getItem(pointer);
+      const key = scope + ":" + id;
+      const snapshot = oldKey?.startsWith(scope + ":") && sessionStorage.getItem(oldKey);
+      if (snapshot) sessionStorage.setItem(key, snapshot);
+      sessionStorage.setItem(pointer, key);
+      if (snapshot) sessionStorage.removeItem(oldKey);
+      return {storage: sessionStorage, key};
+    } catch {
+      localAvailable = false;
+      return null;
+    }
+  }
+
+  function readDraft(raw) {
+    try {
+      const draft = JSON.parse(raw);
+      return Array.isArray(draft?.values) && draft.values.length === voucherFields.length &&
+        draft.values.every(value => typeof value === "string") ? draft : null;
+    } catch {
+      return null;
+    }
+  }
+
+  form.inert = true;
+  const bucket = await openStorage();
+  form.inert = false;
+
+  function showOtherDrafts() {
+    otherDrafts.hidden = true;
+    if (dirty() || blocked) return;
+    const selected = otherDraft.value;
+    otherDraft.replaceChildren();
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key === bucket?.key || (key !== scope && !key.startsWith(scope + ":"))) continue;
+        const draft = readDraft(localStorage.getItem(key));
+        if (!draft || equal(draft.values, savedValues)) continue;
+        const label = key === scope ? "旧版本草稿" : "本机草稿 " + key.slice(-6);
+        const time = Number.isFinite(draft.savedAt) ? " · " + new Date(draft.savedAt).toLocaleString() : "";
+        otherDraft.add(new Option(label + time, key));
+      }
+    } catch {
+      return;
+    }
+    if (Array.from(otherDraft.options).some(option => option.value === selected)) otherDraft.value = selected;
+    otherDrafts.hidden = otherDraft.options.length === 0;
+  }
+
   function show(state) {
     status.dataset.state = state;
     status.textContent = messages[state];
@@ -38,22 +132,31 @@
       status.textContent += " 本机草稿存储不可用，请保留此页。";
     }
     retry.hidden = !["failed", "invalid"].includes(state);
+    review.hidden = state !== "conflict" || !localAvailable;
     restore.hidden = state !== "recovery";
+    useServer.hidden = state !== "recovery";
+    compare.hidden = state !== "recovery";
+    result.hidden = state !== "completed";
+    voucherFields.forEach(field => { field.disabled = state === "recovery"; });
+    showOtherDrafts();
   }
 
   function remember() {
+    if (!bucket) return;
     try {
-      written = JSON.stringify({revision: revision.value, values: lastValues});
-      localStorage.setItem(storageKey, written);
+      written = JSON.stringify({revision: revision.value, values: lastValues, savedAt: Date.now()});
+      bucket.storage.setItem(bucket.key, written);
     } catch {
       localAvailable = false;
     }
   }
 
   function forget() {
+    if (!bucket) return;
     try {
-      if (written !== null && localStorage.getItem(storageKey) === written) {
-        localStorage.removeItem(storageKey);
+      if (written !== null && bucket.storage.getItem(bucket.key) === written) {
+        bucket.storage.removeItem(bucket.key);
+        written = null;
       }
     } catch {
       localAvailable = false;
@@ -153,23 +256,42 @@
   }
 
   function restoreValues(values) {
-    fields.forEach((field, index) => { field.value = values[index]; });
+    voucherFields.forEach((field, index) => { field.value = values[index]; });
     changed();
   }
 
+  function offerRecovery(draft, own) {
+    recovery = {draft, own};
+    blocked = "recovery";
+    differences.replaceChildren();
+    voucherFields.forEach((field, index) => {
+      const localValue = draft.values[index];
+      if (localValue === field.value) return;
+      const entry = document.createElement("li");
+      const business = field.closest("section").getAttribute("aria-labelledby").replace("source-", "");
+      const label = field.labels[0].textContent;
+      const display = value => field instanceof HTMLSelectElement
+        ? Array.from(field.options).find(option => option.value === value)?.text || "空"
+        : value || "空";
+      entry.textContent = `${business} ${label} 本机「${display(localValue)}」，服务器「${display(field.value)}」`;
+      differences.append(entry);
+    });
+    show("recovery");
+  }
+
   controls.hidden = false;
+  show("saved");
   try {
-    const raw = localStorage.getItem(storageKey);
-    recovery = JSON.parse(raw);
-    if (recovery?.values?.length === fields.length &&
-        Array.isArray(recovery.values) && recovery.values.every(value => typeof value === "string")) {
-      if (equal(recovery.values, savedValues)) {
-        written = raw;
+    const raw = bucket?.storage.getItem(bucket.key);
+    const draft = readDraft(raw);
+    if (draft && savedValues !== null) {
+      written = raw;
+      if (equal(draft.values, savedValues)) {
         forget();
-      } else if (!form.hasAttribute("data-bound") && recovery.revision === revision.value) {
-        restoreValues(recovery.values);
-      } else if (!form.hasAttribute("data-bound")) {
-        show("recovery");
+      } else if (draft.revision === revision.value) {
+        restoreValues(draft.values);
+      } else {
+        offerRecovery(draft, true);
       }
     }
   } catch {
@@ -177,7 +299,8 @@
   }
   if (savedValues === null) {
     remember();
-    show("dirty");
+    if (revision.value && revision.value !== form.dataset.serverRevision) blocked = "conflict";
+    show(blocked || "dirty");
   }
 
   form.addEventListener("input", changed);
@@ -187,10 +310,37 @@
     if (dirty()) save();
     else show("saved");
   });
+  review.addEventListener("click", () => {
+    departing = true;
+    window.location.reload();
+  });
   restore.addEventListener("click", () => {
     if (window.confirm("恢复将用本机草稿替换页面中的内容，并按当前版本保存。确定恢复吗？")) {
-      restoreValues(recovery.values);
+      const {draft} = recovery;
+      recovery = null;
+      blocked = null;
+      show("saved");
+      restoreValues(draft.values);
     }
+  });
+  useServer.addEventListener("click", () => {
+    if (recovery.own && !window.confirm("保留服务器草稿并清除本标签页的待保存内容？")) return;
+    if (recovery.own) forget();
+    recovery = null;
+    blocked = null;
+    show("saved");
+  });
+  document.getElementById("draft-import").addEventListener("click", () => {
+    try {
+      const draft = readDraft(localStorage.getItem(otherDraft.value));
+      if (draft) offerRecovery(draft, false);
+      else showOtherDrafts();
+    } catch {
+      showOtherDrafts();
+    }
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === scope || event.key?.startsWith(scope + ":")) showOtherDrafts();
   });
   window.addEventListener("online", () => {
     if (blocked === "failed") retry.click();

@@ -9,16 +9,26 @@
 </div>
 <section>
   <h2>期初余额</h2>
-  <p>银行存款借方 {{ attempt.opening_balances.1002|floatformat:"2g" }} 元，实收资本贷方 {{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }} 元。录入三张凭证后提交评分；离开前可保存进度。</p>
+  <p>银行存款借方 {{ attempt.opening_balances.1002|floatformat:"2g" }} 元，实收资本贷方 {{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }} 元。录入三张凭证后提交评分。</p>
 </section>
-<form method="post" novalidate>
+<form id="practice-draft" method="post" novalidate
+      data-autosave="{% url 'practice:autosave' attempt.pk %}"
+      data-home="{% url 'practice:home' %}" data-logout="{% url 'logout' %}"
+      data-storage-key="practice-draft:{{ user.pk }}:{{ attempt.pk }}"
+      {% if has_post %}data-bound{% endif %}>
   {% csrf_token %}
   {{ revision.non_field_errors }}
   {{ revision.revision }}{{ revision.revision.errors }}
+  <section id="draft-controls" aria-label="草稿保存" hidden>
+    <p id="draft-status" role="status" aria-live="polite">已保存</p>
+    <button id="draft-retry" type="button" class="secondary" hidden>重试保存</button>
+    <button id="draft-restore" type="button" class="secondary" hidden>恢复本机草稿</button>
+  </section>
   {% include "basic_accounting/voucher_fields.html" %}
   <div class="actions">
     <button type="submit" name="action" value="submit">提交并评分</button>
     <button type="submit" class="secondary" name="action" value="save">保存进度并返回</button>
   </div>
 </form>
+<script>{% include "practice/autosave.js" %}</script>
 {% endblock %}

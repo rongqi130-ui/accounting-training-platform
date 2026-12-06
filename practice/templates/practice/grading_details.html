@@ -1,0 +1,12 @@
+{% for item in details %}
+<details>
+  <summary>{{ item.label }} · {{ item.score }} / {{ item.maximum }} 分</summary>
+  <dl>
+    <dt>对应经济业务</dt><dd>{{ item.business }}</dd>
+    <dt>你的答案</dt><dd>{{ item.student|default:"未填写" }}</dd>
+    <dt>参考答案</dt><dd>{{ item.reference }}</dd>
+    {% if item.reason %}<dt>扣分原因</dt><dd>{{ item.reason }}</dd>{% endif %}
+    <dt>知识点解析</dt><dd>{{ item.explanation }}</dd>
+  </dl>
+</details>
+{% endfor %}

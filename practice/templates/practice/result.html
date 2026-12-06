@@ -10,9 +10,16 @@
 </div>
 <nav class="jump-nav" aria-label="评分结果操作">
   <a class="button secondary" href="{% url 'practice:history' %}">查看历史记录</a>
+  {% if attempt.score < 100 %}
+  <a href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a>
+  {% endif %}
+  {% if pending %}
+  <a class="button" href="{% url 'practice:edit' pending.pk %}">继续实训</a>
+  {% else %}
   <form method="post" action="{% url 'practice:start' attempt.case_id %}">
     {% csrf_token %}<button type="submit">再练一次</button>
   </form>
+  {% endif %}
 </nav>
 <section>
   <h2>评分明细</h2>
@@ -40,6 +47,10 @@
     <summary>各科目发生额与余额得分</summary>
     <ul>{% for account in attempt.grading.accounts %}<li>{{ account.name }}：{{ account.points }} / 6</li>{% endfor %}</ul>
   </details>
+</section>
+<section>
+  <h2>逐项答案与解析</h2>
+  {% include "practice/grading_details.html" %}
 </section>
 {% include "basic_accounting/report_content.html" %}
 {% endblock %}

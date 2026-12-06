@@ -1,0 +1,23 @@
+{% extends "teaching/base.html" %}
+{% block title %}个人错题本 · 自主实训{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
+  <h1>个人错题本</h1>
+</div>
+<section>
+  {% for attempt in page %}
+  <a class="class-card" href="{% url 'practice:mistake_detail' attempt.pk %}">
+    <span>{{ attempt.case.code }} · {{ attempt.case.title }} · 账套 #{{ attempt.pk }}</span>
+    <span>{{ attempt.completed_at|date:"Y-m-d H:i" }} · {{ attempt.mistake_count }} 项扣分</span>
+  </a>
+  {% empty %}<p class="empty">暂无扣分记录。</p>{% endfor %}
+  {% if page.has_other_pages %}
+  <nav class="jump-nav" aria-label="错题本分页">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">上一页</a>{% endif %}
+    <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">下一页</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

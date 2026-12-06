@@ -1,0 +1,11 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ attempt.case.code }} 错题详情 · 自主实训{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'practice:mistakes' %}">← 返回个人错题本</a>
+  <h1>{{ attempt.case.code }} 错题详情</h1>
+  <p>个人账套 #{{ attempt.pk }} · {{ attempt.score }} / 100 分</p>
+  <a href="{% url 'practice:result' attempt.pk %}">查看完整评分结果</a>
+</div>
+<section aria-label="扣分项目">{% include "practice/grading_details.html" %}</section>
+{% endblock %}

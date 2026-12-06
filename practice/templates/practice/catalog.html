@@ -5,17 +5,35 @@
   <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
   <h1>选择实训案例</h1>
 </div>
+<form method="get">
+  <div class="grid">
+    <div class="form-field">
+      <label for="case-query">搜索案例</label>
+      <input id="case-query" type="search" name="q" value="{{ query }}" maxlength="120">
+    </div>
+    <div class="form-field">
+      <label for="case-category">实训分类</label>
+      <select id="case-category" name="category">
+        <option value="">全部分类</option>
+        {% for code, label in categories.items %}
+        <option value="{{ code }}"{% if code == category %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="actions"><button type="submit">筛选</button><a href="{% url 'practice:catalog' %}">清除筛选</a></div>
+</form>
 <div class="grid">
-  {% for case in cases %}
+  {% for case, label in cases %}
   <section>
-    <div class="section-heading"><h2>{{ case.code }} · {{ case.title }}</h2><span class="status">个人练习</span></div>
-    <p>识读三笔业务原始单据，录入凭证并生成账簿和财务报表。</p>
+    <div class="section-heading"><h2>{{ case.code }} · {{ case.title }}</h2><span class="status">{{ label }}</span></div>
+    <p>{{ case.instructions }}</p>
     <form method="post" action="{% url 'practice:start' case.pk %}">
       {% csrf_token %}
       <button type="submit">{% if case.pk in active_cases %}继续练习{% else %}开始练习{% endif %}</button>
     </form>
   </section>
-  {% empty %}<p class="empty">暂无开放案例。</p>{% endfor %}
+  {% empty %}<p class="empty">当前筛选条件下暂无开放案例。</p>{% endfor %}
 </div>
 <p class="meta">B01 财务分岗需要制单、审核、出纳三人协作，由教师通过班级任务发布。</p>
 {% endblock %}

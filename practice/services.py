@@ -1,16 +1,19 @@
-from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from basic_accounting.case_a01 import OPENING, SOURCES
-from teaching.models import Case
 
 from .grading import grade_a01
 from .models import PracticeAttempt
 
 
-def available_cases():
-    return Case.objects.filter(code="A01", version=1, mode=Case.Mode.INDIVIDUAL)
+class DraftConflict(Exception):
+    pass
+
+
+class CompletedAttempt(DraftConflict):
+    pass
 
 
 def owned_attempts(student):
@@ -29,17 +32,26 @@ def start_attempt(student, case):
 
 
 @transaction.atomic
-def save_attempt(attempt_id, student, vouchers, revision, *, submit):
-    attempt = owned_attempts(student).select_for_update(of=("self",)).get(pk=attempt_id)
-    if attempt.completed_at is not None or attempt.revision != revision:
-        raise ValidationError("练习内容已更新，请刷新后再操作。")
+def save_attempt(attempt_id, student, vouchers, revision, *, submit, replay=False):
+    owned = PracticeAttempt.objects.filter(pk=attempt_id, student=student)
+    now = timezone.now()
+    # Claim the current revision with one write. This also serializes writers on SQLite.
+    updated = owned.filter(completed_at__isnull=True, revision=revision).update(
+        vouchers=vouchers, revision=F("revision") + 1, updated_at=now,
+    )
+    attempt = owned.get()
+    if not updated:
+        if attempt.completed_at is not None:
+            if submit:
+                return attempt
+            raise CompletedAttempt
+        if replay and attempt.revision == revision + 1 and attempt.vouchers == vouchers:
+            return attempt  # The client can confirm a save whose response was lost.
+        raise DraftConflict
 
-    attempt.vouchers = vouchers
-    attempt.revision += 1
-    fields = ["vouchers", "revision", "updated_at"]
     if submit:
         attempt.grading = grade_a01(vouchers, attempt.opening_balances)
         attempt.score = attempt.grading["score"]
-        attempt.completed_at = timezone.now()
-        fields.extend(["grading", "score", "completed_at"])
-    attempt.save(update_fields=fields)
+        attempt.completed_at = now
+        attempt.save(update_fields=["grading", "score", "completed_at"])
+    return attempt

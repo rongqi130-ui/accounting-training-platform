@@ -10,6 +10,7 @@ from teaching.models import Case, Classroom, Enrollment, Publication, Task, Task
 from teaching.services import TEACHER_GROUP
 
 from .models import PracticeAttempt
+from .services import save_attempt
 
 
 class SelfPracticeTests(TestCase):
@@ -164,3 +165,174 @@ class SelfPracticeTests(TestCase):
         self.assertEqual(formal.revision, 0)
         for model in (TaskEvent, VoucherSubmission, VoucherDraft):
             self.assertFalse(model.objects.exists())
+
+    def test_autosave_restores_partial_draft_and_server_revision(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        edit = self.route("edit", attempt)
+        checked = Client(enforce_csrf_checks=True)
+        checked.force_login(self.student)
+        checked.get(edit)
+        token = checked.cookies["csrftoken"].value
+        response = checked.post(self.route("autosave", attempt), {
+            "revision": 0, "A01-01-memo": "草稿摘要", "A01-01-debit_amount": "12.5",
+        }, HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(response.json(), {"status": "saved", "revision": 1})
+        checked.logout()
+        checked.force_login(self.student)
+        response = checked.get(edit)
+        self.assertContains(response, "草稿摘要")
+        voucher = response.context["rows"][0][1].initial
+        self.assertIsNone(voucher["credit_amount"])
+        self.assertEqual(voucher["debit_amount"], "12.50")
+        self.assertEqual(response.context["revision"].initial["revision"], 1)
+
+    def test_autosave_rejects_invalid_fields_without_mutating_draft(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        response = self.client.post(self.route("autosave", attempt), {
+            "revision": 0, "A01-01-debit_amount": "12..",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["status"], "invalid")
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.revision, 0)
+        self.assertEqual(attempt.vouchers["A01-01"], {})
+
+    def test_autosave_requires_owner_student_role_csrf_and_post(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        url = self.route("autosave", attempt)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        another = Client()
+        self.assertRedirects(another.post(url, {"revision": 0}), f'{reverse("login")}?next={url}')
+        another.force_login(self.other_student)
+        self.assertEqual(another.post(url, {"revision": 0}).status_code, 404)
+        another.force_login(self.teacher)
+        self.assertEqual(another.post(url, {"revision": 0}).status_code, 403)
+        checked = Client(enforce_csrf_checks=True)
+        checked.force_login(self.student)
+        self.assertEqual(checked.post(url, {"revision": 0}).status_code, 403)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.revision, 0)
+
+    def test_stale_autosave_and_retry_cannot_overwrite_newer_contents(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        url = self.route("autosave", attempt)
+        original = {"revision": 0, "A01-01-memo": "原草稿"}
+        self.assertEqual(self.client.post(url, original).json()["revision"], 1)
+        replay = {**original, "replay": "1"}
+        self.assertEqual(self.client.post(url, replay).json(), {"status": "saved", "revision": 1})
+        self.assertEqual(self.client.post(url, original).status_code, 409)
+        newer = {"revision": 1, "A01-01-memo": "新草稿"}
+        self.assertEqual(self.client.post(url, newer).json()["revision"], 2)
+        response = self.client.post(url, replay)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "conflict")
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.revision, 2)
+        self.assertEqual(attempt.vouchers["A01-01"]["memo"], "新草稿")
+
+    def test_repeat_submission_and_late_autosave_preserve_formal_result(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        edit = self.route("edit", attempt)
+        result = self.route("result", attempt)
+        self.assertRedirects(self.client.post(edit, self.complete_payload()), result)
+        attempt.refresh_from_db()
+        # Exercise the write path reached if the second caller read an open attempt.
+        same = save_attempt(attempt.pk, self.student, {}, 0, submit=True)
+        self.assertEqual(same.grading, attempt.grading)
+        self.assertRedirects(self.client.post(edit, {"action": "submit"}), result)
+        response = self.client.post(self.route("autosave", attempt), {
+            "revision": attempt.revision, "A01-01-memo": "迟到的草稿",
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "completed")
+        self.assertEqual(PracticeAttempt.objects.values(
+            "revision", "vouchers", "score", "grading", "completed_at",
+        ).get(), {
+            "revision": attempt.revision, "vouchers": attempt.vouchers, "score": 100,
+            "grading": attempt.grading, "completed_at": attempt.completed_at,
+        })
+
+    def test_mistake_details_match_original_scoring_and_ledger(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        self.client.post(self.route("edit", attempt), self.complete_payload(first_amount="590"))
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, 83)
+        details = attempt.grading["details"]
+        self.assertEqual(sum(item["maximum"] for item in details), 100)
+        self.assertEqual(sum(item["score"] for item in details), attempt.score)
+        response = self.client.get(self.route("mistake_detail", attempt))
+        deductions = response.context["details"]
+        self.assertEqual(len(deductions), 3)
+        first = deductions[0]
+        self.assertIn("A01-01", first["business"])
+        self.assertEqual(first["label"], "借贷金额")
+        self.assertEqual(first["student"], "590.00 元")
+        self.assertEqual(first["reference"], "600.00 元")
+        self.assertEqual((first["score"], first["maximum"]), (0, 5))
+        self.assertIn("原始单据", first["reason"])
+        self.assertIn("管理费用", first["explanation"])
+        self.assertContains(response, "借方发生额 590.00 元")
+        self.assertContains(self.client.get(reverse("practice:mistakes")), "3 项扣分")
+
+    def test_mistakes_are_private_and_in_progress_attempt_has_no_answers(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        detail = self.route("mistake_detail", attempt)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertNotContains(self.client.get(self.route("edit", attempt)), "参考答案")
+        self.client.post(self.route("edit", attempt), self.complete_payload(first_amount="590"))
+        another = Client()
+        self.assertEqual(another.get(detail).status_code, 302)
+        another.force_login(self.other_student)
+        self.assertEqual(another.get(detail).status_code, 404)
+        self.assertNotContains(another.get(reverse("practice:mistakes")), detail)
+        another.force_login(self.teacher)
+        self.assertEqual(another.get(detail).status_code, 403)
+
+    def test_legacy_grading_is_displayed_without_rewriting_history(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        self.client.post(self.route("edit", attempt), self.complete_payload(first_amount="590"))
+        attempt.refresh_from_db()
+        old_grading = {key: value for key, value in attempt.grading.items() if key != "details"}
+        PracticeAttempt.objects.filter(pk=attempt.pk).update(grading=old_grading)
+        self.assertContains(self.client.get(self.route("result", attempt)), "83 / 100 分")
+        self.assertContains(self.client.get(self.route("mistake_detail", attempt)), "590.00 元")
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.grading, old_grading)
+
+    def test_catalog_search_categories_and_unavailable_cases(self):
+        catalog = reverse("practice:catalog")
+        start = reverse("practice:start", args=[self.a01.pk])
+        response = self.client.get(catalog, {"category": "basic", "q": " a01 "})
+        self.assertContains(response, start)
+        for label in ("基础会计综合实训", "原始凭证实训", "记账凭证实训", "账簿及报表实训", "分岗专项实训"):
+            self.assertContains(response, label)
+        self.assertContains(self.client.get(catalog, {"q": self.a01.title}), start)
+        for filters in ({"category": "voucher"}, {"q": "不存在"}, {"q": "B01"}, {"category": "unknown"}):
+            response = self.client.get(catalog, filters)
+            self.assertContains(response, "暂无开放案例")
+            self.assertNotContains(response, start)
+        self.assertEqual(self.start(self.b01).status_code, 404)
+
+    def test_result_offers_retry_until_an_open_book_exists(self):
+        self.start()
+        attempt = PracticeAttempt.objects.get()
+        self.client.post(self.route("edit", attempt), self.complete_payload())
+        result = self.route("result", attempt)
+        self.assertContains(self.client.get(result), "再练一次")
+        retry = self.start().url
+        response = self.client.get(result)
+        self.assertContains(response, retry)
+        self.assertContains(response, "继续实训")
+        self.assertNotContains(response, "再练一次")
+        self.assertEqual(self.start().url, retry)
+        self.assertEqual(PracticeAttempt.objects.count(), 2)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, 100)

@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}大数据与会计综合实训教学平台{% endblock %}</title>
   <style>{% include "teaching/styles.css" %}</style>
+  {% block page_styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main">跳到主要内容</a>
+  {% block site_header %}
   {% if user.is_authenticated %}
   <header class="topbar">
     <div class="topbar-inner">
@@ -33,6 +35,7 @@
     </div>
   </header>
   {% endif %}
+  {% endblock %}
   <main id="main" class="workspace">
     {% if messages %}
     <ul class="messages" aria-live="polite">

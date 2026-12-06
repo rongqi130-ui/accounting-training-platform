@@ -1,0 +1,126 @@
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+Found 86 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages
+  Apply all migrations: auth, basic_accounting, contenttypes, finance_roles, practice, sessions, teaching
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying teaching.0001_initial... OK
+  Applying teaching.0002_training_cases... OK
+  Applying basic_accounting.0001_initial... OK
+  Applying finance_roles.0001_initial... OK
+  Applying practice.0001_initial... OK
+  Applying sessions.0001_initial... OK
+  Applying teaching.0003_case_resource_center... OK
+test_a01_cannot_submit_text_through_old_route_or_overwrite_newer_draft (basic_accounting.tests.A01FlowTests) ... ok
+test_invalid_amounts_accounts_and_blank_source_are_rejected (basic_accounting.tests.A01FlowTests) ... ok
+test_return_restores_previous_inputs_and_resubmit_preserves_both_snapshots (basic_accounting.tests.A01FlowTests) ... ok
+test_submitted_vouchers_produce_ledger_and_two_reconciled_statements (basic_accounting.tests.A01FlowTests) ... ok
+test_unbalanced_voucher_can_be_saved_but_cannot_post (basic_accounting.tests.A01FlowTests) ... ok
+test_a01_and_b01_can_complete_side_by_side_in_the_same_classroom (finance_roles.tests.B01FlowTests) ... ok
+test_other_roles_and_other_teams_cannot_bypass_workflow (finance_roles.tests.B01FlowTests) ... ok
+test_role_assignment_is_scoped_and_locks_after_first_request (finance_roles.tests.B01FlowTests) ... ok
+test_teacher_return_uses_supplement_without_reopening_payment (finance_roles.tests.B01FlowTests) ... ok
+test_three_role_workflow_can_return_then_pay_only_once (finance_roles.tests.B01FlowTests) ... ok
+test_autosave_rejects_invalid_fields_without_mutating_draft (practice.tests.SelfPracticeTests) ... ok
+test_autosave_requires_owner_student_role_csrf_and_post (practice.tests.SelfPracticeTests) ... ok
+test_autosave_restores_partial_draft_and_server_revision (practice.tests.SelfPracticeTests) ... ok
+test_catalog_search_categories_and_unavailable_cases (practice.tests.SelfPracticeTests) ... ok
+test_cross_student_reads_posts_and_history_are_scoped (practice.tests.SelfPracticeTests) ... ok
+test_legacy_grading_is_displayed_without_rewriting_history (practice.tests.SelfPracticeTests) ... ok
+test_mistake_details_match_original_scoring_and_ledger (practice.tests.SelfPracticeTests) ... ok
+test_mistakes_are_private_and_in_progress_attempt_has_no_answers (practice.tests.SelfPracticeTests) ... ok
+test_practice_does_not_change_published_task_or_its_grading_records (practice.tests.SelfPracticeTests) ... ok
+test_repeat_submission_and_late_autosave_preserve_formal_result (practice.tests.SelfPracticeTests) ... ok
+test_result_offers_retry_until_an_open_book_exists (practice.tests.SelfPracticeTests) ... ok
+test_saving_partial_progress_survives_logout_and_rejects_stale_drafts (practice.tests.SelfPracticeTests) ... ok
+test_stale_autosave_and_retry_cannot_overwrite_newer_contents (practice.tests.SelfPracticeTests) ... ok
+test_student_without_a_class_can_start_a_single_open_personal_book (practice.tests.SelfPracticeTests) ... ok
+test_submission_grades_results_and_allows_a_fresh_attempt (practice.tests.SelfPracticeTests) ... ok
+test_teacher_and_team_cases_are_restricted_and_post_needs_csrf (practice.tests.SelfPracticeTests) ... ok
+test_unbalanced_post_keeps_attempt_open_and_wrong_balanced_entry_is_graded (practice.tests.SelfPracticeTests) ... ok
+test_all_document_templates_have_their_structured_fields (teaching.test_case_editor.CaseEditorTests) ... ok
+test_archived_builtins_and_used_versions_cannot_be_edited (teaching.test_case_editor.CaseEditorTests) ... ok
+test_attachment_validation_download_replacement_and_removal (teaching.test_case_editor.CaseEditorTests) ... ok
+test_business_renumber_reorder_copy_and_delete_keep_associations_consistent (teaching.test_case_editor.CaseEditorTests) ... ok
+test_complete_case_reopens_three_businesses_multiple_documents_and_entries (teaching.test_case_editor.CaseEditorTests) ... ok
+test_copy_whole_draft_preserves_independent_attachments (teaching.test_case_editor.CaseEditorTests) ... ok
+test_csrf_and_unrecognized_editor_routes_cannot_write (teaching.test_case_editor.CaseEditorTests) ... ok
+test_duplicate_codes_and_unsafe_account_removal_are_blocked (teaching.test_case_editor.CaseEditorTests) ... ok
+test_empty_check_is_read_only_and_incomplete_company_and_business_are_saved (teaching.test_case_editor.CaseEditorTests) ... ok
+test_entry_validation_blocks_invalid_amounts_references_and_double_direction (teaching.test_case_editor.CaseEditorTests) ... ok
+test_incomplete_entry_can_be_saved_and_invalid_saved_reference_is_located (teaching.test_case_editor.CaseEditorTests) ... ok
+test_integrity_check_links_opening_period_vouchers_and_unbalanced_entries (teaching.test_case_editor.CaseEditorTests) ... ok
+test_permissions_cover_answers_attachment_and_foreign_child_identifiers (teaching.test_case_editor.CaseEditorTests) ... ok
+test_stale_form_cannot_overwrite_different_step_or_replace_attachment (teaching.test_case_editor.CaseEditorTests) ... ok
+test_archiving_keeps_retrievable_case_and_disables_mutations (teaching.test_resources.ResourceCenterTests) ... ok
+test_builtin_entries_and_categories_are_read_only (teaching.test_resources.ResourceCenterTests) ... ok
+test_builtin_statistics_use_teachers_own_classes_and_history_keeps_case_version (teaching.test_resources.ResourceCenterTests) ... ok
+test_category_create_rename_archive_and_activate (teaching.test_resources.ResourceCenterTests) ... ok
+test_content_has_one_draft_or_version_parent (teaching.test_resources.ResourceCenterTests) ... ok
+test_copy_makes_independent_draft_and_private_content_records (teaching.test_resources.ResourceCenterTests) ... ok
+test_create_sets_owner_status_and_keeps_case_metadata_only (teaching.test_resources.ResourceCenterTests) ... ok
+test_edit_updates_metadata_and_rejects_stale_revision (teaching.test_resources.ResourceCenterTests) ... ok
+test_search_and_pagination_preserve_scoped_category_and_status (teaching.test_resources.ResourceCenterTests) ... ok
+test_teacher_navigation_and_builtin_entries (teaching.test_resources.ResourceCenterTests) ... ok
+test_teacher_operations_require_csrf_and_students_cannot_read_assessment (teaching.test_resources.ResourceCenterTests) ... ok
+test_teachers_cannot_read_modify_copy_or_archive_other_creators_resources (teaching.test_resources.ResourceCenterTests) ... ok
+test_unreleased_case_cannot_be_published_through_classroom_or_service (teaching.test_resources.ResourceCenterTests) ... ok
+test_copy_rebinds_scoring_to_new_draft_and_keeps_source_unchanged (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_cross_teacher_students_csrf_and_used_resource_are_rejected (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_default_template_and_teacher_navigation_render_without_writing (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_existing_fixed_cases_and_a01_scoring_keep_original_results (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_independent_settings_are_saved_reopened_and_keep_reference_answers (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_invalid_and_incomplete_draft_saves_but_test_is_blocked_until_reset (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_overlapping_and_stale_teachers_forms_cannot_overwrite_or_preview (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_teacher_test_only_returns_scoring_result_without_persisting_attempt_or_rules (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_version_contract_rejects_same_business_ids_with_wrong_snapshot_inputs (teaching.test_scoring_views.TeacherScoringTests) ... ok
+test_seeded_accounts_can_sign_in_to_different_workspaces (teaching.tests.DemoLoginTests) ... ok
+test_class_and_team_isolation_for_dashboard_details_and_post (teaching.tests.TeachingFlowTests) ... ok
+test_publish_rolls_back_when_a_group_is_incomplete (teaching.tests.TeachingFlowTests) ... ok
+test_retrying_publication_creates_one_task_per_student_and_team (teaching.tests.TeachingFlowTests) ... ok
+test_return_resubmit_and_approval_preserve_history_and_reject_stale_retries (teaching.tests.TeachingFlowTests) ... ok
+test_teacher_cannot_add_a_student_to_a_foreign_team_or_unlock_a_published_group (teaching.tests.TeachingFlowTests) ... ok
+test_teacher_creates_class_and_students_cannot (teaching.tests.TeachingFlowTests) ... ok
+test_default_configuration_decimal_allocation_and_scope (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_duplicate_full_entry_is_aggregated_and_does_not_score_amount_twice (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_illegal_rows_and_unbalanced_entries_receive_clear_validation_and_zero_score (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_independent_weight_and_complete_only_mode (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_invalid_reference_and_foreign_business_inputs_fail_closed (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_invalid_totals_weights_and_businesses_block_grading (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_missing_extra_and_blank_answers_are_explained (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_one_student_account_bucket_cannot_match_both_reference_directions (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_one_wrong_but_valid_account_does_not_earn_direction_or_amount_credit (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_opposite_sides_are_never_netted (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_perfect_answer_has_legacy_detail_keys_and_teaching_explanation (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_reordering_and_memo_changes_do_not_change_the_result (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_reversed_sides_keep_only_account_credit (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_scores_are_stable_and_rounded_totals_equal_the_sum_of_all_details (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_split_and_merged_same_direction_are_exact_equivalents (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+test_valid_amount_error_keeps_account_and_direction_points (teaching.test_dynamic_grading.DynamicGradingTests) ... ok
+
+----------------------------------------------------------------------
+Ran 86 tests in 3.213s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+  Applying teaching.0004_case_document_attachment... OK
+System check identified no issues (0 silenced).

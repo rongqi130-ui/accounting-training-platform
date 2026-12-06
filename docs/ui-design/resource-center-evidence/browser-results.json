@@ -1,0 +1,1003 @@
+{
+  "version": "Chrome/158.0.8127.107",
+  "reference": {
+    "rail": [
+      "rgb(19, 22, 28)",
+      224
+    ],
+    "toolbar": 48,
+    "inspector": 320,
+    "font": true,
+    "tailwindRendered": true,
+    "requests": [
+      {
+        "request": "file:///E:/software/kuaiji/stitch-resource-center-verification/stitch-reference.html",
+        "method": "GET"
+      },
+      {
+        "response": "file:///E:/software/kuaiji/stitch-resource-center-verification/stitch-reference.html",
+        "status": 200,
+        "type": "Document"
+      },
+      {
+        "request": "https://cdn.tailwindcss.com/?plugins=forms,container-queries",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block",
+        "method": "GET"
+      },
+      {
+        "response": "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block",
+        "status": 200,
+        "type": "Stylesheet"
+      },
+      {
+        "response": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap",
+        "status": 200,
+        "type": "Stylesheet"
+      },
+      {
+        "request": "https://cdn.tailwindcss.com/3.4.17?plugins=forms@0.5.10,container-queries@0.1.1",
+        "method": "GET"
+      },
+      {
+        "response": "https://cdn.tailwindcss.com/3.4.17?plugins=forms@0.5.10,container-queries@0.1.1",
+        "status": 200,
+        "type": "Script"
+      },
+      {
+        "request": "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e",
+        "method": "GET"
+      },
+      {
+        "response": "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e",
+        "status": 200,
+        "type": "Image"
+      },
+      {
+        "request": "data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e",
+        "method": "GET"
+      },
+      {
+        "response": "data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e",
+        "status": 200,
+        "type": "Image"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/materialsymbolsoutlined/v389/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.115.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/sourcecodepro/v32/HI_SiYsKILxRpg3hIP6sJ7fM7PqlPevW.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.117.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.118.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALRLoKI.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.116.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.113.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.119.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.114.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.110.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.101.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.112.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.111.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.106.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.107.woff2",
+        "method": "GET"
+      },
+      {
+        "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.108.woff2",
+        "method": "GET"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.115.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/sourcecodepro/v32/HI_SiYsKILxRpg3hIP6sJ7fM7PqlPevW.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.117.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/materialsymbolsoutlined/v389/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.118.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALRLoKI.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.116.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.113.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.119.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.114.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.110.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.101.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.112.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.111.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.106.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.107.woff2",
+        "status": 200,
+        "type": "Font"
+      },
+      {
+        "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.108.woff2",
+        "status": 200,
+        "type": "Font"
+      }
+    ]
+  },
+  "afterRequests": [
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "request": "http://127.0.0.1:18442/favicon.ico",
+      "method": "GET"
+    }
+  ],
+  "checks": [
+    {
+      "name": "before login",
+      "result": 200
+    },
+    {
+      "name": "same teacher opens redesigned index",
+      "result": 200
+    },
+    {
+      "name": "search and both filters use the GET form",
+      "result": [
+        "q",
+        "category",
+        "status"
+      ]
+    },
+    {
+      "name": "all category selected initially",
+      "result": "全部分类"
+    },
+    {
+      "name": "exact design rail width",
+      "result": 224
+    },
+    {
+      "name": "exact design directory and inspector widths",
+      "result": [
+        208,
+        320
+      ]
+    },
+    {
+      "name": "real course names visible",
+      "result": true
+    },
+    {
+      "name": "other teacher rows omitted",
+      "result": false
+    },
+    {
+      "name": "page loads no external asset",
+      "result": []
+    },
+    {
+      "name": "mobile document fits viewport",
+      "result": true
+    },
+    {
+      "name": "only the dense table scrolls horizontally",
+      "result": true
+    },
+    {
+      "name": "mobile preview stays in the screen width",
+      "result": true
+    },
+    {
+      "name": "preview uses correct case",
+      "result": "月末损益结转与试算平衡"
+    },
+    {
+      "name": "correct row chosen",
+      "result": "月末损益结转与试算平衡"
+    },
+    {
+      "name": "closing preview restores keyboard focus",
+      "result": true
+    },
+    {
+      "name": "preview opens real details",
+      "result": 200
+    },
+    {
+      "name": "detail route",
+      "result": "/resources/9/"
+    },
+    {
+      "name": "protected score configuration link works",
+      "result": 200
+    },
+    {
+      "name": "scoring page keeps original layout",
+      "result": true
+    },
+    {
+      "name": "scoring form retains CSRF",
+      "result": true
+    },
+    {
+      "name": "existing case editor route",
+      "result": 200
+    },
+    {
+      "name": "existing editor retains draft status",
+      "result": true
+    },
+    {
+      "name": "search posts through the existing GET route",
+      "result": 200
+    },
+    {
+      "name": "zero-search result",
+      "result": true
+    },
+    {
+      "name": "backend finds course keyword",
+      "result": [
+        "月末结转与财务报表核对"
+      ]
+    },
+    {
+      "name": "category sidebar keeps the search",
+      "result": 200
+    },
+    {
+      "name": "combined category and search",
+      "result": [
+        "月末结转与财务报表核对"
+      ]
+    },
+    {
+      "name": "category selected via server response",
+      "result": "期末结账"
+    },
+    {
+      "name": "sidebar cleared page parameter"
+    },
+    {
+      "name": "sidebar preserves query",
+      "result": "财务报表编制"
+    },
+    {
+      "name": "form category and status apply together",
+      "result": [
+        "存货发出计价与成本核算"
+      ]
+    },
+    {
+      "name": "clear filters restores unfiltered URL",
+      "result": 200
+    },
+    {
+      "name": "no query string after reset",
+      "result": {}
+    },
+    {
+      "name": "12 records on first page",
+      "result": 12
+    },
+    {
+      "name": "remaining record on second page",
+      "result": 1
+    },
+    {
+      "name": "pagination preserves filter parameters",
+      "result": {
+        "q": "分页验证",
+        "category": "9",
+        "status": "draft",
+        "page": "2"
+      }
+    },
+    {
+      "name": "previous page works",
+      "result": 12
+    },
+    {
+      "name": "invalid or inaccessible category shows server error",
+      "result": true
+    },
+    {
+      "name": "other teacher category not shown",
+      "result": false
+    },
+    {
+      "name": "category management opens real form",
+      "result": 200
+    },
+    {
+      "name": "category management CSRF",
+      "result": true
+    },
+    {
+      "name": "existing category POST succeeds",
+      "result": 200
+    },
+    {
+      "name": "saved category shown",
+      "result": true
+    },
+    {
+      "name": "new draft opens existing form",
+      "result": 200
+    },
+    {
+      "name": "create draft through protected existing operation",
+      "result": 200
+    },
+    {
+      "name": "draft written to detail page",
+      "result": "浏览器验收新增案例"
+    },
+    {
+      "name": "logout uses existing POST",
+      "result": 200
+    },
+    {
+      "name": "student rejected on resource index",
+      "result": 403
+    },
+    {
+      "name": "student can open own existing practice",
+      "result": 200
+    },
+    {
+      "name": "practice reports auto-save success",
+      "result": "已保存"
+    },
+    {
+      "name": "autosaved input restored after reload",
+      "result": "浏览器自动保存验证"
+    },
+    {
+      "name": "no uncaught JavaScript errors",
+      "result": []
+    }
+  ],
+  "errors": [],
+  "events": [
+    {
+      "request": "file:///E:/software/kuaiji/stitch-resource-center-verification/stitch-reference.html",
+      "method": "GET"
+    },
+    {
+      "response": "file:///E:/software/kuaiji/stitch-resource-center-verification/stitch-reference.html",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "https://cdn.tailwindcss.com/?plugins=forms,container-queries",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block",
+      "method": "GET"
+    },
+    {
+      "response": "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block",
+      "status": 200,
+      "type": "Stylesheet"
+    },
+    {
+      "response": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap",
+      "status": 200,
+      "type": "Stylesheet"
+    },
+    {
+      "request": "https://cdn.tailwindcss.com/3.4.17?plugins=forms@0.5.10,container-queries@0.1.1",
+      "method": "GET"
+    },
+    {
+      "response": "https://cdn.tailwindcss.com/3.4.17?plugins=forms@0.5.10,container-queries@0.1.1",
+      "status": 200,
+      "type": "Script"
+    },
+    {
+      "request": "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e",
+      "method": "GET"
+    },
+    {
+      "response": "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e",
+      "status": 200,
+      "type": "Image"
+    },
+    {
+      "request": "data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e",
+      "method": "GET"
+    },
+    {
+      "response": "data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e",
+      "status": 200,
+      "type": "Image"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/materialsymbolsoutlined/v389/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.115.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/sourcecodepro/v32/HI_SiYsKILxRpg3hIP6sJ7fM7PqlPevW.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.117.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.118.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALRLoKI.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.116.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.113.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.119.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.114.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.110.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.101.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.112.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.111.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.106.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.107.woff2",
+      "method": "GET"
+    },
+    {
+      "request": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.108.woff2",
+      "method": "GET"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.115.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/sourcecodepro/v32/HI_SiYsKILxRpg3hIP6sJ7fM7PqlPevW.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.117.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/materialsymbolsoutlined/v389/kJEPBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oDMzBwG-RpA6RzaxHMPdY40KH8nGzv3fzfVJO1Q.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.118.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALRLoKI.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.116.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.113.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.119.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.114.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.110.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.101.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.112.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.111.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.106.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.107.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "response": "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V.108.woff2",
+      "status": 200,
+      "type": "Font"
+    },
+    {
+      "request": "http://127.0.0.1:18441/login/?next=%2Fresources%2F",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18441/login/?next=%2Fresources%2F",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18441/favicon.ico",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18441/favicon.ico",
+      "status": 404,
+      "type": "Other"
+    },
+    {
+      "request": "http://127.0.0.1:18441/login/?next=%2Fresources%2F",
+      "method": "POST"
+    },
+    {
+      "request": "http://127.0.0.1:18441/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18441/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/favicon.ico",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/favicon.ico",
+      "status": 404,
+      "type": "Other"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/9/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/9/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/9/editor/scoring/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/9/editor/scoring/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/9/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/9/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/9/editor/company/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/9/editor/company/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
+      "method": "GET"
+    },
+    {
+      "response": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
+      "status": 200,
+      "type": "Image"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E7%BB%93%E8%BD%AC%E8%B4%A2%E5%8A%A1&category=&status=",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E7%BB%93%E8%BD%AC%E8%B4%A2%E5%8A%A1&category=&status=",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E8%B4%A2%E5%8A%A1%E6%8A%A5%E8%A1%A8%E7%BC%96%E5%88%B6&category=&status=",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E8%B4%A2%E5%8A%A1%E6%8A%A5%E8%A1%A8%E7%BC%96%E5%88%B6&category=&status=",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E8%B4%A2%E5%8A%A1%E6%8A%A5%E8%A1%A8%E7%BC%96%E5%88%B6&category=7&status=",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E8%B4%A2%E5%8A%A1%E6%8A%A5%E8%A1%A8%E7%BC%96%E5%88%B6&category=7&status=",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=&category=6&status=archived",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=&category=6&status=archived",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft&page=2",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft&page=2",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft&page=1",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?q=%E5%88%86%E9%A1%B5%E9%AA%8C%E8%AF%81&category=9&status=draft&page=1",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/?category=8",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/?category=8",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/categories/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/categories/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/categories/",
+      "method": "POST"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/categories/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/categories/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/new/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/new/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/new/",
+      "method": "POST"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/23/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/23/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/logout/",
+      "method": "POST"
+    },
+    {
+      "request": "http://127.0.0.1:18442/login/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/login/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/login/?next=%2Fresources%2F",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/login/?next=%2Fresources%2F",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/login/?next=%2Fresources%2F",
+      "method": "POST"
+    },
+    {
+      "request": "http://127.0.0.1:18442/resources/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/resources/",
+      "status": 403,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/practice/1/edit/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/practice/1/edit/",
+      "status": 200,
+      "type": "Document"
+    },
+    {
+      "request": "http://127.0.0.1:18442/practice/1/autosave/",
+      "method": "POST"
+    },
+    {
+      "response": "http://127.0.0.1:18442/practice/1/autosave/",
+      "status": 200,
+      "type": "Fetch"
+    },
+    {
+      "request": "http://127.0.0.1:18442/practice/1/edit/",
+      "method": "GET"
+    },
+    {
+      "response": "http://127.0.0.1:18442/practice/1/edit/",
+      "status": 200,
+      "type": "Document"
+    }
+  ]
+}

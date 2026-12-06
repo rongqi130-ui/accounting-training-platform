@@ -1,0 +1,26 @@
+<div class="resource-preview-heading">
+  <span class="resource-mono">{{ resource.code }}</span>
+  <h2>{{ resource.title }}</h2>
+  <span class="resource-status resource-status--{{ resource.status }}">{{ resource.get_status_display }}</span>
+</div>
+<dl class="resource-preview-metadata">
+  <div><dt>案例分类</dt><dd>{{ resource.category|default:"未分类" }}</dd></div>
+  <div><dt>实训类型</dt><dd>{{ resource.get_mode_display }}</dd></div>
+  <div><dt>适用课程</dt><dd>{{ resource.course|default:"未填写" }}</dd></div>
+  <div><dt>难度</dt><dd>{{ resource.get_difficulty_display|default:"未设置" }}</dd></div>
+</dl>
+{% if resource.description or resource.objectives %}
+<div class="resource-preview-notes">
+  {% if resource.description %}
+  <h3>案例简介</h3>
+  <p>{{ resource.description|truncatechars:220 }}</p>
+  {% endif %}
+  {% if resource.objectives %}
+  <h3>实训目标</h3>
+  <p>{{ resource.objectives|truncatechars:160 }}</p>
+  {% endif %}
+</div>
+{% endif %}
+<div class="resource-preview-actions">
+  <a class="resource-button resource-button--primary" href="{% url 'resources:detail' resource.pk %}">查看案例详情</a>
+</div>

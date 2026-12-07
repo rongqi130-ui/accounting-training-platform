@@ -1,39 +1,89 @@
 {% extends "teaching/base.html" %}
 {% block title %}案例选择 · 自主实训{% endblock %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with practice_page="catalog" %}{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
-  <h1>选择实训案例</h1>
-</div>
-<form method="get">
-  <div class="grid">
-    <div class="form-field">
-      <label for="case-query">搜索案例</label>
-      <input id="case-query" type="search" name="q" value="{{ query }}" maxlength="120">
+<header class="wb-toolbar sp-toolbar">
+  <div class="wb-heading sp-heading">
+    <nav class="sp-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><span aria-current="page">案例目录</span>
+    </nav>
+    <h1>实训案例目录</h1>
+    <span class="wb-count">{{ cases|length }} 个案例</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
+    <a class="wb-button wb-button--primary" href="{% url 'practice:home' %}">进行中练习</a>
+  </div>
+</header>
+<section class="wb-section sp-filter" id="practice-filters" aria-labelledby="practice-filters-heading">
+  <div class="wb-section-heading sp-filter-heading"><h2 id="practice-filters-heading">搜索与筛选</h2></div>
+  <form class="sp-filter-form" method="get">
+    <div class="sp-filter-fields">
+      <div class="form-field sp-filter-field">
+        <label for="case-query">搜索案例</label>
+        <input id="case-query" type="search" name="q" value="{{ query }}" maxlength="120" placeholder="输入案例编号、名称或简介">
+      </div>
+      <div class="form-field sp-filter-field">
+        <label for="case-category">实训分类</label>
+        <select id="case-category" name="category">
+          <option value="">全部分类</option>
+          {% for code, label in categories.items %}
+          <option value="{{ code }}"{% if code == category %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
     </div>
-    <div class="form-field">
-      <label for="case-category">实训分类</label>
-      <select id="case-category" name="category">
-        <option value="">全部分类</option>
-        {% for code, label in categories.items %}
-        <option value="{{ code }}"{% if code == category %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
+    <div class="sp-filter-actions">
+      <button class="wb-button wb-button--primary" type="submit">筛选</button>
+      <a class="sp-clear" href="{% url 'practice:catalog' %}">清除筛选</a>
+    </div>
+  </form>
+</section>
+<section class="wb-section sp-section" id="practice-catalog" aria-labelledby="practice-catalog-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-catalog-heading">开放案例</h2>
+      <p class="sp-section-note">个人实训可保存草稿；已有进行中的案例将显示继续练习入口。</p>
     </div>
   </div>
-  <div class="actions"><button type="submit">筛选</button><a href="{% url 'practice:catalog' %}">清除筛选</a></div>
-</form>
-<div class="grid">
-  {% for case, label in cases %}
-  <section>
-    <div class="section-heading"><h2>{{ case.code }} · {{ case.title }}</h2><span class="status">{{ label }}</span></div>
-    <p>{{ case.instructions }}</p>
-    <form method="post" action="{% url 'practice:start' case.pk %}">
-      {% csrf_token %}
-      <button type="submit">{% if case.pk in active_cases %}继续练习{% else %}开始练习{% endif %}</button>
-    </form>
-  </section>
-  {% empty %}<p class="empty">当前筛选条件下暂无开放案例。</p>{% endfor %}
-</div>
-<p class="meta">B01 财务分岗需要制单、审核、出纳三人协作，由教师通过班级任务发布。</p>
+  {% if cases %}
+  <div class="scroll-table wb-table sp-table sp-table--catalog" role="region" aria-label="自主实训案例目录" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">案例名称</th><th scope="col">案例分类</th><th scope="col">实训类型</th><th scope="col">案例简介</th><th scope="col">练习状态</th><th scope="col">已有进度</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for case, label in cases %}
+        <tr>
+          <th class="sp-case" scope="row"><span class="sp-case-code">{{ case.code }}</span><span class="sp-case-title">{{ case.title }}</span></th>
+          <td class="sp-category">{{ label }}</td>
+          <td class="sp-mode">{{ case.get_mode_display }}</td>
+          <td><p class="sp-description">{{ case.instructions }}</p></td>
+          <td>{% if case.pk in active_cases %}<span class="wb-status sp-status--active">进行中</span>{% else %}<span class="wb-status">未开始</span>{% endif %}</td>
+          <td class="sp-progress">{% if case.pk in active_cases %}已有草稿，可继续{% else %}—{% endif %}</td>
+          <td class="sp-actions">
+            <form class="sp-start-form" method="post" action="{% url 'practice:start' case.pk %}">
+              {% csrf_token %}
+              <button class="wb-button{% if case.pk not in active_cases %} wb-button--primary{% endif %}" type="submit">{% if case.pk in active_cases %}继续练习{% else %}开始练习{% endif %}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="wb-empty sp-empty">
+    {% if query or category %}
+    <h3>暂无开放案例符合当前筛选条件</h3>
+    <p>没有找到匹配的案例，请调整关键词或分类后重试。</p>
+    <a class="wb-button" href="{% url 'practice:catalog' %}">清除筛选</a>
+    {% else %}
+    <h3>暂无开放案例</h3>
+    <p>当前没有可用于自主实训的案例，请稍后再来查看。</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+<p class="sp-footnote">B01 财务分岗需要制单、审核、出纳三人协作，由教师通过班级任务发布。</p>
 {% endblock %}

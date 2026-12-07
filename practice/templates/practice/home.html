@@ -1,24 +1,55 @@
 {% extends "teaching/base.html" %}
 {% block title %}自主实训中心 · 会计实训{% endblock %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" %}{% endblock %}
 {% block content %}
-<div class="hero">
-  <div><h1>自主实训中心</h1><p>自选案例，保存进度，提交后查看个人评分。</p></div>
-  <a class="button secondary" href="{% url 'practice:catalog' %}">选择案例</a>
-</div>
-<nav class="jump-nav" aria-label="自主实训导航">
-  <a href="{% url 'practice:history' %}">历史记录</a>
-  <a href="{% url 'practice:mistakes' %}">个人错题本</a>
-</nav>
-<section>
-  <h2>进行中</h2>
-  {% if drafts %}
-  <div class="grid">
-    {% for draft in drafts %}
-    <a class="class-card" href="{% url 'practice:edit' draft.pk %}">
-      <span>{{ draft.case.code }} · {{ draft.case.title }}</span><span>继续练习</span>
-    </a>
-    {% endfor %}
+<header class="wb-toolbar sp-toolbar">
+  <div class="wb-heading sp-heading">
+    <nav class="sp-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><span aria-current="page">自主实训</span>
+    </nav>
+    <h1>自主实训中心</h1>
+    <span class="wb-count">{{ drafts|length }} 项进行中</span>
   </div>
-  {% else %}<p class="empty">暂无进行中的练习。</p>{% endif %}
+  <div class="wb-toolbar-actions">
+    <a class="wb-button wb-button--primary" href="{% url 'practice:catalog' %}">选择实训案例</a>
+  </div>
+</header>
+<section class="wb-section sp-section" id="practice-drafts" aria-labelledby="practice-drafts-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-drafts-heading">进行中的练习</h2>
+      <p class="sp-section-note">从最近更新的草稿继续，已有历史成绩可单独查看。</p>
+    </div>
+    <a class="wb-row-action sp-section-link" href="{% url 'practice:history' %}">查看历史成绩</a>
+  </div>
+  {% if drafts %}
+  <div class="scroll-table wb-table sp-table" role="region" aria-label="进行中的自主实训" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">案例名称</th><th scope="col">实训类型</th><th scope="col">练习状态</th><th scope="col">最近更新</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for draft in drafts %}
+        <tr>
+          <th class="sp-case" scope="row">
+            <span class="sp-case-code">{{ draft.case.code }}</span>
+            <a class="sp-case-title" href="{% url 'practice:edit' draft.pk %}">{{ draft.case.title }}</a>
+          </th>
+          <td class="sp-mode">{{ draft.case.get_mode_display }}</td>
+          <td><span class="wb-status sp-status--active">进行中</span></td>
+          <td class="wb-mono"><time datetime="{{ draft.updated_at|date:'c' }}">{{ draft.updated_at|date:"Y-m-d H:i" }}</time></td>
+          <td><a class="wb-row-action" href="{% url 'practice:edit' draft.pk %}">继续练习</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="wb-empty sp-empty">
+    <h3>暂无进行中的练习</h3>
+    <p>暂无练习记录，选择开放案例后即可开始自主实训。</p>
+    <a class="wb-button wb-button--primary" href="{% url 'practice:catalog' %}">浏览实训案例</a>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

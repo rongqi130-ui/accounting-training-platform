@@ -294,6 +294,8 @@ class AccountingBookMigrationTests(TransactionTestCase):
             )
         finally:
             MigrationExecutor(connection).migrate([new])
+            latest = MigrationExecutor(connection)
+            latest.migrate(latest.loader.graph.leaf_nodes())
         self.assertEqual(CaseContent.objects.get(pk=draft.pk).company, {"name": "旧草稿"})
         self.assertEqual(CaseContent.objects.get(pk=snapshot.pk).version_id, version.pk)
         self.assertEqual(CaseAssessment.objects.get(content_id=draft.pk).reference_answers, {"legacy": True})

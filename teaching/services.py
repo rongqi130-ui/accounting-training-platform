@@ -1,5 +1,7 @@
+from time import sleep
+
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import Exists, OuterRef, Q
 
 from .models import Case, CaseResource, Classroom, Enrollment, Publication, Task, TaskEvent
@@ -9,6 +11,20 @@ TEACHER_GROUP = "teachers"
 
 def is_teacher(user):
     return user.is_authenticated and user.is_active and user.groups.filter(name=TEACHER_GROUP).exists()
+
+
+def retry_sqlite_write(operation, *, busy):
+    """Retry an entire failed transaction on temporary SQLite writer contention."""
+    for delay in (0.025, 0.05, 0.1, 0.2, None):
+        try:
+            return operation()
+        except OperationalError as error:
+            locked = "database is locked" in str(error) or "database table is locked" in str(error)
+            if connection.vendor != "sqlite" or not locked:
+                raise
+            if delay is None or connection.in_atomic_block:
+                raise busy from error
+            sleep(delay)
 
 
 def classroom_cases():

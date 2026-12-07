@@ -1,9 +1,8 @@
 import re
-from time import sleep
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import OperationalError, connection, transaction
+from django.db import transaction
 from django.db.models import F
 
 from .attachment_validation import validate_attachment
@@ -13,7 +12,7 @@ from .case_design import (
 )
 from .models import AccountingBook, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
 from .scoring_rules import bind_rules, default_rules, scoring_issues
-from .services import is_teacher
+from .services import is_teacher, retry_sqlite_write
 
 
 BOOK_FIELDS = ("company", "accounts", "opening_balances", "transactions", "source_documents")
@@ -223,16 +222,10 @@ def initialize_book(actor, resource_id, request_key, *, draft_revision=None, ver
     except (ValueError, AttributeError, TypeError):
         raise invalid("需要有效的初始化请求标识。") from None
 
-    for delay in (0.025, 0.05, 0.1, 0.2, None):
-        try:
-            return _initialize_book(actor, resource_id, request_key, draft_revision, version_id)
-        except OperationalError as error:
-            locked = "database is locked" in str(error) or "database table is locked" in str(error)
-            if connection.vendor != "sqlite" or not locked:
-                raise
-            if delay is None or connection.in_atomic_block:
-                raise ValidationError("账套初始化暂时繁忙，请使用同一请求标识重试。", code="book_busy") from error
-            sleep(delay)
+    return retry_sqlite_write(
+        lambda: _initialize_book(actor, resource_id, request_key, draft_revision, version_id),
+        busy=ValidationError("账套初始化暂时繁忙，请使用同一请求标识重试。", code="book_busy"),
+    )
 
 
 def _initialize_book(actor, resource_id, request_key, draft_revision, version_id):
@@ -285,9 +278,13 @@ def _initialize_book(actor, resource_id, request_key, draft_revision, version_id
         return book
 
 
-def _owned_book_content(actor, book_id):
+def owned_books(actor):
     require_teacher(actor)
-    snapshot = CaseContent.objects.filter(book_id=book_id, book__created_by=actor, book__resource__creator=actor).first()
+    return AccountingBook.objects.filter(created_by=actor, resource__creator=actor)
+
+
+def _owned_book_content(actor, book_id):
+    snapshot = CaseContent.objects.filter(book__in=owned_books(actor).filter(pk=book_id)).first()
     if snapshot is None:
         raise PermissionDenied("无法访问该案例账套。")
     return snapshot

@@ -111,3 +111,9 @@
 - 将独立验收通过的业务 `18b7afc` 与 UI `94b9359` 自共同祖先 `ef78da4` 合并。双方开发日志完整保留，历史验收和待同步记录保留原文。
 - 137 项自动化、49 项 Chrome 场景、旧 SQLite 27 张数据表保留检查通过。配置、迁移一致性、SQLite 外键与 JavaScript 语法检查通过。
 - 3B-1A 和 UI-03 已完成技术验收。人工视觉、目录改进与维护事项通过独立工单跟踪。V0.2.2 仍是正式稳定版本。[第二次整合报告](v0.3.0-ui-round2-integration.md) · [工单 #38](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/38)
+
+## 2026-12-07 · 3B-1B 动态凭证录入
+
+- 从共同基线 `3bc59c3` 实现教师内部凭证服务。凭证与分录事务保存，录入依据取自账套快照。只允许末级科目，区分未完成与有效凭证，创建请求幂等，修改校验修订号。
+- 增量迁移 `0006_dynamic_voucher`。两份旧 SQLite 副本各保留 28 张既有数据表的原记录。152 项自动化、49 项 Chrome 既有流程和配置、迁移、完整性、外键及脚本检查通过。
+- 开发已完成，待独立验收。3B-1C 等待启动指令。[3B-1B 专项报告](v0.3.0-phase3b-1b-acceptance.md) · [工单 #19](https://gogs.swut.cn/202401070931/accounting-training-platform/issues/19)

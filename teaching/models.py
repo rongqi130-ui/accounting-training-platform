@@ -201,6 +201,57 @@ class CaseDocumentAttachment(models.Model):
         ]
 
 
+class DynamicVoucher(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "未完成"
+        READY = "ready", "校验通过"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    book = models.ForeignKey(AccountingBook, on_delete=models.PROTECT, related_name="vouchers")
+    number = models.CharField(max_length=30, blank=True, default="")
+    date = models.DateField(null=True, blank=True)
+    business_id = models.UUIDField(null=True, blank=True)
+    memo = models.CharField(max_length=120, blank=True, default="")
+    document_ids = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=5, choices=Status, default=Status.DRAFT)
+    revision = models.PositiveIntegerField(default=0)
+    request_key = models.UUIDField(editable=False)
+    creation_fingerprint = models.CharField(max_length=64, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["book", "request_key"], name="unique_dynamic_voucher_request"),
+            models.UniqueConstraint(fields=["book", "number"], condition=~Q(number=""),
+                                    name="unique_numbered_dynamic_voucher"),
+            models.CheckConstraint(
+                condition=Q(status="draft") | (Q(status="ready", date__isnull=False, business_id__isnull=False)
+                                                & ~Q(number="") & ~Q(memo="")),
+                name="dynamic_voucher_status_matches_header",
+            ),
+        ]
+
+
+class DynamicVoucherLine(models.Model):
+    voucher = models.ForeignKey(DynamicVoucher, on_delete=models.CASCADE, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    account_code = models.CharField(max_length=20, blank=True, default="")
+    debit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    credit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["voucher", "position"], name="unique_dynamic_voucher_line_position"),
+            models.CheckConstraint(
+                condition=(Q(debit__isnull=True) | Q(credit__isnull=True))
+                & (Q(debit__isnull=True) | Q(debit__gt=0)) & (Q(credit__isnull=True) | Q(credit__gt=0)),
+                name="dynamic_voucher_line_has_at_most_one_positive_side",
+            ),
+        ]
+
+
 class Publication(models.Model):
     classroom = models.ForeignKey(Classroom, on_delete=models.PROTECT, related_name="publications")
     case = models.ForeignKey(Case, on_delete=models.PROTECT)

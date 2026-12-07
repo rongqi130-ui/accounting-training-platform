@@ -38,7 +38,7 @@
           </th>
           <td class="wb-mono">#{{ attempt.pk }}</td>
           <td class="wb-mono"><time datetime="{{ attempt.completed_at|date:'c' }}">{{ attempt.completed_at|date:"Y-m-d H:i" }}</time></td>
-          <td>{% if attempt.score >= 90 %}<span class="wb-status sp-score--good">{{ attempt.score }} / 100</span>{% elif attempt.score >= 60 %}<span class="wb-status sp-score--mid">{{ attempt.score }} / 100</span>{% else %}<span class="wb-status sp-score--low">{{ attempt.score }} / 100</span>{% endif %}</td>
+          <td><span class="wb-status sp-score">{{ attempt.score }} / 100</span></td>
           <td><a class="wb-row-action" href="{% url 'practice:result' attempt.pk %}">查看结果</a></td>
         </tr>
         {% endfor %}

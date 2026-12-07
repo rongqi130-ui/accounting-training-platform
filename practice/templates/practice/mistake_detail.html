@@ -1,7 +1,7 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ attempt.case.code }} 错题详情 · 自主实训{% endblock %}
 {% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with nav_active="mistakes" practice_page="mistake_detail" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -26,7 +26,7 @@
   <div class="wb-section-heading">
     <div>
       <h2 id="practice-mistake-details-heading">扣分项与解析</h2>
-      <p class="sp-section-note">只列出未得满分的检查项，按经济业务分组；对照参考答案后展开知识点解析。</p>
+      <p class="sp-section-note">只列出未得满分的检查项，逐行给出评分对象、你的答案、参考答案、扣分原因和知识点解析。</p>
     </div>
   </div>
   {% include "practice/grading_details.html" %}

@@ -1,0 +1,79 @@
+[
+ {
+  "title": "A01 评分结果 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "A01 评分结果",
+  "bodyH": 3421,
+  "out": "before-result-1920x1080.png",
+  "path": "/practice/31/result/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "A01 评分结果 · 自主实训",
+  "scrollWidth": 1366,
+  "innerWidth": 1366,
+  "overflowX": false,
+  "h1": "A01 评分结果",
+  "bodyH": 3501,
+  "out": "before-result-1366x768.png",
+  "path": "/practice/31/result/",
+  "viewport": "1366x768"
+ },
+ {
+  "title": "A01 评分结果 · 自主实训",
+  "scrollWidth": 390,
+  "innerWidth": 390,
+  "overflowX": false,
+  "h1": "A01 评分结果",
+  "bodyH": 4396,
+  "out": "before-result-390x844.png",
+  "path": "/practice/31/result/",
+  "viewport": "390x844"
+ },
+ {
+  "title": "A01 错题详情 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "A01 错题详情",
+  "bodyH": 1242,
+  "out": "before-mistake-detail-1920x1080.png",
+  "path": "/practice/mistakes/4/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "A01 错题详情 · 自主实训",
+  "scrollWidth": 390,
+  "innerWidth": 390,
+  "overflowX": false,
+  "h1": "A01 错题详情",
+  "bodyH": 1664,
+  "out": "before-mistake-detail-390x844.png",
+  "path": "/practice/mistakes/4/",
+  "viewport": "390x844"
+ },
+ {
+  "title": "历史成绩 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "历史成绩",
+  "bodyH": 1080,
+  "out": "before-history-1920x1080.png",
+  "path": "/practice/history/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "错题记录 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "错题记录",
+  "bodyH": 1080,
+  "out": "before-mistakes-1920x1080.png",
+  "path": "/practice/mistakes/",
+  "viewport": "1920x1080"
+ }
+]

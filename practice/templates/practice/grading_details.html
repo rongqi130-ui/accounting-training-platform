@@ -1,30 +1,39 @@
-{% regroup details by business as detail_groups %}
-<div class="sp-details">
-  {% for group in detail_groups %}
-  <article class="sp-detail-group">
-    <div class="sp-detail-head">
-      <h3 class="sp-detail-title">{{ group.grouper }}</h3>
-      {% if group.list|length > 1 %}<span class="sp-detail-count">{{ group.list|length }} 项检查</span>{% endif %}
-    </div>
-    <div class="wb-table sp-detail-table" role="region" aria-label="{{ group.grouper }} 检查明细" tabindex="0">
-      <table>
-        <thead><tr><th scope="col">检查项</th><th scope="col">你的答案</th><th scope="col">参考答案</th><th scope="col">得分</th></tr></thead>
-        <tbody>
-          {% for item in group.list %}
-          <tr>
-            <th scope="row">{{ item.label }}{% if item.reason %}<span class="sp-detail-reason">{{ item.reason }}</span>{% endif %}</th>
-            <td class="sp-detail-answer">{{ item.student|default:"未填写" }}</td>
-            <td class="sp-detail-answer">{{ item.reference }}</td>
-            <td>{% if item.score == item.maximum %}<span class="wb-status sp-score--good">{{ item.score }} / {{ item.maximum }}</span>{% elif item.score %}<span class="wb-status sp-score--mid">{{ item.score }} / {{ item.maximum }}</span>{% else %}<span class="wb-status sp-score--low">{{ item.score }} / {{ item.maximum }}</span>{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <details class="sp-detail-note">
-      <summary>知识点解析</summary>
-      <p>{{ group.list.0.explanation }}</p>
-    </details>
-  </article>
-  {% endfor %}
+{% if details %}
+<div class="sp-grading">
+  <div class="spg-table" role="region" aria-label="{{ grading_label|default:'评分明细' }}" tabindex="0">
+    <table>
+      <colgroup>
+        <col class="spg-col-object"><col class="spg-col-label"><col class="spg-col-answer">
+        <col class="spg-col-answer"><col class="spg-col-score"><col class="spg-col-explanation">
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">评分对象</th>
+          <th scope="col">检查项</th>
+          <th scope="col">你的答案</th>
+          <th scope="col">参考答案</th>
+          <th scope="col">得分</th>
+          <th scope="col">知识点解析</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in details %}
+        <tr{% ifchanged item.business %} class="spg-row--start"{% endifchanged %}>
+          <td class="spg-object">{% ifchanged item.business %}{{ item.business|default:"未分类评分项" }}{% endifchanged %}</td>
+          <th class="spg-label" scope="row">
+            {{ item.label }}
+            {% if item.reason %}<span class="spg-reason"><span class="spg-reason-label">扣分原因</span>{{ item.reason }}</span>{% endif %}
+          </th>
+          <td class="spg-answer">{{ item.student|default:"未填写" }}</td>
+          <td class="spg-answer">{{ item.reference|default:"—" }}</td>
+          <td class="spg-score-cell"><span class="spg-score">{{ item.score }} / {{ item.maximum }}</span></td>
+          <td class="spg-explanation">{{ item.explanation|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
+{% else %}
+<p class="sp-grading spg-empty">没有可显示的评分明细。</p>
+{% endif %}

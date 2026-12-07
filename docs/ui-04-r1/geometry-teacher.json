@@ -1,0 +1,227 @@
+[
+ {
+  "viewport": 1920,
+  "docWidth": 1920,
+  "overflowX": false,
+  "regions": 2,
+  "region": {
+   "x": 383,
+   "w": 1153,
+   "scrollW": 1151,
+   "clientW": 1151,
+   "scrolls": false,
+   "role": "region",
+   "tabindex": "0",
+   "label": "评分明细"
+  },
+  "table": {
+   "w": 1151,
+   "layout": "fixed",
+   "minWidth": "928px"
+  },
+  "columns": [
+   {
+    "t": "评分对象",
+    "x": 384,
+    "w": 196
+   },
+   {
+    "t": "检查项",
+    "x": 580,
+    "w": 196
+   },
+   {
+    "t": "你的答案",
+    "x": 776,
+    "w": 173
+   },
+   {
+    "t": "参考答案",
+    "x": 948,
+    "w": 173
+   },
+   {
+    "t": "得分",
+    "x": 1121,
+    "w": 120
+   },
+   {
+    "t": "知识点解析",
+    "x": 1241,
+    "w": 294
+   }
+  ],
+  "rowCount": 3,
+  "allRows": 6,
+  "segments": 2,
+  "objectCells": 3,
+  "nonEmptyObjects": 1,
+  "reasonLabels": 4,
+  "scoreBadges": 6,
+  "explanations": [
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。"
+  ],
+  "explanationChars": 81,
+  "cellOverflow": 0,
+  "maxRowHeight": 113,
+  "tabFocusable": true,
+  "path": "/resources/3/editor/scoring/test/",
+  "label": "teacher-scoring-test",
+  "width": 1920
+ },
+ {
+  "viewport": 1366,
+  "docWidth": 1366,
+  "overflowX": false,
+  "regions": 2,
+  "region": {
+   "x": 106,
+   "w": 1153,
+   "scrollW": 1151,
+   "clientW": 1151,
+   "scrolls": false,
+   "role": "region",
+   "tabindex": "0",
+   "label": "评分明细"
+  },
+  "table": {
+   "w": 1151,
+   "layout": "fixed",
+   "minWidth": "928px"
+  },
+  "columns": [
+   {
+    "t": "评分对象",
+    "x": 107,
+    "w": 196
+   },
+   {
+    "t": "检查项",
+    "x": 303,
+    "w": 196
+   },
+   {
+    "t": "你的答案",
+    "x": 499,
+    "w": 173
+   },
+   {
+    "t": "参考答案",
+    "x": 671,
+    "w": 173
+   },
+   {
+    "t": "得分",
+    "x": 844,
+    "w": 120
+   },
+   {
+    "t": "知识点解析",
+    "x": 964,
+    "w": 294
+   }
+  ],
+  "rowCount": 3,
+  "allRows": 6,
+  "segments": 2,
+  "objectCells": 3,
+  "nonEmptyObjects": 1,
+  "reasonLabels": 4,
+  "scoreBadges": 6,
+  "explanations": [
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。"
+  ],
+  "explanationChars": 81,
+  "cellOverflow": 0,
+  "maxRowHeight": 113,
+  "tabFocusable": true,
+  "path": "/resources/3/editor/scoring/test/",
+  "label": "teacher-scoring-test",
+  "width": 1366
+ },
+ {
+  "viewport": 390,
+  "docWidth": 390,
+  "overflowX": false,
+  "regions": 2,
+  "region": {
+   "x": 30,
+   "w": 330,
+   "scrollW": 832,
+   "clientW": 328,
+   "scrolls": true,
+   "role": "region",
+   "tabindex": "0",
+   "label": "评分明细"
+  },
+  "table": {
+   "w": 832,
+   "layout": "fixed",
+   "minWidth": "832px"
+  },
+  "columns": [
+   {
+    "t": "评分对象",
+    "x": 31,
+    "w": 141
+   },
+   {
+    "t": "检查项",
+    "x": 172,
+    "w": 141
+   },
+   {
+    "t": "你的答案",
+    "x": 314,
+    "w": 125
+   },
+   {
+    "t": "参考答案",
+    "x": 438,
+    "w": 125
+   },
+   {
+    "t": "得分",
+    "x": 563,
+    "w": 120
+   },
+   {
+    "t": "知识点解析",
+    "x": 683,
+    "w": 180
+   }
+  ],
+  "rowCount": 3,
+  "allRows": 6,
+  "segments": 2,
+  "objectCells": 3,
+  "nonEmptyObjects": 1,
+  "reasonLabels": 4,
+  "scoreBadges": 6,
+  "explanations": [
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "管理费用增加并通过银行支付。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。",
+   "通过收现确认主营业务收入。"
+  ],
+  "explanationChars": 81,
+  "cellOverflow": 0,
+  "maxRowHeight": 145,
+  "tabFocusable": true,
+  "path": "/resources/3/editor/scoring/test/",
+  "label": "teacher-scoring-test",
+  "width": 390
+ }
+]

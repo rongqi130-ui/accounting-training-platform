@@ -1,7 +1,7 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ attempt.case.code }} 评分结果 · 自主实训{% endblock %}
 {% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with nav_active="history" practice_page="result" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -10,7 +10,7 @@
       <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><a href="{% url 'practice:history' %}">历史成绩</a><span aria-hidden="true">/</span><span aria-current="page">{{ attempt.case.code }} 评分结果</span>
     </nav>
     <h1>{{ attempt.case.code }} 评分结果</h1>
-    <span class="wb-status {% if attempt.score >= 90 %}sp-score--good{% elif attempt.score >= 60 %}sp-score--mid{% else %}sp-score--low{% endif %}">{{ attempt.score }} / 100 分</span>
+    <span class="wb-status sp-score">{{ attempt.score }} / 100 分</span>
   </div>
   <div class="wb-toolbar-actions">
     {% if attempt.score < 100 %}<a class="wb-button" href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a>{% endif %}
@@ -47,7 +47,7 @@
           <td class="wb-mono">{{ item.score }}</td>
           <td class="wb-mono">{{ item.maximum }}</td>
           <td class="sp-score-cell">
-            <span class="sp-meter"><span class="sp-meter-track"><span class="sp-meter-fill" style="width:{% widthratio item.score item.maximum 100 %}%"></span></span><span class="sp-meter-value">{% widthratio item.score item.maximum 100 %}%</span></span>
+            {% if item.maximum > 0 %}<span class="sp-meter"><span class="sp-meter-track"><span class="sp-meter-fill" style="width:{% widthratio item.score item.maximum 100 %}%"></span></span><span class="sp-meter-value">{% widthratio item.score item.maximum 100 %}%</span></span>{% else %}<span class="sp-meter-value">—</span>{% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -72,7 +72,7 @@
           <td>{{ entry.debit }}</td>
           <td>{{ entry.credit }}</td>
           <td class="wb-mono">{{ entry.amount|floatformat:"2g" }}</td>
-          <td>{% if entry.points == 15 %}<span class="wb-status sp-score--good">{{ entry.points }} / 15</span>{% elif entry.points %}<span class="wb-status sp-score--mid">{{ entry.points }} / 15</span>{% else %}<span class="wb-status sp-score--low">{{ entry.points }} / 15</span>{% endif %}</td>
+          <td><span class="wb-status sp-score">{{ entry.points }} / 15</span></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -100,7 +100,7 @@
   <div class="wb-section-heading">
     <div>
       <h2 id="practice-details-heading">逐项答案与解析</h2>
-      <p class="sp-section-note">按经济业务分组列出你的答案、参考答案和扣分原因，展开可查看知识点解析。</p>
+      <p class="sp-section-note">逐行列出每个检查项的评分对象、你的答案、参考答案、扣分原因和知识点解析，顺序与评分载荷一致。</p>
     </div>
   </div>
   {% include "practice/grading_details.html" %}

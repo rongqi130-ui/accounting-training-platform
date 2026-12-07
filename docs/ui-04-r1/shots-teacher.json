@@ -1,0 +1,68 @@
+[
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 1831,
+  "out": "after-teacher-scoring-test-1920x1080.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 1366,
+  "innerWidth": 1366,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 1831,
+  "out": "after-teacher-scoring-test-1366x768.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "1366x768"
+ },
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 390,
+  "innerWidth": 390,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 2998,
+  "out": "after-teacher-scoring-test-390x844.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "390x844"
+ },
+ {
+  "title": "工作台 · 会计实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "教学工作台",
+  "bodyH": 1080,
+  "out": "regression-teacher-dashboard-1920x1080.png",
+  "path": "/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "教学资源中心 · 会计实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "教学资源中心",
+  "bodyH": 1080,
+  "out": "regression-teacher-resources-1920x1080.png",
+  "path": "/resources/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "评分配置 · UI-04-R1 评分展示案例",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "评分配置",
+  "bodyH": 1128,
+  "out": "regression-teacher-scoring-config-1920x1080.png",
+  "path": "/resources/3/editor/scoring/",
+  "viewport": "1920x1080"
+ }
+]

@@ -1,0 +1,58 @@
+{
+ "catalog_a01": true,
+ "catalog_b01_gate": true,
+ "catalog_b01_start_form": true,
+ "start_status": 200,
+ "attempt_id": "7",
+ "snapshot": {
+  "pk": 7,
+  "revision": 3,
+  "vouchers": {
+   "A01-01": {},
+   "A01-02": {},
+   "A01-03": {}
+  },
+  "grading": {},
+  "score": null,
+  "completed_at": null,
+  "updated_at": "2026-12-07T15:55:21.671142+00:00"
+ },
+ "edit_status": 200,
+ "edit_revision": 3,
+ "voucher_sources": [
+  "A01-01",
+  "A01-02",
+  "A01-03"
+ ],
+ "autosave_status": 200,
+ "autosave_body": "{\"status\": \"saved\", \"revision\": 4}",
+ "autosave_revision": 4,
+ "stale_status": 409,
+ "stale_body": "{\"status\": \"conflict\"}",
+ "replay_status": 200,
+ "replay_body": "{\"status\": \"saved\", \"revision\": 5}",
+ "submit_revision": 5,
+ "submit_status": 200,
+ "submit_url": "http://127.0.0.1:8003/practice/7/result/",
+ "result_has_details": true,
+ "result_rows": 18,
+ "result_score_badges": 18,
+ "result_reason_labels": 0,
+ "result_banded_classes": [],
+ "result_explanations": [
+  "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。",
+  "提交前核对凭证必填项、金额和借贷平衡。",
+  "提取备用金属于资产内部结转，库存现金增加，银行存款减少。",
+  "服务完成确认主营业务收入，银行收款使银行存款增加。",
+  "用简短文字记录经济业务。此项按是否填写计分。",
+  "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+ ],
+ "result_meter_guard": true,
+ "result_region": true,
+ "restored": {
+  "pk": 7,
+  "score": null,
+  "revision": 3,
+  "completed": false
+ }
+}

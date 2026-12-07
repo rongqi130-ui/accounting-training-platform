@@ -72,9 +72,8 @@ a.sp-case-title:hover { color: var(--sp-blue); text-decoration: underline; }
 .practice-center .sp-summary > div { min-width: 0; }
 .sp-summary strong { overflow-wrap: anywhere; }
 
-.sp-score--good { background: #dcfce7; color: #14532d; }
-.sp-score--mid { background: #e6f0fc; color: #234f7d; }
-.sp-score--low { background: #fef3c7; color: #78350f; }
+/* 成绩一律中性展示：后端未定义及格线或优秀线，模板不自行分档。 */
+.sp-score { background: #eaecef; color: var(--sp-ink); font-variant-numeric: tabular-nums; }
 
 .sp-table--items table { min-width: 30rem; }
 .sp-table--mistakes table { min-width: 54rem; }
@@ -104,20 +103,6 @@ a.sp-case-title:hover { color: var(--sp-blue); text-decoration: underline; }
 .sp-inline-form { margin: 0; }
 .sp-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .sp-pager-note { color: var(--sp-muted); font-size: 12px; }
-
-.sp-details { display: grid; gap: 10px; }
-.sp-detail-group { min-width: 0; overflow: hidden; border: 1px solid var(--sp-divider); border-radius: var(--sp-radius); background: var(--sp-paper); }
-.sp-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--sp-divider); background: var(--sp-subtle); }
-.sp-detail-title { margin: 0; color: var(--sp-ink); font-size: 12px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
-.sp-detail-count { flex: none; color: var(--sp-muted); font-size: 11px; white-space: nowrap; }
-.sp-detail-table { border: 0; border-radius: 0; overflow-x: auto; }
-.sp-detail-table table { min-width: 42rem; }
-.sp-detail-table td, .sp-detail-table th { vertical-align: top; }
-.sp-detail-answer { color: var(--sp-muted); overflow-wrap: anywhere; }
-.sp-detail-reason { display: block; margin-top: 1px; color: #8b2a23; font-size: 11px; font-weight: 400; line-height: 16px; }
-.sp-detail-note { padding: 0 10px 8px; border-top-color: var(--sp-divider); }
-.sp-detail-note summary { padding: 6px 0; color: var(--sp-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
-.sp-detail-note p { margin: 0; color: var(--sp-muted); font-size: 12px; line-height: 20px; }
 
 .sp-subtable { margin-top: 10px; border-top-color: var(--sp-divider); }
 .sp-subtable summary { padding: 6px 0; color: var(--sp-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
@@ -164,7 +149,6 @@ a.sp-case-title:hover { color: var(--sp-blue); text-decoration: underline; }
   .sp-footnote { margin-inline: 12px; }
   .practice-center .sp-summary > div { flex-direction: column; align-items: flex-start; gap: 1px; padding-inline: 10px; }
   .practice-center .sp-summary > div:nth-child(odd) { padding-left: 0; }
-  .sp-details { gap: 8px; }
   .sp-report section { padding: 9px 10px; }
   .sp-pager { margin-top: 8px; }
 }

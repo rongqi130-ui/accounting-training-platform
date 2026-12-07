@@ -18,6 +18,10 @@ from .services import retry_sqlite_write
 
 VOUCHER_FIELDS = {"number", "date", "business_id", "memo", "document_ids", "lines"}
 LINE_FIELDS = {"account", "debit", "credit"}
+RESULT_HEADER = (
+    "id", "book_id", "number", "date", "business_id", "memo", "document_ids",
+    "status", "revision", "created_at", "updated_at",
+)
 
 
 def identifier(value):
@@ -190,21 +194,21 @@ def encode_lines(lines):
              "credit": encode_amount(row["credit"])} for row in lines]
 
 
-def voucher_result(voucher):
-    return {
-        "id": voucher.pk,
-        "book_id": voucher.book_id,
-        "number": voucher.number,
-        "date": voucher.date,
-        "business_id": voucher.business_id,
-        "memo": voucher.memo,
-        "document_ids": voucher.document_ids,
-        "lines": encode_lines(voucher.lines.values("account_code", "debit", "credit")),
-        "status": voucher.status,
-        "revision": voucher.revision,
-        "created_at": voucher.created_at,
-        "updated_at": voucher.updated_at,
-    }
+def voucher_result(vouchers, voucher_id):
+    """Serialize one scoped voucher with its ordered lines from a single statement."""
+    # A LEFT JOIN preserves empty drafts. Reading the header or related manager
+    # separately would allow a concurrent commit between the two statements.
+    rows = list(vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
+        *RESULT_HEADER,
+        line_id=F("lines__id"),
+        account_code=F("lines__account_code"),
+        debit=F("lines__debit"),
+        credit=F("lines__credit"),
+    ))
+    if not rows:
+        raise PermissionDenied("无法访问该账套凭证。")
+    return {**{field: rows[0][field] for field in RESULT_HEADER},
+            "lines": encode_lines(row for row in rows if row["line_id"] is not None)}
 
 
 def get_voucher(book, voucher_id):
@@ -215,7 +219,15 @@ def get_voucher(book, voucher_id):
 
 
 def read_voucher(actor, book_id, voucher_id):
-    return voucher_result(get_voucher(get_book(ready_books(actor, book_id)), voucher_id))
+    books = ready_books(actor, book_id)
+    try:
+        return voucher_result(DynamicVoucher.objects.filter(book__in=books), voucher_id)
+    except PermissionDenied:
+        # Only reached when nothing matched, so the extra lookup cannot split a
+        # successful read. It keeps the book-level error distinct from the
+        # voucher-level one.
+        get_book(books)
+        raise
 
 
 def ensure_number_available(book, number, voucher_id=None):
@@ -255,11 +267,11 @@ def create_voucher(actor, book_id, request_key, payload, *, ready=False):
         if voucher is not None:
             if voucher.creation_fingerprint != fingerprint:
                 raise ValidationError({"request_key": "此创建请求标识已用于不同的凭证内容。"})
-            return voucher_result(voucher)
+            return voucher_result(book.vouchers, voucher.pk)
         ensure_number_available(book, header["number"])
         voucher = book.vouchers.create(request_key=key, creation_fingerprint=fingerprint, **header)
         replace_lines(voucher, lines)
-        return voucher_result(voucher)
+        return voucher_result(book.vouchers, voucher.pk)
 
     return write_voucher(books, create)
 
@@ -284,7 +296,6 @@ def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *, re
         if not changed:
             raise conflict
         replace_lines(voucher, lines)
-        voucher.refresh_from_db()
-        return voucher_result(voucher)
+        return voucher_result(book.vouchers, voucher.pk)
 
     return write_voucher(books, update)

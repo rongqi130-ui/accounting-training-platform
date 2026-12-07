@@ -1,11 +1,34 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ attempt.case.code }} 错题详情 · 自主实训{% endblock %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with nav_active="mistakes" practice_page="mistake_detail" %}{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'practice:mistakes' %}">← 返回个人错题本</a>
-  <h1>{{ attempt.case.code }} 错题详情</h1>
-  <p>个人账套 #{{ attempt.pk }} · {{ attempt.score }} / 100 分</p>
-  <a href="{% url 'practice:result' attempt.pk %}">查看完整评分结果</a>
+<header class="wb-toolbar sp-toolbar">
+  <div class="wb-heading sp-heading">
+    <nav class="sp-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><a href="{% url 'practice:mistakes' %}">错题记录</a><span aria-hidden="true">/</span><span aria-current="page">{{ attempt.case.code }} 错题详情</span>
+    </nav>
+    <h1>{{ attempt.case.code }} 错题详情</h1>
+    <span class="wb-count">{{ details|length }} 项扣分</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    <a class="wb-button" href="{% url 'practice:mistakes' %}">返回错题记录</a>
+    <a class="wb-button wb-button--primary" href="{% url 'practice:result' attempt.pk %}">查看完整评分结果</a>
+  </div>
+</header>
+<div class="wb-summary sp-summary sp-summary--three" id="practice-summary" role="group" aria-label="错题总览">
+  <div><span>本次得分</span><strong>{{ attempt.score }} / 100</strong></div>
+  <div><span>扣分项</span><strong>{{ details|length }}</strong></div>
+  <div><span>提交时间</span><strong>{{ attempt.completed_at|date:"Y-m-d H:i" }}</strong></div>
 </div>
-<section aria-label="扣分项目">{% include "practice/grading_details.html" %}</section>
+<section class="wb-section sp-section" id="practice-mistake-details" aria-labelledby="practice-mistake-details-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-mistake-details-heading">扣分项与解析</h2>
+      <p class="sp-section-note">只列出未得满分的检查项，按经济业务分组；对照参考答案后展开知识点解析。</p>
+    </div>
+  </div>
+  {% include "practice/grading_details.html" %}
+</section>
 {% endblock %}

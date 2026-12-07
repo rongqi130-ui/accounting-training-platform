@@ -1,35 +1,63 @@
 {% extends "teaching/base.html" %}
-{% block title %}历史记录 · 自主实训{% endblock %}
+{% block title %}历史成绩 · 自主实训{% endblock %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with nav_active="history" practice_page="history" %}{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
-  <h1>历史记录</h1>
-</div>
-<section>
-  <h2>已完成的练习</h2>
+<header class="wb-toolbar sp-toolbar">
+  <div class="wb-heading sp-heading">
+    <nav class="sp-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><span aria-current="page">历史成绩</span>
+    </nav>
+    <h1>历史成绩</h1>
+    <span class="wb-count">{{ page.paginator.count }} 次已完成</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    <a class="wb-button" href="{% url 'practice:mistakes' %}">错题记录</a>
+    <a class="wb-button wb-button--primary" href="{% url 'practice:home' %}">自主实训中心</a>
+  </div>
+</header>
+<section class="wb-section sp-section" id="practice-history" aria-labelledby="practice-history-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-history-heading">已完成的练习</h2>
+      <p class="sp-section-note">按提交时间倒序排列，每页 20 条；得分是提交时的自动评分结果，历史记录不会被重算。</p>
+    </div>
+    {% if page.has_other_pages %}<span class="wb-count">第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>{% endif %}
+  </div>
   {% if page.object_list %}
-  <div class="scroll-table" role="region" aria-label="个人实训历史" tabindex="0">
+  <div class="scroll-table wb-table sp-table sp-table--history" role="region" aria-label="个人实训历史" tabindex="0">
     <table>
-      <thead><tr><th scope="col">案例</th><th scope="col">提交时间</th><th scope="col">得分</th><th scope="col">操作</th></tr></thead>
+      <thead><tr><th scope="col">案例</th><th scope="col">账套</th><th scope="col">提交时间</th><th scope="col">得分</th><th scope="col">操作</th></tr></thead>
       <tbody>
         {% for attempt in page %}
         <tr>
-          <td>{{ attempt.case.code }} · {{ attempt.case.title }}</td>
-          <td>{{ attempt.completed_at|date:"Y-m-d H:i" }}</td>
-          <td><span class="status status--approved">{{ attempt.score }} / 100</span></td>
-          <td><a class="table-link" href="{% url 'practice:result' attempt.pk %}">查看结果</a></td>
+          <th class="sp-case" scope="row">
+            <span class="sp-case-code">{{ attempt.case.code }}</span>
+            <a class="sp-case-title" href="{% url 'practice:result' attempt.pk %}">{{ attempt.case.title }}</a>
+          </th>
+          <td class="wb-mono">#{{ attempt.pk }}</td>
+          <td class="wb-mono"><time datetime="{{ attempt.completed_at|date:'c' }}">{{ attempt.completed_at|date:"Y-m-d H:i" }}</time></td>
+          <td>{% if attempt.score >= 90 %}<span class="wb-status sp-score--good">{{ attempt.score }} / 100</span>{% elif attempt.score >= 60 %}<span class="wb-status sp-score--mid">{{ attempt.score }} / 100</span>{% else %}<span class="wb-status sp-score--low">{{ attempt.score }} / 100</span>{% endif %}</td>
+          <td><a class="wb-row-action" href="{% url 'practice:result' attempt.pk %}">查看结果</a></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% if page.has_other_pages %}
-  <nav class="actions" aria-label="历史记录分页">
-    {% if page.has_previous %}<a class="button secondary small" href="?page={{ page.previous_page_number }}">上一页</a>{% endif %}
-    <span class="meta">第 {{ page.number }} 页，共 {{ page.paginator.num_pages }} 页</span>
-    {% if page.has_next %}<a class="button secondary small" href="?page={{ page.next_page_number }}">下一页</a>{% endif %}
+  <nav class="sp-pager" aria-label="历史记录分页">
+    {% if page.has_previous %}<a class="wb-button" href="?page={{ page.previous_page_number }}">上一页</a>{% endif %}
+    <span class="sp-pager-note">第 {{ page.number }} 页，共 {{ page.paginator.num_pages }} 页</span>
+    {% if page.has_next %}<a class="wb-button" href="?page={{ page.next_page_number }}">下一页</a>{% endif %}
   </nav>
   {% endif %}
-  {% else %}<p class="empty">暂无已完成的练习。</p>{% endif %}
+  {% else %}
+  <div class="wb-empty sp-empty">
+    <h3>暂无已完成的练习</h3>
+    <p>提交一份实训后，成绩和逐项解析会记录在这里。</p>
+    <a class="wb-button wb-button--primary" href="{% url 'practice:catalog' %}">浏览实训案例</a>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

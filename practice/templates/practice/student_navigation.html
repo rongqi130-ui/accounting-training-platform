@@ -5,15 +5,30 @@
   </a>
   <nav class="wb-main-nav" aria-label="主导航">
     <a href="{% url 'dashboard' %}">学习工作台</a>
-    <a href="{% url 'practice:home' %}" aria-current="page">自主实训</a>
-    <a href="{% url 'practice:history' %}">历史成绩</a>
-    <a href="{% url 'practice:mistakes' %}">错题记录</a>
+    <a href="{% url 'practice:home' %}"{% if nav_active == "history" or nav_active == "mistakes" %}{% else %} aria-current="page"{% endif %}>自主实训</a>
+    <a href="{% url 'practice:history' %}"{% if nav_active == "history" %} aria-current="page"{% endif %}>历史成绩</a>
+    <a href="{% url 'practice:mistakes' %}"{% if nav_active == "mistakes" %} aria-current="page"{% endif %}>错题记录</a>
   </nav>
   <nav class="wb-page-nav" aria-label="本页导航">
     <h2>本页</h2>
     {% if practice_page == "catalog" %}
     <a href="#practice-filters">搜索与筛选</a>
     <a href="#practice-catalog">实训案例目录</a>
+    {% elif practice_page == "history" %}
+    <a href="#practice-history">已完成的练习</a>
+    <a href="{% url 'practice:mistakes' %}">错题记录</a>
+    {% elif practice_page == "result" %}
+    <a href="#practice-summary">评分总览</a>
+    <a href="#practice-items">评分明细</a>
+    <a href="#practice-entries">参考分录与得分</a>
+    <a href="#practice-details">逐项答案与解析</a>
+    <a href="#practice-reports">账簿与报表</a>
+    {% elif practice_page == "mistakes" %}
+    <a href="#practice-mistakes">扣分记录</a>
+    <a href="{% url 'practice:history' %}">历史成绩</a>
+    {% elif practice_page == "mistake_detail" %}
+    <a href="#practice-mistake-details">扣分项与解析</a>
+    <a href="{% url 'practice:mistakes' %}">返回错题记录</a>
     {% else %}
     <a href="#practice-drafts">进行中的练习</a>
     <a href="{% url 'practice:catalog' %}">实训案例目录</a>

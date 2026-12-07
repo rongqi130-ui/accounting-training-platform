@@ -1,12 +1,30 @@
-{% for item in details %}
-<details>
-  <summary>{{ item.label }} · {{ item.score }} / {{ item.maximum }} 分</summary>
-  <dl>
-    <dt>对应经济业务</dt><dd>{{ item.business }}</dd>
-    <dt>你的答案</dt><dd>{{ item.student|default:"未填写" }}</dd>
-    <dt>参考答案</dt><dd>{{ item.reference }}</dd>
-    {% if item.reason %}<dt>扣分原因</dt><dd>{{ item.reason }}</dd>{% endif %}
-    <dt>知识点解析</dt><dd>{{ item.explanation }}</dd>
-  </dl>
-</details>
-{% endfor %}
+{% regroup details by business as detail_groups %}
+<div class="sp-details">
+  {% for group in detail_groups %}
+  <article class="sp-detail-group">
+    <div class="sp-detail-head">
+      <h3 class="sp-detail-title">{{ group.grouper }}</h3>
+      {% if group.list|length > 1 %}<span class="sp-detail-count">{{ group.list|length }} 项检查</span>{% endif %}
+    </div>
+    <div class="wb-table sp-detail-table" role="region" aria-label="{{ group.grouper }} 检查明细" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">检查项</th><th scope="col">你的答案</th><th scope="col">参考答案</th><th scope="col">得分</th></tr></thead>
+        <tbody>
+          {% for item in group.list %}
+          <tr>
+            <th scope="row">{{ item.label }}{% if item.reason %}<span class="sp-detail-reason">{{ item.reason }}</span>{% endif %}</th>
+            <td class="sp-detail-answer">{{ item.student|default:"未填写" }}</td>
+            <td class="sp-detail-answer">{{ item.reference }}</td>
+            <td>{% if item.score == item.maximum %}<span class="wb-status sp-score--good">{{ item.score }} / {{ item.maximum }}</span>{% elif item.score %}<span class="wb-status sp-score--mid">{{ item.score }} / {{ item.maximum }}</span>{% else %}<span class="wb-status sp-score--low">{{ item.score }} / {{ item.maximum }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <details class="sp-detail-note">
+      <summary>知识点解析</summary>
+      <p>{{ group.list.0.explanation }}</p>
+    </details>
+  </article>
+  {% endfor %}
+</div>

@@ -1,0 +1,511 @@
+{
+  "phase": "before",
+  "checks": [
+    {
+      "name": "regress-student-dashboard @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "工作台 · 会计实训",
+        "h1": "学习工作台",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "学习工作台"
+        ]
+      }
+    },
+    {
+      "name": "regress-student-dashboard @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-home @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "自主实训中心 · 会计实训",
+        "h1": "自主实训中心",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-home @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-home @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "自主实训中心 · 会计实训",
+        "h1": "自主实训中心",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [
+          "TABLE",
+          "THEAD",
+          "TR",
+          "TH",
+          "TH"
+        ],
+        "navCurrent": [
+          "自主实训",
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-home @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-catalog @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "案例选择 · 自主实训",
+        "h1": "实训案例目录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "案例目录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-catalog @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-catalog @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "案例选择 · 自主实训",
+        "h1": "实训案例目录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [
+          "TABLE",
+          "THEAD",
+          "TR",
+          "TH",
+          "TH"
+        ],
+        "navCurrent": [
+          "自主实训",
+          "案例目录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-catalog @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-history @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "历史成绩 · 自主实训",
+        "h1": "历史成绩",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "历史成绩",
+          "历史成绩"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-history @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-mistakes @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "错题记录 · 自主实训",
+        "h1": "错题记录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "错题记录",
+          "错题记录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-mistakes @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1920 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @1366 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1366 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1366 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @390 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @1920 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @1366 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @1366 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @1366 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @390 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "a01-class-task @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "before-error state lists the field errors",
+      "ok": true,
+      "detail": {
+        "lists": 15,
+        "items": [
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。"
+        ],
+        "marked": 15,
+        "overflow": 0
+      }
+    }
+  ],
+  "shots": [
+    "before-regress-student-dashboard-1920x1080",
+    "before-regress-practice-home-1920x1080",
+    "before-regress-practice-home-390x844",
+    "before-regress-practice-catalog-1920x1080",
+    "before-regress-practice-catalog-390x844",
+    "before-regress-practice-history-1920x1080",
+    "before-regress-practice-mistakes-1920x1080",
+    "before-a01-practice-1920x1080",
+    "before-a01-practice-1366x768",
+    "before-a01-practice-390x844",
+    "before-a01-class-task-1920x1080",
+    "before-a01-class-task-1366x768",
+    "before-a01-class-task-390x844",
+    "before-a01-practice-errors-1920x1080"
+  ],
+  "http": [
+    {
+      "step": "errors",
+      "lists": 15,
+      "items": [
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。"
+      ],
+      "marked": 15,
+      "overflow": 0
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,1481 @@
+{
+  "phase": "after",
+  "checks": [
+    {
+      "name": "regress-student-dashboard @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "工作台 · 会计实训",
+        "h1": "学习工作台",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "学习工作台"
+        ]
+      }
+    },
+    {
+      "name": "regress-student-dashboard @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-home @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "自主实训中心 · 会计实训",
+        "h1": "自主实训中心",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-home @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-home @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "自主实训中心 · 会计实训",
+        "h1": "自主实训中心",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [
+          "TABLE",
+          "THEAD",
+          "TR",
+          "TH",
+          "TH"
+        ],
+        "navCurrent": [
+          "自主实训",
+          "自主实训"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-home @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-catalog @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "案例选择 · 自主实训",
+        "h1": "实训案例目录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "案例目录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-catalog @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-catalog @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "案例选择 · 自主实训",
+        "h1": "实训案例目录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [
+          {
+            "fits": true,
+            "scrollable": true
+          }
+        ],
+        "brokenTables": 0,
+        "wide": [
+          "TABLE",
+          "THEAD",
+          "TR",
+          "TH",
+          "TH"
+        ],
+        "navCurrent": [
+          "自主实训",
+          "案例目录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-catalog @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-history @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "历史成绩 · 自主实训",
+        "h1": "历史成绩",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "历史成绩",
+          "历史成绩"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-history @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "regress-practice-mistakes @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "错题记录 · 自主实训",
+        "h1": "错题记录",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "错题记录",
+          "错题记录"
+        ]
+      }
+    },
+    {
+      "name": "regress-practice-mistakes @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1920 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @1366 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1366 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @1366 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-practice @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @390 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 自主实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "自主实训",
+          "A01 凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-practice @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @1920 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @1920 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @1920 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @1366 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @1366 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @1366 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "a01-class-task @390 has no page-level horizontal overflow",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @390 has a single non-empty h1",
+      "ok": true,
+      "detail": {
+        "title": "A01 凭证录入 · 会计实训",
+        "h1": "A01 凭证录入",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": [
+          "凭证录入"
+        ]
+      }
+    },
+    {
+      "name": "a01-class-task @390 raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "after-error state lists the field errors",
+      "ok": true,
+      "detail": {
+        "lists": 15,
+        "items": [
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。"
+        ],
+        "marked": 15,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the voucher page renders three entry cards",
+      "ok": true,
+      "detail": {
+        "entries": 3,
+        "anchors": [
+          "voucher-A01-01",
+          "voucher-A01-02",
+          "voucher-A01-03"
+        ],
+        "memo": {
+          "w": 680,
+          "h": 28
+        },
+        "account": {
+          "w": 476,
+          "h": 28
+        },
+        "amount": {
+          "w": 160,
+          "h": 28
+        },
+        "amountAlign": "right",
+        "amountFont": "\"Source Code Pro\", Consolas, ui-monospace, monospace",
+        "radius": "4px",
+        "toolbar": {
+          "w": 1696,
+          "h": 48
+        },
+        "railWidth": 224,
+        "statusText": "已保存",
+        "submitButtons": [
+          "save",
+          "submit"
+        ],
+        "revision": "0",
+        "csrf": true,
+        "accountOptions": [
+          ":请选择",
+          "1001:库存现金",
+          "1002:银行存款",
+          "4001:实收资本",
+          "6001:主营业务收入",
+          "6602:管理费用"
+        ]
+      }
+    },
+    {
+      "name": "every entry card is addressable from the rail",
+      "ok": true,
+      "detail": [
+        "voucher-A01-01",
+        "voucher-A01-02",
+        "voucher-A01-03"
+      ]
+    },
+    {
+      "name": "the toolbar stays on the 48px grid",
+      "ok": true,
+      "detail": {
+        "w": 1696,
+        "h": 48
+      }
+    },
+    {
+      "name": "the dark rail keeps its 224px width",
+      "ok": true,
+      "detail": 224
+    },
+    {
+      "name": "inputs use the 4px radius and the compact height",
+      "ok": true,
+      "detail": {
+        "entries": 3,
+        "anchors": [
+          "voucher-A01-01",
+          "voucher-A01-02",
+          "voucher-A01-03"
+        ],
+        "memo": {
+          "w": 680,
+          "h": 28
+        },
+        "account": {
+          "w": 476,
+          "h": 28
+        },
+        "amount": {
+          "w": 160,
+          "h": 28
+        },
+        "amountAlign": "right",
+        "amountFont": "\"Source Code Pro\", Consolas, ui-monospace, monospace",
+        "radius": "4px",
+        "toolbar": {
+          "w": 1696,
+          "h": 48
+        },
+        "railWidth": 224,
+        "statusText": "已保存",
+        "submitButtons": [
+          "save",
+          "submit"
+        ],
+        "revision": "0",
+        "csrf": true,
+        "accountOptions": [
+          ":请选择",
+          "1001:库存现金",
+          "1002:银行存款",
+          "4001:实收资本",
+          "6001:主营业务收入",
+          "6602:管理费用"
+        ]
+      }
+    },
+    {
+      "name": "amounts are right aligned monospaced figures",
+      "ok": true,
+      "detail": {
+        "entries": 3,
+        "anchors": [
+          "voucher-A01-01",
+          "voucher-A01-02",
+          "voucher-A01-03"
+        ],
+        "memo": {
+          "w": 680,
+          "h": 28
+        },
+        "account": {
+          "w": 476,
+          "h": 28
+        },
+        "amount": {
+          "w": 160,
+          "h": 28
+        },
+        "amountAlign": "right",
+        "amountFont": "\"Source Code Pro\", Consolas, ui-monospace, monospace",
+        "radius": "4px",
+        "toolbar": {
+          "w": 1696,
+          "h": 48
+        },
+        "railWidth": 224,
+        "statusText": "已保存",
+        "submitButtons": [
+          "save",
+          "submit"
+        ],
+        "revision": "0",
+        "csrf": true,
+        "accountOptions": [
+          ":请选择",
+          "1001:库存现金",
+          "1002:银行存款",
+          "4001:实收资本",
+          "6001:主营业务收入",
+          "6602:管理费用"
+        ]
+      }
+    },
+    {
+      "name": "the form keeps its csrf token, revision field and both submit actions",
+      "ok": true,
+      "detail": {
+        "entries": 3,
+        "anchors": [
+          "voucher-A01-01",
+          "voucher-A01-02",
+          "voucher-A01-03"
+        ],
+        "memo": {
+          "w": 680,
+          "h": 28
+        },
+        "account": {
+          "w": 476,
+          "h": 28
+        },
+        "amount": {
+          "w": 160,
+          "h": 28
+        },
+        "amountAlign": "right",
+        "amountFont": "\"Source Code Pro\", Consolas, ui-monospace, monospace",
+        "radius": "4px",
+        "toolbar": {
+          "w": 1696,
+          "h": 48
+        },
+        "railWidth": 224,
+        "statusText": "已保存",
+        "submitButtons": [
+          "save",
+          "submit"
+        ],
+        "revision": "0",
+        "csrf": true,
+        "accountOptions": [
+          ":请选择",
+          "1001:库存现金",
+          "1002:银行存款",
+          "4001:实收资本",
+          "6001:主营业务收入",
+          "6602:管理费用"
+        ]
+      }
+    },
+    {
+      "name": "account choices keep the five-case chart of accounts",
+      "ok": true,
+      "detail": [
+        ":请选择",
+        "1001:库存现金",
+        "1002:银行存款",
+        "4001:实收资本",
+        "6001:主营业务收入",
+        "6602:管理费用"
+      ]
+    },
+    {
+      "name": "the practice form still posts the same 17 field names as before",
+      "ok": true,
+      "detail": {
+        "keys": [
+          "A01-01-credit_account",
+          "A01-01-credit_amount",
+          "A01-01-debit_account",
+          "A01-01-debit_amount",
+          "A01-01-memo",
+          "A01-02-credit_account",
+          "A01-02-credit_amount",
+          "A01-02-debit_account",
+          "A01-02-debit_amount",
+          "A01-02-memo",
+          "A01-03-credit_account",
+          "A01-03-credit_amount",
+          "A01-03-debit_account",
+          "A01-03-debit_amount",
+          "A01-03-memo",
+          "csrfmiddlewaretoken",
+          "revision"
+        ],
+        "count": 17
+      }
+    },
+    {
+      "name": "the live balance hint reports the difference",
+      "ok": true,
+      "detail": {
+        "state": "unbalanced",
+        "text": "差额 100.00",
+        "total": "100.00"
+      }
+    },
+    {
+      "name": "an unbalanced voucher is rejected with a server-side message",
+      "ok": true,
+      "detail": {
+        "items": [
+          "借贷金额不平，请核对两方金额。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。"
+        ],
+        "marked": 11,
+        "entries": 3
+      }
+    },
+    {
+      "name": "rejected fields are marked for assistive technology",
+      "ok": true,
+      "detail": {
+        "items": [
+          "借贷金额不平，请核对两方金额。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。"
+        ],
+        "marked": 11,
+        "entries": 3
+      }
+    },
+    {
+      "name": "the rejection keeps the three entry cards on screen",
+      "ok": true,
+      "detail": {
+        "items": [
+          "借贷金额不平，请核对两方金额。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。",
+          "这个字段是必填项。"
+        ],
+        "marked": 11,
+        "entries": 3
+      }
+    },
+    {
+      "name": "all three entries report a balanced voucher",
+      "ok": true,
+      "detail": {
+        "states": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "debit": "3100.00",
+        "credit": "3100.00",
+        "diff": "0.00",
+        "status": "dirty"
+      }
+    },
+    {
+      "name": "the page totals add up to 3,100.00 on both sides",
+      "ok": true,
+      "detail": {
+        "states": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "debit": "3100.00",
+        "credit": "3100.00",
+        "diff": "0.00",
+        "status": "dirty"
+      }
+    },
+    {
+      "name": "typing switches the draft state to unsaved",
+      "ok": true,
+      "detail": {
+        "states": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "debit": "3100.00",
+        "credit": "3100.00",
+        "diff": "0.00",
+        "status": "dirty"
+      }
+    },
+    {
+      "name": "the autosave reaches the saved state with a new revision",
+      "ok": true,
+      "detail": {
+        "state": "saved",
+        "text": "已保存",
+        "revision": "2"
+      }
+    },
+    {
+      "name": "a reload restores every saved value from the server",
+      "ok": true,
+      "detail": {
+        "memo": "行政部门购买办公用品",
+        "amount": "2000.00",
+        "revision": "2",
+        "state": "saved",
+        "balances": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "total": "3100.00"
+      }
+    },
+    {
+      "name": "the restored page recomputes the balance hints",
+      "ok": true,
+      "detail": {
+        "memo": "行政部门购买办公用品",
+        "amount": "2000.00",
+        "revision": "2",
+        "state": "saved",
+        "balances": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "total": "3100.00"
+      }
+    },
+    {
+      "name": "a blocked save is reported as a failure, not as success",
+      "ok": true,
+      "detail": {
+        "state": "failed",
+        "text": "保存失败。请检查网络或登录状态后重试。",
+        "retryHidden": false,
+        "memo": "保存失败演练"
+      }
+    },
+    {
+      "name": "the failed save keeps the typed value and offers a retry",
+      "ok": true,
+      "detail": {
+        "state": "failed",
+        "text": "保存失败。请检查网络或登录状态后重试。",
+        "retryHidden": false,
+        "memo": "保存失败演练"
+      }
+    },
+    {
+      "name": "retrying after the block clears the failure and saves",
+      "ok": true,
+      "detail": {
+        "state": "saved",
+        "text": "已保存",
+        "revision": "3"
+      }
+    },
+    {
+      "name": "a valid submission lands on the result page",
+      "ok": true,
+      "detail": {
+        "path": "/practice/1/result/",
+        "score": "100 / 100",
+        "details": 18,
+        "reports": 5,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the result page keeps its grading detail and report blocks",
+      "ok": true,
+      "detail": {
+        "path": "/practice/1/result/",
+        "score": "100 / 100",
+        "details": 18,
+        "reports": 5,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the second tab keeps its own input after the conflict",
+      "ok": true,
+      "detail": {
+        "memo": "标签乙 1796744529154",
+        "state": "conflict",
+        "text": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+        "compareHidden": true,
+        "reviewHidden": false,
+        "revision": "0"
+      }
+    },
+    {
+      "name": "the conflict is announced in the status line and marked in data-state",
+      "ok": true,
+      "detail": {
+        "memo": "标签乙 1796744529154",
+        "state": "conflict",
+        "text": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+        "compareHidden": true,
+        "reviewHidden": false,
+        "revision": "0"
+      }
+    },
+    {
+      "name": "the conflict offers the server-draft review button",
+      "ok": true,
+      "detail": {
+        "memo": "标签乙 1796744529154",
+        "state": "conflict",
+        "text": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+        "compareHidden": true,
+        "reviewHidden": false,
+        "revision": "0"
+      }
+    },
+    {
+      "name": "the second tab still holds the stale revision",
+      "ok": true,
+      "detail": {
+        "aRevision": "1",
+        "bState": {
+          "memo": "标签乙 1796744529154",
+          "state": "conflict",
+          "text": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+          "compareHidden": true,
+          "reviewHidden": false,
+          "revision": "0"
+        }
+      }
+    },
+    {
+      "name": "the recovery view offers both choices plus the difference list",
+      "ok": true,
+      "detail": {
+        "state": "recovery",
+        "text": "页面显示服务器草稿。你可以保留它，或用选中的本机草稿继续。",
+        "compareHidden": false,
+        "differences": [
+          "A01-02 凭证摘要: 本机「空」，服务器「标签甲 1796744526941」",
+          "A01-03 凭证摘要: 本机「标签乙 1796744529154」，服务器「空」"
+        ],
+        "restoreHidden": false,
+        "useServerHidden": false,
+        "locked": true
+      }
+    },
+    {
+      "name": "the recovery view locks the form against accidental edits",
+      "ok": true,
+      "detail": {
+        "state": "recovery",
+        "text": "页面显示服务器草稿。你可以保留它，或用选中的本机草稿继续。",
+        "compareHidden": false,
+        "differences": [
+          "A01-02 凭证摘要: 本机「空」，服务器「标签甲 1796744526941」",
+          "A01-03 凭证摘要: 本机「标签乙 1796744529154」，服务器「空」"
+        ],
+        "restoreHidden": false,
+        "useServerHidden": false,
+        "locked": true
+      }
+    },
+    {
+      "name": "the difference list names each business by its voucher code",
+      "ok": true,
+      "detail": [
+        "A01-02 凭证摘要: 本机「空」，服务器「标签甲 1796744526941」",
+        "A01-03 凭证摘要: 本机「标签乙 1796744529154」，服务器「空」"
+      ]
+    },
+    {
+      "name": "keeping the server draft replaces the local value and unlocks the form",
+      "ok": true,
+      "detail": {
+        "memo": "",
+        "state": "saved",
+        "locked": false
+      }
+    },
+    {
+      "name": "the partial submission offers the mistake-record entry",
+      "ok": true,
+      "detail": {
+        "path": "/practice/2/result/",
+        "mistakesLink": true,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the wrong voucher shows up in the mistake list",
+      "ok": true,
+      "detail": {
+        "rows": 1,
+        "first": "A01 基础会计：从单据到试算平衡 #2 2026-12-08 23:42 83 / 100 3 项扣分 查看错题",
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the mistake detail keeps its deducted rows and reasons",
+      "ok": true,
+      "detail": {
+        "path": "/practice/mistakes/2/",
+        "rows": 3,
+        "reasons": 3,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "a fresh attempt opens an empty voucher workspace",
+      "ok": true,
+      "detail": {
+        "path": "/practice/8/edit/",
+        "entries": 3,
+        "empty": true,
+        "status": "saved",
+        "total": "0.00",
+        "overflow": 0
+      }
+    },
+    {
+      "name": "a fresh attempt starts with nothing pending to save",
+      "ok": true,
+      "detail": {
+        "path": "/practice/8/edit/",
+        "entries": 3,
+        "empty": true,
+        "status": "saved",
+        "total": "0.00",
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the class-task voucher page keeps its revision and draft_version fields",
+      "ok": true,
+      "detail": {
+        "entries": 3,
+        "buttons": [
+          "save",
+          "submit"
+        ],
+        "revision": true,
+        "draftVersion": true,
+        "csrf": true,
+        "overflow": 0
+      }
+    },
+    {
+      "name": "the class-task voucher page keeps both submit actions",
+      "ok": true,
+      "detail": [
+        "save",
+        "submit"
+      ]
+    },
+    {
+      "name": "the posted payload carries the same voucher field names as before",
+      "ok": true,
+      "detail": {
+        "pairs": [
+          "A01-01-credit_account",
+          "A01-01-credit_amount",
+          "A01-01-debit_account",
+          "A01-01-debit_amount",
+          "A01-01-memo",
+          "A01-02-credit_account",
+          "A01-02-credit_amount",
+          "A01-02-debit_account",
+          "A01-02-debit_amount",
+          "A01-02-memo",
+          "A01-03-credit_account",
+          "A01-03-credit_amount",
+          "A01-03-debit_account",
+          "A01-03-debit_amount",
+          "A01-03-memo",
+          "csrfmiddlewaretoken",
+          "draft_version",
+          "revision"
+        ],
+        "memo": "行政部门购买办公用品",
+        "debit": "600.00",
+        "balance": "balanced"
+      }
+    },
+    {
+      "name": "saving the class-task draft reports success and keeps the typed values",
+      "ok": true,
+      "detail": {
+        "path": "/tasks/1/vouchers/",
+        "messages": [
+          "草稿已保存。"
+        ],
+        "memo": "行政部门购买办公用品",
+        "draftVersion": "1",
+        "overflow": 0
+      }
+    },
+    {
+      "name": "saving the class-task draft advances draft_version",
+      "ok": true,
+      "detail": {
+        "path": "/tasks/1/vouchers/",
+        "messages": [
+          "草稿已保存。"
+        ],
+        "memo": "行政部门购买办公用品",
+        "draftVersion": "1",
+        "overflow": 0
+      }
+    },
+    {
+      "name": "b01-task still renders without overflow",
+      "ok": true,
+      "detail": {
+        "title": "财务分岗：模拟支付应付账款 · 会计实训",
+        "h1": "财务分岗：模拟支付应付账款",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "b01-task raises no script error",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "b01-payment still renders without overflow",
+      "ok": true,
+      "detail": {
+        "title": "B01 财务分岗实训",
+        "h1": "B01 财务分岗实训",
+        "h1count": 1,
+        "overflow": 0,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "tables": [],
+        "brokenTables": 0,
+        "wide": [],
+        "navCurrent": []
+      }
+    },
+    {
+      "name": "b01-payment raises no script error",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "shots": [
+    "after-regress-student-dashboard-1920x1080",
+    "after-regress-practice-home-1920x1080",
+    "after-regress-practice-home-390x844",
+    "after-regress-practice-catalog-1920x1080",
+    "after-regress-practice-catalog-390x844",
+    "after-regress-practice-history-1920x1080",
+    "after-regress-practice-mistakes-1920x1080",
+    "after-a01-practice-1920x1080",
+    "after-a01-practice-1366x768",
+    "after-a01-practice-390x844",
+    "after-a01-class-task-1920x1080",
+    "after-a01-class-task-1366x768",
+    "after-a01-class-task-390x844",
+    "after-a01-practice-errors-1920x1080",
+    "after-a01-practice-unbalanced-1920x1080",
+    "after-a01-practice-filled-1920x1080",
+    "after-a01-practice-saved-1920x1080",
+    "after-a01-practice-reload-1920x1080",
+    "after-a01-practice-save-failed-1920x1080",
+    "after-a01-result-1920x1080",
+    "after-a01-conflict-second-tab-1920x1080",
+    "after-a01-conflict-recovery-1920x1080",
+    "after-a01-conflict-restored-1920x1080",
+    "after-a01-result-partial-1920x1080",
+    "after-a01-mistakes-1920x1080",
+    "after-a01-mistake-detail-1920x1080",
+    "after-a01-started-1920x1080",
+    "after-a01-class-task-filled-1920x1080",
+    "after-a01-class-task-saved-1920x1080",
+    "after-b01-task-1920x1080",
+    "after-b01-payment-1920x1080"
+  ],
+  "http": [
+    {
+      "step": "errors",
+      "lists": 15,
+      "items": [
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。",
+        "这个字段是必填项。"
+      ],
+      "marked": 15,
+      "overflow": 0
+    },
+    {
+      "step": "shell",
+      "entries": 3,
+      "anchors": [
+        "voucher-A01-01",
+        "voucher-A01-02",
+        "voucher-A01-03"
+      ],
+      "memo": {
+        "w": 680,
+        "h": 28
+      },
+      "account": {
+        "w": 476,
+        "h": 28
+      },
+      "amount": {
+        "w": 160,
+        "h": 28
+      },
+      "amountAlign": "right",
+      "amountFont": "\"Source Code Pro\", Consolas, ui-monospace, monospace",
+      "radius": "4px",
+      "toolbar": {
+        "w": 1696,
+        "h": 48
+      },
+      "railWidth": 224,
+      "statusText": "已保存",
+      "submitButtons": [
+        "save",
+        "submit"
+      ],
+      "revision": "0",
+      "csrf": true,
+      "accountOptions": [
+        ":请选择",
+        "1001:库存现金",
+        "1002:银行存款",
+        "4001:实收资本",
+        "6001:主营业务收入",
+        "6602:管理费用"
+      ]
+    },
+    {
+      "step": "autosave",
+      "filled": {
+        "states": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "debit": "3100.00",
+        "credit": "3100.00",
+        "diff": "0.00",
+        "status": "dirty"
+      },
+      "saved": {
+        "state": "saved",
+        "text": "已保存",
+        "revision": "2"
+      },
+      "reloaded": {
+        "memo": "行政部门购买办公用品",
+        "amount": "2000.00",
+        "revision": "2",
+        "state": "saved",
+        "balances": [
+          "balanced",
+          "balanced",
+          "balanced"
+        ],
+        "total": "3100.00"
+      }
+    },
+    {
+      "step": "failed-save",
+      "failed": {
+        "state": "failed",
+        "text": "保存失败。请检查网络或登录状态后重试。",
+        "retryHidden": false,
+        "memo": "保存失败演练"
+      },
+      "retried": {
+        "state": "saved",
+        "text": "已保存",
+        "revision": "3"
+      }
+    },
+    {
+      "step": "submit",
+      "path": "/practice/1/result/",
+      "score": "100 / 100",
+      "details": 18,
+      "reports": 5,
+      "overflow": 0
+    },
+    {
+      "step": "two-tabs",
+      "aRevision": "1",
+      "bState": {
+        "memo": "标签乙 1796744529154",
+        "state": "conflict",
+        "text": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+        "compareHidden": true,
+        "reviewHidden": false,
+        "revision": "0"
+      },
+      "recovery": {
+        "state": "recovery",
+        "text": "页面显示服务器草稿。你可以保留它，或用选中的本机草稿继续。",
+        "compareHidden": false,
+        "differences": [
+          "A01-02 凭证摘要: 本机「空」，服务器「标签甲 1796744526941」",
+          "A01-03 凭证摘要: 本机「标签乙 1796744529154」，服务器「空」"
+        ],
+        "restoreHidden": false,
+        "useServerHidden": false,
+        "locked": true
+      },
+      "restored": {
+        "memo": "",
+        "state": "saved",
+        "locked": false
+      }
+    },
+    {
+      "step": "mistakes",
+      "result": {
+        "path": "/practice/2/result/",
+        "mistakesLink": true,
+        "overflow": 0
+      },
+      "mistakes": {
+        "rows": 1,
+        "first": "A01 基础会计：从单据到试算平衡 #2 2026-12-08 23:42 83 / 100 3 项扣分 查看错题",
+        "overflow": 0
+      },
+      "detail": {
+        "path": "/practice/mistakes/2/",
+        "rows": 3,
+        "reasons": 3,
+        "overflow": 0
+      }
+    },
+    {
+      "step": "start",
+      "started": {
+        "found": true,
+        "action": "/practice/cases/1/start/"
+      },
+      "path": "/practice/8/edit/",
+      "entries": 3,
+      "empty": true,
+      "status": "saved",
+      "total": "0.00",
+      "overflow": 0
+    },
+    {
+      "step": "class-task",
+      "shell": {
+        "entries": 3,
+        "buttons": [
+          "save",
+          "submit"
+        ],
+        "revision": true,
+        "draftVersion": true,
+        "csrf": true,
+        "overflow": 0
+      },
+      "payload": {
+        "pairs": [
+          "A01-01-credit_account",
+          "A01-01-credit_amount",
+          "A01-01-debit_account",
+          "A01-01-debit_amount",
+          "A01-01-memo",
+          "A01-02-credit_account",
+          "A01-02-credit_amount",
+          "A01-02-debit_account",
+          "A01-02-debit_amount",
+          "A01-02-memo",
+          "A01-03-credit_account",
+          "A01-03-credit_amount",
+          "A01-03-debit_account",
+          "A01-03-debit_amount",
+          "A01-03-memo",
+          "csrfmiddlewaretoken",
+          "draft_version",
+          "revision"
+        ],
+        "memo": "行政部门购买办公用品",
+        "debit": "600.00",
+        "balance": "balanced"
+      },
+      "after": {
+        "path": "/tasks/1/vouchers/",
+        "messages": [
+          "草稿已保存。"
+        ],
+        "memo": "行政部门购买办公用品",
+        "draftVersion": "1",
+        "overflow": 0
+      }
+    }
+  ],
+  "errors": []
+}

@@ -1,49 +1,77 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ attempt.case.code }} 凭证录入 · 自主实训{% endblock %}
+{% block body_class %}student-workbench a01-workbench{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "basic_accounting/voucher_workspace.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with practice_page="voucher" %}{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'practice:home' %}">← 返回自主实训中心</a>
-  <h1>{{ attempt.case.code }} 凭证录入</h1>
-  <p class="meta">{{ attempt.case.title }} · 个人账套 #{{ attempt.pk }}</p>
-  <span class="status">进行中</span>
+<header class="wb-toolbar a01-toolbar">
+  <div class="wb-heading">
+    <nav class="a01-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span>
+      <a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span>
+      <span aria-current="page">{{ attempt.case.code }} 凭证录入</span>
+    </nav>
+    <h1>{{ attempt.case.code }} 凭证录入</h1>
+    <span class="wb-status a01-status--active">进行中</span>
+    <span class="wb-count">个人账套 #{{ attempt.pk }}</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    <a class="wb-button" href="{% url 'practice:home' %}">返回实训中心</a>
+  </div>
+</header>
+<div class="wb-summary a01-summary" id="a01-summary">
+  <div><span>期初银行存款（借）</span><strong>{{ attempt.opening_balances.1002|floatformat:"2g" }}</strong></div>
+  <div><span>期初实收资本（贷）</span><strong>{{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }}</strong></div>
+  <div><span>业务笔数</span><strong>{{ rows|length }}</strong></div>
+  <div><span>评分口径</span><span class="a01-summary-value">录入三张凭证后提交评分</span></div>
 </div>
-<section>
-  <h2>期初余额</h2>
-  <p>银行存款借方 {{ attempt.opening_balances.1002|floatformat:"2g" }} 元，实收资本贷方 {{ attempt.opening_balances.4001|cut:"-"|floatformat:"2g" }} 元。录入三张凭证后提交评分。</p>
-</section>
-<style>#draft-controls [hidden] { display: none; }</style>
-<form id="practice-draft" method="post" novalidate autocomplete="off"
+<form id="practice-draft" class="a01-form" method="post" novalidate autocomplete="off"
       data-autosave="{% url 'practice:autosave' attempt.pk %}"
       data-home="{% url 'practice:home' %}" data-logout="{% url 'logout' %}"
       data-server-revision="{{ attempt.revision }}"
       data-storage-key="practice-draft:{{ user.pk }}:{{ attempt.pk }}"
       {% if has_post %}data-bound{% endif %}>
   {% csrf_token %}
-  {{ revision.non_field_errors }}
-  {{ revision.revision }}{{ revision.revision.errors }}
-  <section id="draft-controls" aria-label="草稿保存" hidden>
-    <p id="draft-status" role="status" aria-live="polite">已保存</p>
-    <button id="draft-retry" type="button" class="secondary" hidden>重试保存</button>
-    <button id="draft-review" type="button" class="secondary" hidden>加载服务器草稿</button>
-    <button id="draft-restore" type="button" class="secondary" hidden>用本机草稿继续</button>
-    <button id="draft-use-server" type="button" class="secondary" hidden>保留服务器草稿</button>
-    <details id="draft-compare" hidden>
+  {{ revision.revision }}
+  {% if revision.non_field_errors or revision.revision.errors %}
+  <div class="a01-errors">{{ revision.non_field_errors }}{{ revision.revision.errors }}</div>
+  {% endif %}
+  <section id="draft-controls" class="a01-draft" aria-label="草稿保存" hidden>
+    <p id="draft-status" class="a01-draft-status" role="status" aria-live="polite" data-state="saved">已保存</p>
+    <div class="a01-draft-actions">
+      <button id="draft-retry" type="button" class="wb-button" hidden>重试保存</button>
+      <button id="draft-review" type="button" class="wb-button" hidden>加载服务器草稿</button>
+      <button id="draft-restore" type="button" class="wb-button" hidden>用本机草稿继续</button>
+      <button id="draft-use-server" type="button" class="wb-button" hidden>保留服务器草稿</button>
+      <a id="draft-result" class="wb-button" href="{% url 'practice:result' attempt.pk %}" target="_blank" rel="noopener" hidden>在新标签页查看正式结果</a>
+    </div>
+    <details id="draft-compare" class="a01-draft-detail" hidden>
       <summary>查看本机草稿和服务器的差异</summary>
       <ul id="draft-differences"></ul>
     </details>
-    <a id="draft-result" href="{% url 'practice:result' attempt.pk %}" target="_blank" rel="noopener" hidden>在新标签页查看正式结果</a>
-    <details id="other-drafts" hidden>
+    <details id="other-drafts" class="a01-draft-detail" hidden>
       <summary>查看本机其他草稿</summary>
       <label for="other-draft">选择其他标签页或旧版本的草稿</label>
       <select id="other-draft"></select>
-      <button id="draft-import" type="button" class="secondary">读取所选草稿</button>
+      <button id="draft-import" type="button" class="wb-button">读取所选草稿</button>
     </details>
   </section>
-  {% include "basic_accounting/voucher_fields.html" %}
-  <div class="actions">
-    <button type="submit" name="action" value="submit">提交并评分</button>
-    <button type="submit" class="secondary" name="action" value="save">保存进度并返回</button>
+  <div class="a01-entries" id="a01-entries">
+    {% include "basic_accounting/voucher_fields.html" %}
+  </div>
+  <div class="a01-actions" id="a01-actions">
+    <dl class="a01-totals">
+      <div><dt>借方合计</dt><dd data-a01-total="debit">0.00</dd></div>
+      <div><dt>贷方合计</dt><dd data-a01-total="credit">0.00</dd></div>
+      <div><dt>差额</dt><dd data-a01-total="diff" data-state="balanced">0.00</dd></div>
+    </dl>
+    <div class="a01-action-buttons">
+      <button type="submit" class="wb-button" name="action" value="save">保存进度并返回</button>
+      <button type="submit" class="wb-button wb-button--primary" name="action" value="submit">提交并评分</button>
+    </div>
   </div>
 </form>
+<p class="a01-footnote">借贷差额与页内合计按本页输入实时计算，仅供参考，提交时由服务端校验；本案例暂不考虑税额及期末结转。</p>
 <script>{% include "practice/autosave.js" %}</script>
+<script>{% include "basic_accounting/voucher_workspace.js" %}</script>
 {% endblock %}

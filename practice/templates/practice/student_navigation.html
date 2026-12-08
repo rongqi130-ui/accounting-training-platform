@@ -5,7 +5,7 @@
   </a>
   <nav class="wb-main-nav" aria-label="主导航">
     <a href="{% url 'dashboard' %}">学习工作台</a>
-    <a href="{% url 'practice:home' %}"{% if nav_active == "history" or nav_active == "mistakes" %}{% else %} aria-current="page"{% endif %}>自主实训</a>
+    <a href="{% url 'practice:home' %}"{% if not nav_active or nav_active == "practice" %} aria-current="page"{% endif %}>自主实训</a>
     <a href="{% url 'practice:history' %}"{% if nav_active == "history" %} aria-current="page"{% endif %}>历史成绩</a>
     <a href="{% url 'practice:mistakes' %}"{% if nav_active == "mistakes" %} aria-current="page"{% endif %}>错题记录</a>
   </nav>
@@ -29,6 +29,11 @@
     {% elif practice_page == "mistake_detail" %}
     <a href="#practice-mistake-details">扣分项与解析</a>
     <a href="{% url 'practice:mistakes' %}">返回错题记录</a>
+    {% elif practice_page == "voucher" %}
+    <a href="#a01-summary">期初余额与评分口径</a>
+    {% for source, form in rows %}<a href="#voucher-{{ source.code }}">{{ source.code }} 分录</a>{% endfor %}
+    <a href="#a01-actions">合计与提交</a>
+    {% if task %}<a href="{% url 'task' task.id %}">返回实训任务</a>{% endif %}
     {% else %}
     <a href="#practice-drafts">进行中的练习</a>
     <a href="{% url 'practice:catalog' %}">实训案例目录</a>

@@ -143,6 +143,10 @@
 }
 .a01-balance[data-state="balanced"] { background: #dcfce7; color: #14532d; }
 .a01-balance[data-state="unbalanced"] { background: #fef3c7; color: #78350f; }
+.a01-balance[data-state="partial"] { background: #e0e7ff; color: #1e3a8a; }
+.a01-balance[data-state="format"],
+.a01-balance[data-state="scale"],
+.a01-balance[data-state="range"] { background: #fee2e2; color: #7f1d1d; }
 
 /* 凭证资料与录入字段并排：右侧字段列封顶 44rem，避免宽屏下拉框被拉成长条 */
 .a01-entry-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44rem); }
@@ -225,10 +229,17 @@
   box-shadow: 0 -6px 12px -12px #13161c;
 }
 .a01-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
-.a01-totals div { display: flex; align-items: baseline; gap: 6px; }
+.a01-totals div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .a01-totals dt { margin: 0; color: var(--wb-muted); font-size: 11px; }
 .a01-totals dd { margin: 0; color: var(--wb-ink); font: 600 13px/20px var(--wb-mono); font-variant-numeric: tabular-nums; }
-.a01-totals dd[data-state="unbalanced"] { color: #8b2a23; }
+.a01-totals dd[data-state="empty"],
+.a01-totals dd[data-state="invalid"] { color: var(--wb-muted); }
+.a01-totals dd[data-state="incomplete"] { color: #1e3a8a; }
+.a01-totals dd[data-state="unbalanced"],
+.a01-totals dd[data-state="offset"] { color: #8b2a23; }
+.a01-total-hint { flex-basis: 100%; color: var(--wb-muted); font-size: 11px; line-height: 16px; }
+.a01-total-hint[hidden] { display: none; }
+.a01-fields input[data-a01-error] { border-color: #b91c1c; }
 .a01-action-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .a01-footnote { margin: 10px 16px 16px; color: var(--wb-muted); font-size: 12px; line-height: 18px; }
 

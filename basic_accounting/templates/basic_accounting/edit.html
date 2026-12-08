@@ -38,16 +38,20 @@
   </div>
   <div class="a01-actions" id="a01-actions">
     <dl class="a01-totals">
-      <div><dt>借方合计</dt><dd data-a01-total="debit">0.00</dd></div>
-      <div><dt>贷方合计</dt><dd data-a01-total="credit">0.00</dd></div>
-      <div><dt>差额</dt><dd data-a01-total="diff" data-state="balanced">0.00</dd></div>
+      <div><dt>借方合计</dt><dd data-a01-total="debit">—</dd></div>
+      <div><dt>贷方合计</dt><dd data-a01-total="credit">—</dd></div>
+      <div>
+        <dt>差额</dt><dd data-a01-total="diff" data-state="empty">—</dd>
+        <span class="a01-total-hint" data-a01-hint hidden></span>
+      </div>
     </dl>
     <div class="a01-action-buttons">
-      <button type="submit" class="wb-button" name="action" value="save">保存草稿</button>
+      {# 提交按钮放在 DOM 首位：HTML 隐式提交取第一个 submit 按钮，Enter 因此与改造前一致。 #}
       <button type="submit" class="wb-button wb-button--primary" name="action" value="submit">提交凭证并生成报表</button>
+      <button type="submit" class="wb-button" name="action" value="save">保存草稿</button>
     </div>
   </div>
 </form>
-<p class="a01-footnote">借贷差额与页内合计按本页输入实时计算，仅供参考，提交时由服务端校验；本案例按教学简化口径处理，暂不考虑税额及期末结转。</p>
+<p class="a01-footnote">借贷差额与页内合计按两位小数精确计算，仅供参考，提交时由服务端校验；本案例按教学简化口径处理，暂不考虑税额及期末结转。</p>
 <script>{% include "basic_accounting/voucher_workspace.js" %}</script>
 {% endblock %}

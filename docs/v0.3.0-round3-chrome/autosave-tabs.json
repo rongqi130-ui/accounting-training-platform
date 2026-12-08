@@ -1,0 +1,47 @@
+{
+ "tab1_initial": {
+  "status": "已保存",
+  "restoreVisible": false,
+  "memos": [
+   "",
+   "",
+   ""
+  ],
+  "revision": "0"
+ },
+ "tab2_initial": {
+  "status": "已保存",
+  "restoreVisible": false,
+  "memos": [
+   "",
+   "",
+   ""
+  ],
+  "revision": "0"
+ },
+ "tab1_typed": "双标签页冲突验证 1796723797904",
+ "tab1_after_save": {
+  "status": "已保存",
+  "restoreVisible": false,
+  "memos": [
+   "双标签页冲突验证 1796723797904",
+   "",
+   ""
+  ],
+  "revision": "1"
+ },
+ "tab2_typed": "双标签页冲突验证 1796723800415",
+ "tab2_after_save": {
+  "status": "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
+  "restoreVisible": false,
+  "memos": [
+   "双标签页冲突验证 1796723800415",
+   "",
+   ""
+  ],
+  "revision": "0"
+ },
+ "shot_tab1": "autosave-tab1-1920x1080.png",
+ "shot_tab2": "autosave-tab2-1920x1080.png",
+ "failures": []
+}

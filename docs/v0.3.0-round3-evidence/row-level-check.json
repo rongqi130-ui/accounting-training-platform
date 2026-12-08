@@ -1,0 +1,609 @@
+{
+ "checks": [
+  {
+   "check": "partial-56 行数一致",
+   "ok": true,
+   "detail": "fixed=18 baseline=18 defect=18 载荷=18"
+  },
+  {
+   "check": "partial-56 逐行七字段与载荷一致",
+   "ok": true,
+   "detail": "全部一致"
+  },
+  {
+   "check": "partial-56 解析逐行归属正确",
+   "ok": true,
+   "detail": "全部对应"
+  },
+  {
+   "check": "partial-56 缺陷模板确实丢失解析（复现 D1）",
+   "ok": true,
+   "detail": "9 行"
+  },
+  {
+   "check": "partial-56 原始模板逐项解析正确",
+   "ok": true,
+   "detail": "0 行错位"
+  },
+  {
+   "check": "full-100 行数一致",
+   "ok": true,
+   "detail": "fixed=18 baseline=18 defect=18 载荷=18"
+  },
+  {
+   "check": "full-100 逐行七字段与载荷一致",
+   "ok": true,
+   "detail": "全部一致"
+  },
+  {
+   "check": "full-100 解析逐行归属正确",
+   "ok": true,
+   "detail": "全部对应"
+  },
+  {
+   "check": "full-100 缺陷模板确实丢失解析（复现 D1）",
+   "ok": true,
+   "detail": "10 行"
+  },
+  {
+   "check": "full-100 原始模板逐项解析正确",
+   "ok": true,
+   "detail": "0 行错位"
+  },
+  {
+   "check": "crafted-9 行数一致",
+   "ok": true,
+   "detail": "fixed=9 baseline=9 defect=9 载荷=9"
+  },
+  {
+   "check": "crafted-9 逐行七字段与载荷一致",
+   "ok": true,
+   "detail": "全部一致"
+  },
+  {
+   "check": "crafted-9 解析逐行归属正确",
+   "ok": true,
+   "detail": "全部对应"
+  },
+  {
+   "check": "A01 非摘要行未被摘要计分说明顶替",
+   "ok": true,
+   "detail": "12 个非摘要行均为会计解析"
+  },
+  {
+   "check": "摘要计分说明仅出现在 3 个摘要行",
+   "ok": true,
+   "detail": "[0, 4, 8]"
+  },
+  {
+   "check": "三类会计解析各覆盖 3 个非摘要行",
+   "ok": true,
+   "detail": "{'管理费用': [1, 2, 3], '主营业务收入': [5, 6, 7], '资产内部结转': [9, 10, 11]}"
+  },
+  {
+   "check": "满分载荷：科目汇总行均独立成段",
+   "ok": false,
+   "detail": "#[12] 并入上一业务段，对象单元格为空"
+  },
+  {
+   "check": "空业务文本回退为中性标题",
+   "ok": true,
+   "detail": "未分类评分项"
+  },
+  {
+   "check": "空解析显示占位符",
+   "ok": true,
+   "detail": "1"
+  },
+  {
+   "check": "重复解析不因去重丢失",
+   "ok": true,
+   "detail": "2 条保留"
+  }
+ ],
+ "payloads": {
+  "partial-56": {
+   "items": 18,
+   "defect_explanation_misaligned": 9,
+   "baseline_explanation_misaligned": 0,
+   "rows": [
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。",
+     "label": "凭证摘要",
+     "reason": "凭证摘要为空。",
+     "student": "未填写",
+     "reference": "行政部门购买办公用品，通过银行支付 600.00 元。",
+     "score": "0 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "借方科目与业务性质不符。",
+     "student": "库存现金",
+     "reference": "管理费用",
+     "score": "0 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "凭证金额与原始单据不符。",
+     "student": "590.00 元",
+     "reference": "600.00 元",
+     "score": "0 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": true,
+     "object": "A01-02 完成主营业务服务，收到银行转账 2,000.00 元。",
+     "label": "凭证摘要",
+     "reason": "",
+     "student": "收到服务费",
+     "reference": "完成主营业务服务，收到银行转账 2,000.00 元。",
+     "score": "5 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "主营业务收入",
+     "reference": "主营业务收入",
+     "score": "5 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "凭证金额与原始单据不符。",
+     "student": "1900.00 元",
+     "reference": "2000.00 元",
+     "score": "0 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": true,
+     "object": "A01-03 从银行提取备用现金 500.00 元。",
+     "label": "凭证摘要",
+     "reason": "",
+     "student": "提取备用金",
+     "reference": "从银行提取备用现金 500.00 元。",
+     "score": "5 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "",
+     "student": "库存现金",
+     "reference": "库存现金",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "",
+     "student": "500.00 元",
+     "reference": "500.00 元",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。；A01-03 从银行提取备用现金 500.00 元。",
+     "label": "库存现金 · 科目汇总",
+     "reason": "借方发生额、期末借方余额与参考值不一致。",
+     "student": "借方发生额 1090.00 元，贷方发生额 0.00 元，期末借方余额 1090.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 500.00 元，贷方发生额 0.00 元，期末借方余额 500.00 元，期末贷方余额 0.00 元",
+     "score": "0 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。；A01-02 完成主营业务服务，收到银行转账 2,000.00 元。；A01-03 从银行提取备用现金 500.00 元。",
+     "label": "银行存款 · 科目汇总",
+     "reason": "借方发生额、贷方发生额、期末借方余额与参考值不一致。",
+     "student": "借方发生额 1900.00 元，贷方发生额 1090.00 元，期末借方余额 10810.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 2000.00 元，贷方发生额 1100.00 元，期末借方余额 10900.00 元，期末贷方余额 0.00 元",
+     "score": "0 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "期初余额及本期汇总",
+     "label": "实收资本 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 0.00 元，贷方发生额 0.00 元，期末借方余额 0.00 元，期末贷方余额 10000.00 元",
+     "reference": "借方发生额 0.00 元，贷方发生额 0.00 元，期末借方余额 0.00 元，期末贷方余额 10000.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-02 完成主营业务服务，收到银行转账 2,000.00 元。",
+     "label": "主营业务收入 · 科目汇总",
+     "reason": "贷方发生额、期末贷方余额与参考值不一致。",
+     "student": "借方发生额 0.00 元，贷方发生额 1900.00 元，期末借方余额 0.00 元，期末贷方余额 1900.00 元",
+     "reference": "借方发生额 0.00 元，贷方发生额 2000.00 元，期末借方余额 0.00 元，期末贷方余额 2000.00 元",
+     "score": "0 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。",
+     "label": "管理费用 · 科目汇总",
+     "reason": "借方发生额、期末借方余额与参考值不一致。",
+     "student": "借方发生额 0.00 元，贷方发生额 0.00 元，期末借方余额 0.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 600.00 元，贷方发生额 0.00 元，期末借方余额 600.00 元，期末贷方余额 0.00 元",
+     "score": "0 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01 全部经济业务",
+     "label": "有效提交",
+     "reason": "",
+     "student": "三张有效凭证",
+     "reference": "三张有效凭证",
+     "score": "10 / 10",
+     "explanation": "提交前核对凭证必填项、金额和借贷平衡。"
+    }
+   ]
+  },
+  "full-100": {
+   "items": 18,
+   "defect_explanation_misaligned": 10,
+   "baseline_explanation_misaligned": 0,
+   "rows": [
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。",
+     "label": "凭证摘要",
+     "reason": "",
+     "student": "行政部门购买办公用品",
+     "reference": "行政部门购买办公用品，通过银行支付 600.00 元。",
+     "score": "5 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "",
+     "student": "管理费用",
+     "reference": "管理费用",
+     "score": "5 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "",
+     "student": "600.00 元",
+     "reference": "600.00 元",
+     "score": "5 / 5",
+     "explanation": "行政部门办公用品计入管理费用，银行付款使银行存款减少。"
+    },
+    {
+     "start": true,
+     "object": "A01-02 完成主营业务服务，收到银行转账 2,000.00 元。",
+     "label": "凭证摘要",
+     "reason": "",
+     "student": "提供主营服务确认收入",
+     "reference": "完成主营业务服务，收到银行转账 2,000.00 元。",
+     "score": "5 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "主营业务收入",
+     "reference": "主营业务收入",
+     "score": "5 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "",
+     "student": "2000.00 元",
+     "reference": "2000.00 元",
+     "score": "5 / 5",
+     "explanation": "服务完成确认主营业务收入，银行收款使银行存款增加。"
+    },
+    {
+     "start": true,
+     "object": "A01-03 从银行提取备用现金 500.00 元。",
+     "label": "凭证摘要",
+     "reason": "",
+     "student": "提取备用现金",
+     "reference": "从银行提取备用现金 500.00 元。",
+     "score": "5 / 5",
+     "explanation": "用简短文字记录经济业务。此项按是否填写计分。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借方科目",
+     "reason": "",
+     "student": "库存现金",
+     "reference": "库存现金",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "贷方科目",
+     "reason": "",
+     "student": "银行存款",
+     "reference": "银行存款",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "借贷金额",
+     "reason": "",
+     "student": "500.00 元",
+     "reference": "500.00 元",
+     "score": "5 / 5",
+     "explanation": "提取备用金属于资产内部结转，库存现金增加，银行存款减少。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "库存现金 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 500.00 元，贷方发生额 0.00 元，期末借方余额 500.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 500.00 元，贷方发生额 0.00 元，期末借方余额 500.00 元，期末贷方余额 0.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。；A01-02 完成主营业务服务，收到银行转账 2,000.00 元。；A01-03 从银行提取备用现金 500.00 元。",
+     "label": "银行存款 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 2000.00 元，贷方发生额 1100.00 元，期末借方余额 10900.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 2000.00 元，贷方发生额 1100.00 元，期末借方余额 10900.00 元，期末贷方余额 0.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "期初余额及本期汇总",
+     "label": "实收资本 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 0.00 元，贷方发生额 0.00 元，期末借方余额 0.00 元，期末贷方余额 10000.00 元",
+     "reference": "借方发生额 0.00 元，贷方发生额 0.00 元，期末借方余额 0.00 元，期末贷方余额 10000.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-02 完成主营业务服务，收到银行转账 2,000.00 元。",
+     "label": "主营业务收入 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 0.00 元，贷方发生额 2000.00 元，期末借方余额 0.00 元，期末贷方余额 2000.00 元",
+     "reference": "借方发生额 0.00 元，贷方发生额 2000.00 元，期末借方余额 0.00 元，期末贷方余额 2000.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。",
+     "label": "管理费用 · 科目汇总",
+     "reason": "",
+     "student": "借方发生额 600.00 元，贷方发生额 0.00 元，期末借方余额 600.00 元，期末贷方余额 0.00 元",
+     "reference": "借方发生额 600.00 元，贷方发生额 0.00 元，期末借方余额 600.00 元，期末贷方余额 0.00 元",
+     "score": "6 / 6",
+     "explanation": "按科目汇总凭证借贷发生额，并与期初余额结算期末余额。"
+    },
+    {
+     "start": true,
+     "object": "A01 全部经济业务",
+     "label": "有效提交",
+     "reason": "",
+     "student": "三张有效凭证",
+     "reference": "三张有效凭证",
+     "score": "10 / 10",
+     "explanation": "提交前核对凭证必填项、金额和借贷平衡。"
+    }
+   ]
+  },
+  "crafted-9": {
+   "items": 9,
+   "defect_explanation_misaligned": 2,
+   "baseline_explanation_misaligned": 1,
+   "rows": [
+    {
+     "start": true,
+     "object": "YW-001 办公室费用",
+     "label": "会计科目",
+     "reason": "",
+     "student": "6602 管理费用",
+     "reference": "6602 管理费用",
+     "score": "8.00 / 8.00",
+     "explanation": "管理费用记借方。"
+    },
+    {
+     "start": false,
+     "object": "",
+     "label": "YW-001 办公室费用 · 科目汇总",
+     "reason": "",
+     "student": "借 100.00",
+     "reference": "借 100.00",
+     "score": "6.00 / 6.00",
+     "explanation": "按科目汇总。"
+    },
+    {
+     "start": true,
+     "object": "YW-002 收到服务款",
+     "label": "会计科目",
+     "reason": "",
+     "student": "1001 库存现金",
+     "reference": "1001 库存现金",
+     "score": "8.00 / 8.00",
+     "explanation": "收现确认收入。"
+    },
+    {
+     "start": true,
+     "object": "YW-003 计提折旧",
+     "label": "会计科目",
+     "reason": "科目与业务性质不符。",
+     "student": "6602 管理费用",
+     "reference": "6602 管理费用",
+     "score": "0.00 / 8.00",
+     "explanation": "折旧计入费用。"
+    },
+    {
+     "start": true,
+     "object": "YW-002 收到服务款",
+     "label": "借贷方向",
+     "reason": "借贷方向错误。",
+     "student": "贷方",
+     "reference": "借方",
+     "score": "0.00 / 8.00",
+     "explanation": "收现确认收入。"
+    },
+    {
+     "start": true,
+     "object": "未分类评分项",
+     "label": "会计科目",
+     "reason": "",
+     "student": "6602 管理费用",
+     "reference": "6602 管理费用",
+     "score": "0.00 / 0.00",
+     "explanation": "—"
+    },
+    {
+     "start": true,
+     "object": "YW-003 长期挂账往来款项清理与结转，长期挂账往来款项清理与结转，长期挂账往来款项清理与结转，长期挂账往来款项清理与结转，长期挂账往来款项清理与结转，",
+     "label": "金额准确性",
+     "reason": "凭证金额与原始单据不符。",
+     "student": "100.00 元",
+     "reference": "50.00 元",
+     "score": "5.00 / 20.00",
+     "explanation": "按科目汇总凭证借贷发生额并与期初余额结算期末余额，按科目汇总凭证借贷发生额并与期初余额结算期末余额，按科目汇总凭证借贷发生额并与期初余额结算期末余额，按科目汇总凭证借贷发生额并与期初余额结算期末余额，"
+    },
+    {
+     "start": true,
+     "object": "YW-005 银行手续费",
+     "label": "会计科目",
+     "reason": "",
+     "student": "6602 管理费用",
+     "reference": "6602 管理费用",
+     "score": "8.00 / 8.00",
+     "explanation": "手续费计入财务费用或管理费用。"
+    },
+    {
+     "start": true,
+     "object": "YW-006 银行手续费",
+     "label": "会计科目",
+     "reason": "",
+     "student": "6602 管理费用",
+     "reference": "6602 管理费用",
+     "score": "8.00 / 8.00",
+     "explanation": "手续费计入财务费用或管理费用。"
+    }
+   ]
+  }
+ },
+ "full_summary_rows": [
+  {
+   "index": 12,
+   "object": "",
+   "label": "库存现金 · 科目汇总",
+   "start": false
+  },
+  {
+   "index": 13,
+   "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。；A01-02 完成主营业务服务，收到银行转账 2,000.00 元。；A01-03 从银行提取备用现金 500.00 元。",
+   "label": "银行存款 · 科目汇总",
+   "start": true
+  },
+  {
+   "index": 14,
+   "object": "期初余额及本期汇总",
+   "label": "实收资本 · 科目汇总",
+   "start": true
+  },
+  {
+   "index": 15,
+   "object": "A01-02 完成主营业务服务，收到银行转账 2,000.00 元。",
+   "label": "主营业务收入 · 科目汇总",
+   "start": true
+  },
+  {
+   "index": 16,
+   "object": "A01-01 行政部门购买办公用品，通过银行支付 600.00 元。",
+   "label": "管理费用 · 科目汇总",
+   "start": true
+  }
+ ]
+}

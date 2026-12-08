@@ -1,0 +1,260 @@
+{
+ "files": [
+  {
+   "name": "资源中心模型",
+   "path": "teaching/models.py",
+   "exists": true
+  },
+  {
+   "name": "资源中心视图",
+   "path": "teaching/resource_views.py",
+   "exists": true
+  },
+  {
+   "name": "资源中心路由",
+   "path": "teaching/resource_urls.py",
+   "exists": true
+  },
+  {
+   "name": "七步编辑器视图",
+   "path": "teaching/case_editor_views.py",
+   "exists": true
+  },
+  {
+   "name": "七步编辑器表单",
+   "path": "teaching/case_editor_forms.py",
+   "exists": true
+  },
+  {
+   "name": "动态评分引擎",
+   "path": "teaching/dynamic_grading.py",
+   "exists": true
+  },
+  {
+   "name": "评分规则",
+   "path": "teaching/scoring_rules.py",
+   "exists": true
+  },
+  {
+   "name": "试评分视图",
+   "path": "teaching/scoring_views.py",
+   "exists": true
+  },
+  {
+   "name": "动态账套",
+   "path": "teaching/accounting_books.py",
+   "exists": true
+  },
+  {
+   "name": "动态凭证",
+   "path": "teaching/dynamic_vouchers.py",
+   "exists": true
+  },
+  {
+   "name": "附件校验",
+   "path": "teaching/attachment_validation.py",
+   "exists": true
+  },
+  {
+   "name": "迁移0006",
+   "path": "teaching/migrations/0006_dynamic_voucher.py",
+   "exists": true
+  },
+  {
+   "name": "教师工作台模板",
+   "path": "teaching/templates/teaching/dashboard.html",
+   "exists": true
+  },
+  {
+   "name": "资源中心模板",
+   "path": "teaching/templates/teaching/resources/index.html",
+   "exists": true
+  },
+  {
+   "name": "案例编辑器模板",
+   "path": "teaching/templates/teaching/resources/editor.html",
+   "exists": true
+  },
+  {
+   "name": "试评分模板",
+   "path": "teaching/templates/teaching/resources/scoring_test.html",
+   "exists": true
+  },
+  {
+   "name": "学生工作台模板",
+   "path": "practice/templates/practice/home.html",
+   "exists": true
+  },
+  {
+   "name": "学生导航",
+   "path": "practice/templates/practice/student_navigation.html",
+   "exists": true
+  },
+  {
+   "name": "自主实训目录",
+   "path": "practice/templates/practice/catalog.html",
+   "exists": true
+  },
+  {
+   "name": "历史成绩模板",
+   "path": "practice/templates/practice/history.html",
+   "exists": true
+  },
+  {
+   "name": "成绩详情模板",
+   "path": "practice/templates/practice/result.html",
+   "exists": true
+  },
+  {
+   "name": "错题记录模板",
+   "path": "practice/templates/practice/mistakes.html",
+   "exists": true
+  },
+  {
+   "name": "错题详情模板",
+   "path": "practice/templates/practice/mistake_detail.html",
+   "exists": true
+  },
+  {
+   "name": "公共评分明细模板",
+   "path": "practice/templates/practice/grading_details.html",
+   "exists": true
+  },
+  {
+   "name": "公共评分明细样式",
+   "path": "practice/templates/practice/grading_details.css",
+   "exists": true
+  },
+  {
+   "name": "实训样式",
+   "path": "practice/templates/practice/practice.css",
+   "exists": true
+  },
+  {
+   "name": "自动保存脚本",
+   "path": "practice/templates/practice/autosave.js",
+   "exists": true
+  }
+ ],
+ "tokens": [
+  {
+   "name": "动态凭证单语句读取",
+   "path": "teaching/dynamic_vouchers.py",
+   "ok": true,
+   "note": "表头与分录由同一 ORM 语句一次取出"
+  },
+  {
+   "name": "动态凭证并发专项断言",
+   "path": "teaching/test_voucher_snapshot_reads.py",
+   "ok": true,
+   "note": "专项测试断言实际 SQL 为单条 LEFT OUTER JOIN"
+  },
+  {
+   "name": "动态凭证创建",
+   "path": "teaching/dynamic_vouchers.py",
+   "ok": true,
+   "note": "创建入口"
+  },
+  {
+   "name": "动态凭证修改",
+   "path": "teaching/dynamic_vouchers.py",
+   "ok": true,
+   "note": "修改入口"
+  },
+  {
+   "name": "账套初始化",
+   "path": "teaching/accounting_books.py",
+   "ok": true,
+   "note": "账套初始化入口"
+  },
+  {
+   "name": "动态评分入口",
+   "path": "teaching/dynamic_grading.py",
+   "ok": true,
+   "note": "评分函数"
+  },
+  {
+   "name": "七步编辑器步骤",
+   "path": "teaching/case_editor_views.py",
+   "ok": true,
+   "note": "分步流程"
+  },
+  {
+   "name": "UI-04-R1 逐项解析",
+   "path": "practice/templates/practice/grading_details.html",
+   "ok": true,
+   "note": "每个检查项渲染自己的解析"
+  },
+  {
+   "name": "UI-04-R1 取消 regroup",
+   "path": "practice/templates/practice/grading_details.html",
+   "ok": true,
+   "note": "不得出现 regroup"
+  },
+  {
+   "name": "UI-04-R1 保序分段",
+   "path": "practice/templates/practice/grading_details.html",
+   "ok": true,
+   "note": "按载荷顺序分段"
+  },
+  {
+   "name": "UI-04-R1 空业务兜底",
+   "path": "practice/templates/practice/grading_details.html",
+   "ok": true,
+   "note": "空业务文本兜底"
+  },
+  {
+   "name": "UI-04-R1 作用域样式",
+   "path": "practice/templates/practice/grading_details.css",
+   "ok": true,
+   "note": "样式限定在 .sp-grading"
+  },
+  {
+   "name": "UI-04 中性得分",
+   "path": "practice/templates/practice/practice.css",
+   "ok": true,
+   "note": "统一中性得分类"
+  }
+ ],
+ "forbidden": [
+  {
+   "name": "旧分档类名",
+   "pattern": "sp-score--(good|mid|low)",
+   "hits": []
+  },
+  {
+   "name": "旧明细样式",
+   "pattern": "sp-detail-table|sp-details",
+   "hits": []
+  },
+  {
+   "name": "无依据分档文案",
+   "pattern": "及格线|优秀线|通过率|合格率",
+   "hits": []
+  }
+ ],
+ "call_sites": [
+  {
+   "path": "practice/templates/practice/result.html",
+   "includes": "practice/grading_details",
+   "ok": true
+  },
+  {
+   "path": "practice/templates/practice/mistake_detail.html",
+   "includes": "practice/grading_details",
+   "ok": true
+  },
+  {
+   "path": "teaching/templates/teaching/resources/scoring_test.html",
+   "includes": "practice/grading_details",
+   "ok": true
+  }
+ ],
+ "failures": [],
+ "head": "ed79e4bfa602a86ad820b63ad078a908b7a9ab45",
+ "parents": [
+  "95f44a4f8b19b82fdb03770b37ca3dded4ad3b68",
+  "00341439c0f77a49324104e7bc5b8c82eed39545"
+ ],
+ "tree": "8b4255ae2d3edc81922e963be570b6bef2256f9d"
+}

@@ -1,0 +1,155 @@
+{
+ "checks": [
+  {
+   "check": "成绩详情 加载公共评分明细样式",
+   "ok": true,
+   "detail": "33241"
+  },
+  {
+   "check": "成绩详情 明细表有容器与表头",
+   "ok": true,
+   "detail": "spg-table + 评分对象"
+  },
+  {
+   "check": "错题详情 加载公共评分明细样式",
+   "ok": true,
+   "detail": "33241"
+  },
+  {
+   "check": "错题详情 明细表有容器与表头",
+   "ok": true,
+   "detail": "spg-table + 评分对象"
+  },
+  {
+   "check": "教师评分测试(初始) 加载公共评分明细样式",
+   "ok": true,
+   "detail": "14898"
+  },
+  {
+   "check": "教师页未引入 dashboard.css",
+   "ok": true,
+   "detail": ".wb-rail/.wb-shell 未出现"
+  },
+  {
+   "check": "教师页未引入 practice.css 学生样式",
+   "ok": true,
+   "detail": "无 practice-center"
+  },
+  {
+   "check": "教师页保留基础样式",
+   "ok": true,
+   "detail": "基础样式在位"
+  },
+  {
+   "check": "教师试评分提交成功",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "check": "教师试评分出现明细行",
+   "ok": true,
+   "detail": "3 行"
+  },
+  {
+   "check": "教师试评分有扣分原因",
+   "ok": true,
+   "detail": "1"
+  },
+  {
+   "check": "教师试评分扣分原因带独立标签",
+   "ok": true,
+   "detail": "1"
+  },
+  {
+   "check": "教师试评分得分徽章为中性",
+   "ok": true,
+   "detail": "spg-score"
+  },
+  {
+   "check": "教师试评分逐行有解析",
+   "ok": true,
+   "detail": "['管理费用增加并通过银', '管理费用增加并通过银', '管理费用增加并通过银']"
+  },
+  {
+   "check": "教师试评分全对无扣分原因",
+   "ok": true,
+   "detail": "3"
+  },
+  {
+   "check": "零满分项显示中性得分",
+   "ok": true,
+   "detail": "0.00 / 0.00"
+  }
+ ],
+ "teacher_rows": [
+  {
+   "start": true,
+   "object": "YW-001",
+   "label": "会计科目",
+   "has_label_chip": false,
+   "reason": "",
+   "student": "1002 银行存款（贷方） 80.00 元 · 6602 管理费用（借方） 80.00 元",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "30.00 / 30.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  },
+  {
+   "start": false,
+   "object": "",
+   "label": "借贷方向",
+   "has_label_chip": false,
+   "reason": "",
+   "student": "1002 银行存款（贷方） 80.00 元 · 6602 管理费用（借方） 80.00 元",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "30.00 / 30.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  },
+  {
+   "start": false,
+   "object": "",
+   "label": "金额准确性",
+   "has_label_chip": true,
+   "reason": "金额填写错误，1002 银行存款（贷方） 应为 100.00 元，填写 80.00 元。金额填写错误，6602 管理费用（借方） 应为 100.00 元，填写 80.00 元。",
+   "student": "1002 银行存款（贷方） 80.00 元 · 6602 管理费用（借方） 80.00 元",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "0.00 / 40.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  }
+ ],
+ "zero_rows": [
+  {
+   "start": true,
+   "object": "YW-101",
+   "label": "会计科目",
+   "has_label_chip": true,
+   "reason": "第 1 笔分录借贷不平衡，借方 100.00 元，贷方 0.00 元。",
+   "student": "第 1 笔分录第 1 行 科目 6602，借 100.00，贷 空",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "0.00 / 0.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  },
+  {
+   "start": false,
+   "object": "",
+   "label": "借贷方向",
+   "has_label_chip": true,
+   "reason": "第 1 笔分录借贷不平衡，借方 100.00 元，贷方 0.00 元。",
+   "student": "第 1 笔分录第 1 行 科目 6602，借 100.00，贷 空",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "0.00 / 50.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  },
+  {
+   "start": false,
+   "object": "",
+   "label": "金额准确性",
+   "has_label_chip": true,
+   "reason": "第 1 笔分录借贷不平衡，借方 100.00 元，贷方 0.00 元。",
+   "student": "第 1 笔分录第 1 行 科目 6602，借 100.00，贷 空",
+   "reference": "1002 银行存款（贷方） 100.00 元 · 6602 管理费用（借方） 100.00 元",
+   "score": "0.00 / 50.00",
+   "explanation": "管理费用增加并通过银行支付。"
+  }
+ ],
+ "teacher_badge": null
+}

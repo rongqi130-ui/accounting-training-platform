@@ -1,0 +1,221 @@
+{
+ "fresh": {
+  "returncode": 0,
+  "applied_0006": true,
+  "tables": 31,
+  "integrity": "ok",
+  "foreign_key_violations": 0,
+  "migrations": [
+   "contenttypes.0001_initial",
+   "contenttypes.0002_remove_content_type_name",
+   "auth.0001_initial",
+   "auth.0002_alter_permission_name_max_length",
+   "auth.0003_alter_user_email_max_length",
+   "auth.0004_alter_user_username_opts",
+   "auth.0005_alter_user_last_login_null",
+   "auth.0006_require_contenttypes_0002",
+   "auth.0007_alter_validators_add_error_messages",
+   "auth.0008_alter_user_username_max_length",
+   "auth.0009_alter_user_last_name_max_length",
+   "auth.0010_alter_group_name_max_length",
+   "auth.0011_update_proxy_permissions",
+   "auth.0012_alter_user_first_name_max_length",
+   "teaching.0001_initial",
+   "teaching.0002_training_cases",
+   "basic_accounting.0001_initial",
+   "finance_roles.0001_initial",
+   "practice.0001_initial",
+   "sessions.0001_initial",
+   "teaching.0003_case_resource_center",
+   "teaching.0004_case_document_attachment",
+   "teaching.0005_accounting_book_snapshot",
+   "teaching.0006_dynamic_voucher"
+  ]
+ },
+ "upgrade": {
+  "before": {
+   "tables": 28,
+   "migrations": [
+    "contenttypes.0001_initial",
+    "contenttypes.0002_remove_content_type_name",
+    "auth.0001_initial",
+    "auth.0002_alter_permission_name_max_length",
+    "auth.0003_alter_user_email_max_length",
+    "auth.0004_alter_user_username_opts",
+    "auth.0005_alter_user_last_login_null",
+    "auth.0006_require_contenttypes_0002",
+    "auth.0007_alter_validators_add_error_messages",
+    "auth.0008_alter_user_username_max_length",
+    "auth.0009_alter_user_last_name_max_length",
+    "auth.0010_alter_group_name_max_length",
+    "auth.0011_update_proxy_permissions",
+    "auth.0012_alter_user_first_name_max_length",
+    "teaching.0001_initial",
+    "teaching.0002_training_cases",
+    "basic_accounting.0001_initial",
+    "finance_roles.0001_initial",
+    "practice.0001_initial",
+    "sessions.0001_initial",
+    "teaching.0003_case_resource_center",
+    "teaching.0004_case_document_attachment"
+   ],
+   "counts": {
+    "auth_group": 1,
+    "auth_group_permissions": 0,
+    "auth_permission": 96,
+    "auth_user": 11,
+    "auth_user_groups": 2,
+    "auth_user_user_permissions": 0,
+    "basic_accounting_voucherdraft": 0,
+    "basic_accounting_vouchersubmission": 0,
+    "django_content_type": 24,
+    "django_migrations": 22,
+    "django_session": 14,
+    "finance_roles_exercise": 0,
+    "finance_roles_handoff": 0,
+    "finance_roles_paymentrequest": 0,
+    "finance_roles_posting": 0,
+    "practice_practiceattempt": 2,
+    "teaching_case": 2,
+    "teaching_caseassessment": 1,
+    "teaching_casecategory": 6,
+    "teaching_casecontent": 1,
+    "teaching_casedocumentattachment": 1,
+    "teaching_caseresource": 4,
+    "teaching_classroom": 2,
+    "teaching_enrollment": 9,
+    "teaching_publication": 2,
+    "teaching_task": 8,
+    "teaching_taskevent": 0,
+    "teaching_team": 3
+   }
+  },
+  "returncode": 0,
+  "after": {
+   "tables": 31,
+   "migrations": [
+    "contenttypes.0001_initial",
+    "contenttypes.0002_remove_content_type_name",
+    "auth.0001_initial",
+    "auth.0002_alter_permission_name_max_length",
+    "auth.0003_alter_user_email_max_length",
+    "auth.0004_alter_user_username_opts",
+    "auth.0005_alter_user_last_login_null",
+    "auth.0006_require_contenttypes_0002",
+    "auth.0007_alter_validators_add_error_messages",
+    "auth.0008_alter_user_username_max_length",
+    "auth.0009_alter_user_last_name_max_length",
+    "auth.0010_alter_group_name_max_length",
+    "auth.0011_update_proxy_permissions",
+    "auth.0012_alter_user_first_name_max_length",
+    "teaching.0001_initial",
+    "teaching.0002_training_cases",
+    "basic_accounting.0001_initial",
+    "finance_roles.0001_initial",
+    "practice.0001_initial",
+    "sessions.0001_initial",
+    "teaching.0003_case_resource_center",
+    "teaching.0004_case_document_attachment",
+    "teaching.0005_accounting_book_snapshot",
+    "teaching.0006_dynamic_voucher"
+   ],
+   "integrity": "ok",
+   "foreign_key_violations": 0
+  },
+  "preserved_nonempty_tables": {
+   "auth_group": [
+    1,
+    1
+   ],
+   "auth_permission": [
+    96,
+    108
+   ],
+   "auth_user": [
+    11,
+    11
+   ],
+   "auth_user_groups": [
+    2,
+    2
+   ],
+   "practice_practiceattempt": [
+    2,
+    2
+   ],
+   "teaching_case": [
+    2,
+    2
+   ],
+   "teaching_caseassessment": [
+    1,
+    1
+   ],
+   "teaching_casecategory": [
+    6,
+    6
+   ],
+   "teaching_casecontent": [
+    1,
+    1
+   ],
+   "teaching_casedocumentattachment": [
+    1,
+    1
+   ],
+   "teaching_caseresource": [
+    4,
+    4
+   ],
+   "teaching_classroom": [
+    2,
+    2
+   ],
+   "teaching_enrollment": [
+    9,
+    9
+   ],
+   "teaching_publication": [
+    2,
+    2
+   ],
+   "teaching_task": [
+    8,
+    8
+   ],
+   "teaching_team": [
+    3,
+    3
+   ]
+  },
+  "changed_tables": {
+   "auth_permission": [
+    96,
+    108
+   ]
+  }
+ },
+ "isolation": {
+  "lanes": {
+   "integration": {
+    "db": "E:\\software\\kuaiji\\v030-round3-evidence\\env\\db.sqlite3",
+    "media": "E:\\software\\kuaiji\\v030-round3-evidence\\env\\attachments",
+    "upload": "E:\\software\\kuaiji\\v030-round3-evidence\\env\\upload-tmp"
+   },
+   "business": {
+    "db": "E:/software/kuaiji/v030-dev-env/business/db.sqlite3",
+    "media": "E:/software/kuaiji/v030-dev-env/business/attachments",
+    "upload": "E:/software/kuaiji/v030-dev-env/business/upload-tmp"
+   },
+   "ui": {
+    "db": "E:/software/kuaiji/v030-dev-env/ui/db.sqlite3",
+    "media": "E:/software/kuaiji/v030-dev-env/ui/attachments",
+    "upload": "E:/software/kuaiji/v030-dev-env/ui/upload-tmp"
+   },
+   "stable": {
+    "db": "E:/software/kuaiji/accounting-training-platform/db.sqlite3"
+   }
+  }
+ },
+ "failures": []
+}

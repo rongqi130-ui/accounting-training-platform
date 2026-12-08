@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TransactionTestCase
 
-from .dynamic_vouchers import create_voucher, read_voucher, update_voucher
+from .dynamic_vouchers import create_voucher, read_voucher, reopen_voucher, update_voucher
 from .models import DynamicVoucherLine
 from .test_accounting_books import source_case, teacher
 from .test_dynamic_vouchers import new_book, payload_for
@@ -85,13 +85,13 @@ def worker(task):
 
         with patch.object(DynamicVoucherLine.objects, "bulk_create", side_effect=partial_write):
             try:
-                update_voucher(*args, 0, task["payload"], ready=False)
+                update_voucher(*args, task["revision"], task["payload"], ready=False)
             except InjectedRollback:
                 result = {"rolled_back": True}
             else:
                 raise AssertionError("Partial write was not rolled back")
     else:
-        result = update_voucher(*args, 0, task["payload"], ready=task["ready"])
+        result = update_voucher(*args, task["revision"], task["payload"], ready=task["ready"])
     print(json.dumps(result, default=str), flush=True)
 
 
@@ -107,22 +107,37 @@ class VoucherSnapshotProcessTests(TransactionTestCase):
         self.addCleanup(temporary.cleanup)
         self.state = Path(temporary.name)
         self.db = self.state / "db.sqlite3"
-        connection.ensure_connection()
-        with closing(sqlite3.connect(self.db)) as cloned:
-            connection.connection.backup(cloned)
-            self.assertEqual(cloned.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
-        self.original_json = json.loads(json.dumps(self.original, default=str))
+        self.refresh_clone()
         self.edit = payload_for(self.source, memo="单借方新草稿", lines=[{"account": "1002", "debit": "9.01"}])
         self.ready_edit = payload_for(
             self.source, number="DZ-R1", date="2026-12-31", memo="年末调整", document_ids=[],
             lines=[{"account": "4001", "credit": "12.34"}, {"account": "1002", "debit": "12.34"}],
         )
 
+    def refresh_clone(self):
+        """把父进程库整份复制成 WAL 副本，供子进程使用。父进程有写入后需重刷。"""
+        connection.ensure_connection()
+        for suffix in ("", "-wal", "-shm"):
+            path = Path(str(self.db) + suffix)
+            if path.exists():
+                path.unlink()
+        with closing(sqlite3.connect(self.db)) as cloned:
+            connection.connection.backup(cloned)
+            self.assertEqual(cloned.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+
+    def returned(self):
+        """把已校验凭证显式退回草稿：ready→draft 现在是独立的一次写入。"""
+        reopened = reopen_voucher(self.owner, self.book.pk, self.original["id"], 0)
+        self.assertEqual((reopened["status"], reopened["revision"]), ("draft", 1))
+        self.assertEqual(reopened["lines"], self.original["lines"])
+        self.refresh_clone()
+        return reopened
+
     @contextmanager
-    def process(self, mode, payload=None, *, ready=False):
+    def process(self, mode, payload=None, *, ready=False, revision=0):
         body = {"mode": mode, "owner": self.owner.pk, "book": str(self.book.pk),
                 "voucher": str(self.original["id"]), "gate": str(self.state / mode),
-                "payload": payload or self.edit, "ready": ready}
+                "payload": payload or self.edit, "ready": ready, "revision": revision}
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "platform_config.settings",
                "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         child = subprocess.Popen(
@@ -141,15 +156,15 @@ class VoucherSnapshotProcessTests(TransactionTestCase):
         self.assertEqual(child.returncode, 0, err + out)
         return json.loads(out)
 
-    def operation(self, mode, payload=None, *, ready=False):
-        with self.process(mode, payload, ready=ready) as child:
+    def operation(self, mode, payload=None, *, ready=False, revision=0):
+        with self.process(mode, payload, ready=ready, revision=revision) as child:
             return self.result(child)
 
-    def interleave(self, payload, *, ready):
+    def interleave(self, payload, *, ready, revision=0):
         """Commit a new revision while an independent reader holds the old header."""
-        with self.process("hold_read", payload, ready=ready) as reader:
+        with self.process("hold_read", payload, ready=ready, revision=revision) as reader:
             wait_for_file(self.state / "hold_read.ready", process=reader)
-            latest = self.operation("write", payload, ready=ready)
+            latest = self.operation("write", payload, ready=ready, revision=revision)
             (self.state / "hold_read.resume").touch()
             observed = self.result(reader)
         # The reader resumed after the commit, so one consistent snapshot is the
@@ -159,8 +174,9 @@ class VoucherSnapshotProcessTests(TransactionTestCase):
         return observed
 
     def test_reader_returns_one_complete_revision_while_independent_process_commits(self):
-        observed = self.interleave(self.edit, ready=False)
-        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("draft", 1, "单借方新草稿"))
+        base = self.returned()
+        observed = self.interleave(self.edit, ready=False, revision=base["revision"])
+        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("draft", 2, "单借方新草稿"))
         self.assertEqual(observed["number"], "DZ-001")
         self.assertEqual(observed["lines"], [{"account": "1002", "debit": "9.01", "credit": None}])
 
@@ -172,9 +188,11 @@ class VoucherSnapshotProcessTests(TransactionTestCase):
         self.assertEqual([line["credit"] or line["debit"] for line in observed["lines"]], ["12.34", "12.34"])
 
     def test_partial_write_is_invisible_to_an_independent_reader_and_rolls_back(self):
-        with self.process("rollback") as writer:
+        base = self.returned()
+        baseline = json.loads(json.dumps(base, default=str))
+        with self.process("rollback", revision=base["revision"]) as writer:
             wait_for_file(self.state / "rollback.ready", process=writer)
-            self.assertEqual(self.operation("read"), self.original_json)
+            self.assertEqual(self.operation("read"), baseline)
             (self.state / "rollback.resume").touch()
             self.assertEqual(self.result(writer), {"rolled_back": True})
-        self.assertEqual(self.operation("read"), self.original_json)
+        self.assertEqual(self.operation("read"), baseline)

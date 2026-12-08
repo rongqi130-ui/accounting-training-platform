@@ -10,7 +10,9 @@ from django.db import connection, connections
 from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
-from .dynamic_vouchers import create_voucher, read_voucher, read_voucher_context, update_voucher
+from .dynamic_vouchers import (
+    create_voucher, read_voucher, read_voucher_context, reopen_voucher, update_voucher,
+)
 from .models import DynamicVoucher
 from .test_accounting_books import source_case, teacher
 from .test_dynamic_vouchers import new_book, payload_for
@@ -29,6 +31,18 @@ class VoucherSnapshotReadTests(TransactionTestCase):
     def create(self, *, ready=True, key=None, **changes):
         payload = payload_for(self.source, **changes)
         return create_voucher(self.owner, self.book.pk, key or uuid4(), payload, ready=ready)
+
+    def apply_revision(self, voucher_id, current, ready, changes):
+        """写入一个新版本。`ready=None` 表示先显式退回草稿，再按草稿保存内容。
+
+        已校验凭证不能由普通修改退回，因此 ready→draft 的内容变化是两次写入：
+        退回本身一次、随后的草稿保存一次。两次都各自是一个完整版本。
+        """
+        if ready is None:
+            current = reopen_voucher(self.owner, self.book.pk, voucher_id, current["revision"])
+            ready = False
+        return update_voucher(self.owner, self.book.pk, voucher_id, current["revision"],
+                              payload_for(self.source, **changes), ready=ready)
 
     def interleave_read(self, initial, revisions):
         reached, resume = Event(), Event()
@@ -58,10 +72,7 @@ class VoucherSnapshotReadTests(TransactionTestCase):
             try:
                 self.assertTrue(reached.wait(15), "No complete-voucher read reached the rendezvous")
                 for ready, changes in revisions:
-                    latest = update_voucher(
-                        self.owner, self.book.pk, initial["id"], latest["revision"],
-                        payload_for(self.source, **changes), ready=ready,
-                    )
+                    latest = self.apply_revision(initial["id"], latest, ready, changes)
             finally:
                 resume.set()
             observed, reader_connection = pending.result(timeout=15)
@@ -74,10 +85,12 @@ class VoucherSnapshotReadTests(TransactionTestCase):
 
     def test_ready_to_unbalanced_draft_does_not_return_old_ready_header(self):
         original = self.create()
-        observed = self.interleave_read(original, [(False, {
+        observed = self.interleave_read(original, [(None, {
             "memo": "已退回草稿", "lines": [{"account": "1002", "debit": "9.01"}],
         })])
-        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("draft", 1, "已退回草稿"))
+        # 显式退回一次（rev 1），草稿保存再一次（rev 2）；读取方只会看到其中之一，
+        # 不会看到旧 ready 表头配新草稿分录。
+        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("draft", 2, "已退回草稿"))
         self.assertEqual(observed["lines"], [{"account": "1002", "debit": "9.01", "credit": None}])
 
     def test_draft_to_ready_reports_balanced_lines_and_new_revision(self):
@@ -101,14 +114,14 @@ class VoucherSnapshotReadTests(TransactionTestCase):
     def test_repeated_writes_reorder_add_and_remove_lines_before_read(self):
         original = self.create()
         observed = self.interleave_read(original, [
-            (False, {"lines": []}),
+            (None, {"lines": []}),
             (True, {"memo": "再次校验"}),
             (True, {"memo": "最终版本", "lines": [
                 {"account": "4001", "credit": "0.55"}, {"account": "1002", "debit": "0.13"},
                 {"account": "1002", "debit": "0.42"},
             ]}),
         ])
-        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("ready", 3, "最终版本"))
+        self.assertEqual((observed["status"], observed["revision"], observed["memo"]), ("ready", 4, "最终版本"))
         self.assertEqual([line["credit"] or line["debit"] for line in observed["lines"]], ["0.55", "0.13", "0.42"])
         self.assertEqual(self.book.vouchers.get().lines.count(), 3)
 
@@ -127,15 +140,17 @@ class VoucherSnapshotReadTests(TransactionTestCase):
         payload = payload_for(self.source)
         with CaptureQueriesContext(connection) as queries:
             first = create_voucher(self.owner, self.book.pk, key, payload, ready=True)
-            updated = update_voucher(self.owner, self.book.pk, first["id"], 0,
+            reopened = reopen_voucher(self.owner, self.book.pk, first["id"], 0)
+            updated = update_voucher(self.owner, self.book.pk, first["id"], 1,
                                      payload_for(self.source, lines=[]), ready=False)
             replayed = create_voucher(self.owner, self.book.pk, key, payload, ready=True)
         snapshots = [item["sql"] for item in queries if is_line_select(item["sql"])]
-        self.assertEqual(len(snapshots), 3)
+        self.assertEqual(len(snapshots), 4)
         self.assertTrue(all("LEFT OUTER JOIN" in sql for sql in snapshots))
         self.assertEqual(replayed, updated)
         self.assertEqual(updated, read_voucher(self.owner, self.book.pk, first["id"]))
-        self.assertEqual((updated["revision"], updated["status"], updated["lines"]), (1, "draft", []))
+        self.assertEqual((reopened["status"], reopened["revision"]), ("draft", 1))
+        self.assertEqual((updated["revision"], updated["status"], updated["lines"]), (2, "draft", []))
 
     def test_join_remains_book_scoped_and_excludes_private_assessment(self):
         result = self.create()

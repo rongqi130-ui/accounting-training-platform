@@ -235,6 +235,29 @@ class DynamicVoucher(models.Model):
         ]
 
 
+class DiscardedVoucherRequest(models.Model):
+    """已成功放弃的创建请求标识。
+
+    放弃草稿会删除凭证行，请求键随之消失；携带同一请求键的旧创建请求再次到达时
+    会重建一份等价草稿。这张表只保留请求键、内容指纹与放弃时间，用于拒绝复活并
+    区分「同键同内容」与「同键不同内容」，不保存被放弃草稿的任何会计数据。
+    作用域与 `unique_dynamic_voucher_request` 一致，按账套隔离。
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    book = models.ForeignKey(AccountingBook, on_delete=models.CASCADE,
+                             related_name="discarded_voucher_requests")
+    request_key = models.UUIDField(editable=False)
+    creation_fingerprint = models.CharField(max_length=64, editable=False)
+    discarded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["book", "request_key"],
+                                    name="unique_discarded_voucher_request"),
+        ]
+
+
 class DynamicVoucherLine(models.Model):
     voucher = models.ForeignKey(DynamicVoucher, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()

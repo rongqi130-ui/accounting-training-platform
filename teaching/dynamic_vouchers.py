@@ -12,7 +12,9 @@ from django.utils import timezone
 
 from .accounting_books import owned_books
 from .case_design import BUSINESS_NUMBER_PATTERN, MAX_ENTRY_ROWS, decimal_value, read_date
-from .models import AccountingBook, CaseContent, DynamicVoucher, DynamicVoucherLine
+from .models import (
+    AccountingBook, CaseContent, DiscardedVoucherRequest, DynamicVoucher, DynamicVoucherLine,
+)
 from .services import retry_sqlite_write
 
 
@@ -40,6 +42,24 @@ class VoucherLocked(ValidationError):
     def __init__(self, message="该凭证已校验通过，请先恢复为未完成状态再保存草稿。", *, current=None):
         super().__init__({"status": ValidationError(message, code="voucher_locked")})
         self.current = current
+
+
+class VoucherDiscarded(ValidationError):
+    """该创建请求已被成功放弃，不得用同一请求标识重新生成凭证。
+
+    字段 `request_key`，错误代码 `voucher_discarded`。`same_content` 说明重放的
+    内容是否与被放弃的那份相同；`discarded_at` 是放弃时间。调用方应改用新的请求
+    标识重新创建，凭证编号此时已释放、可继续使用。
+    """
+
+    SAME = "该创建请求已被放弃，不会重新生成凭证；如需新建请使用新的请求标识。"
+    DIFFERENT = "该创建请求已被放弃，不能用于不同的凭证内容；如需新建请使用新的请求标识。"
+
+    def __init__(self, *, same_content=True, discarded_at=None):
+        super().__init__({"request_key": ValidationError(
+            self.SAME if same_content else self.DIFFERENT, code="voucher_discarded")})
+        self.same_content = same_content
+        self.discarded_at = discarded_at
 
 
 def identifier(value):
@@ -310,6 +330,11 @@ def create_voucher(actor, book_id, request_key, payload, *, ready=False, session
             if voucher.creation_fingerprint != fingerprint:
                 raise ValidationError({"request_key": "此创建请求标识已用于不同的凭证内容。"})
             return voucher_result(book.vouchers, voucher.pk)
+        # 放弃过的请求键仍留墓碑：旧创建请求不能把已放弃的草稿重新建出来。
+        tombstone = book.discarded_voucher_requests.filter(request_key=key).first()
+        if tombstone is not None:
+            raise VoucherDiscarded(same_content=tombstone.creation_fingerprint == fingerprint,
+                                   discarded_at=tombstone.discarded_at)
         ensure_number_available(book, header["number"])
         voucher = book.vouchers.create(
             request_key=key, creation_fingerprint=fingerprint, session_id=session, **header,
@@ -332,12 +357,14 @@ def matches_saved(voucher, header, lines):
 
 
 def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
-                   ready=False, session_id=None, replay=False, allow_downgrade=True):
+                   ready=False, session_id=None, replay=False, allow_downgrade=False):
     """按修订号保存凭证。
 
     `replay=True` 时，若服务器已接受同一份内容（修订号恰好多 1 且内容一致），
-    返回该结果而不是冲突，用于响应丢失后的重试。`allow_downgrade=False` 供自动
-    保存使用：已校验凭证不会被草稿保存静默退回未完成，须走 `reopen_voucher`。
+    返回该结果而不是冲突，用于响应丢失后的重试。
+
+    `allow_downgrade` 默认 `False`：普通修改不能把已校验凭证退回未完成，显式退回
+    只走 `reopen_voucher`。保留该参数仅供既有显式调用，业务入口不应传 `True`。
     """
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
@@ -397,7 +424,11 @@ def reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id=
 
 
 def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=None):
-    """放弃未完成草稿。有效凭证必须先退回未完成；重复放弃同一草稿不报错。"""
+    """放弃未完成草稿。有效凭证必须先退回未完成；重复放弃同一草稿不报错。
+
+    删除分录与写入请求键墓碑在同一个事务里完成：要么草稿与留痕一起生效，要么
+    两者都不变。墓碑只保留请求键、内容指纹与放弃时间，不保留被放弃的会计数据。
+    """
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError({"revision": "请提供有效的凭证修订号。"})
@@ -420,6 +451,12 @@ def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=N
         deleted, _ = book.vouchers.filter(
             pk=voucher.pk, revision=expected_revision, status=DynamicVoucher.Status.DRAFT,
         ).delete()
+        if deleted:
+            # 与删除处于同一事务。只有真正删掉草稿才留痕，重复放弃不会重复写入。
+            DiscardedVoucherRequest.objects.get_or_create(
+                book=book, request_key=voucher.request_key,
+                defaults={"creation_fingerprint": voucher.creation_fingerprint},
+            )
         return {"id": voucher_key, "deleted": bool(deleted)}
 
     return write_voucher(books, discard)

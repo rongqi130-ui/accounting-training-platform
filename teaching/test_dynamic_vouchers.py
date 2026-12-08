@@ -283,10 +283,11 @@ class DynamicVoucherConcurrencyTests(TransactionTestCase):
 class DynamicVoucherMigrationTests(TransactionTestCase):
     def test_upgrade_preserves_prior_accounting_book_snapshot(self):
         old = ("teaching", "0005_accounting_book_snapshot")
-        # 迁移到当前最新，既验证 0005 之后的升级链，也让后续用例回到最新表结构。
-        new = ("teaching", "0007_dynamicvoucher_session_id")
         executor = MigrationExecutor(connection)
         executor.migrate([old])
+        # 回到当前最新叶子节点，既验证 0005 之后的整条升级链，也让后续用例
+        # 拿到完整表结构；用图上的叶子节点而不是写死版本号，新增迁移时无需再改。
+        latest = executor.loader.graph.leaf_nodes()
         try:
             apps = executor.loader.project_state([old]).apps
             user = apps.get_model("auth", "User").objects.create(username="existing_book_owner")
@@ -299,7 +300,7 @@ class DynamicVoucherMigrationTests(TransactionTestCase):
             accounts = [{"code": "F01", "name": "原快照科目", "kind": "asset", "normal_side": "debit"}]
             snapshot = apps.get_model("teaching", "CaseContent").objects.create(book=book, accounts=accounts)
         finally:
-            MigrationExecutor(connection).migrate([new])
+            MigrationExecutor(connection).migrate(latest)
         self.assertEqual(AccountingBook.objects.get(pk=book.pk).source_revision, 4)
         self.assertEqual(CaseContent.objects.get(pk=snapshot.pk).accounts, accounts)
         self.assertFalse(DynamicVoucher.objects.exists())

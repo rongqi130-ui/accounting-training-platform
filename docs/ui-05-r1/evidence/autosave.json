@@ -1,0 +1,99 @@
+{
+ "checks": [
+  {
+   "check": "S1 初始为已保存",
+   "ok": true,
+   "detail": "saved"
+  },
+  {
+   "check": "S2 输入后为未保存",
+   "ok": true,
+   "detail": "dirty"
+  },
+  {
+   "check": "S3 保存中状态可见",
+   "ok": true,
+   "detail": "正在保存草稿…"
+  },
+  {
+   "check": "S4 保存成功后为已保存且版本递增",
+   "ok": true,
+   "detail": "rev 13→14"
+  },
+  {
+   "check": "S5 服务端拒绝时提示非法并给出重试",
+   "ok": true,
+   "detail": "保存失败。请检查金额格式、科目和摘要长度。"
+  },
+  {
+   "check": "S6 请求失败时提示失败并保留重试",
+   "ok": true,
+   "detail": "保存失败。请检查网络或登录状态后重试。"
+  },
+  {
+   "check": "S7 重试后保存成功",
+   "ok": true,
+   "detail": "已保存"
+  },
+  {
+   "check": "S8 双标签页写入产生冲突",
+   "ok": true,
+   "detail": "rev 15→16，另一份草稿已保存到服务器。本标签页的修改仍保留，"
+  },
+  {
+   "check": "S9 加载服务器草稿后进入恢复态并列出差异",
+   "ok": true,
+   "detail": "recovery 差异 1 项"
+  },
+  {
+   "check": "S9b 冲突后保留服务器草稿显示服务器内容",
+   "ok": true,
+   "detail": "memo='甲标签页写入'"
+  },
+  {
+   "check": "S10 版本落后时进入恢复态并禁用表单",
+   "ok": true,
+   "detail": "disabled=True 差异 1 项 本机键 1"
+  },
+  {
+   "check": "S11 用本机草稿继续后内容生效并保存",
+   "ok": true,
+   "detail": "memo='本机草稿内容' rev=18"
+  },
+  {
+   "check": "S12 保留服务器草稿后清除本机待保存内容",
+   "ok": true,
+   "detail": "memo='保留的服务器内容' 本机键 0"
+  },
+  {
+   "check": "S13 完成后未提交标签页提示已完成并给出结果入口",
+   "ok": true,
+   "detail": "这份实训已完成。本标签页的待保存内容仍保留在本机。"
+  },
+  {
+   "check": "S14 提交后重新打开账套进入结果页且不再提供编辑",
+   "ok": true,
+   "detail": "path=/practice/8/result/ status=no-editor"
+  }
+ ],
+ "failures": [],
+ "path": "/practice/8/edit/",
+ "after_submit_path": "/practice/8/result/",
+ "shots": [
+  "autosave-01-saved.png",
+  "autosave-02-dirty.png",
+  "autosave-03-saving.png",
+  "autosave-04-saved-after-edit.png",
+  "autosave-05-invalid.png",
+  "autosave-06-failed.png",
+  "autosave-07-retry-saved.png",
+  "autosave-08-second-tab.png",
+  "autosave-09-conflict.png",
+  "autosave-10-conflict-review.png",
+  "autosave-10b-conflict-keep-server.png",
+  "autosave-11-recovery.png",
+  "autosave-12-restore-local.png",
+  "autosave-13-keep-server.png",
+  "autosave-14-completed.png"
+ ]
+}

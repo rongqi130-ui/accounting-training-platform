@@ -1,0 +1,647 @@
+{
+ "pages": {
+  "dashboard": {
+   "path": "/",
+   "baseline": {
+    "path": "/",
+    "title": "工作台 · 会计实训",
+    "h1": "学习工作台",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 2,
+    "navCurrent": [
+     "学习工作台"
+    ],
+    "masked": 2,
+    "label": "dashboard",
+    "role": "student",
+    "shot": "regress-baseline-dashboard-1366x768.png",
+    "sha256": "f9c9012e586434f3c3942ea810d7d62ec215e08a10b358e4121cde2f83c982d7"
+   },
+   "fix": {
+    "path": "/",
+    "title": "工作台 · 会计实训",
+    "h1": "学习工作台",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 2,
+    "navCurrent": [
+     "学习工作台"
+    ],
+    "masked": 2,
+    "label": "dashboard",
+    "role": "student",
+    "shot": "regress-fix-dashboard-1366x768.png",
+    "sha256": "f9c9012e586434f3c3942ea810d7d62ec215e08a10b358e4121cde2f83c982d7"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     768
+    ],
+    [
+     1366,
+     768
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-home": {
+   "path": "/practice/",
+   "baseline": {
+    "path": "/practice/",
+    "title": "自主实训中心 · 会计实训",
+    "h1": "自主实训中心",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [
+     "自主实训",
+     "自主实训"
+    ],
+    "masked": 0,
+    "label": "practice-home",
+    "role": "student",
+    "shot": "regress-baseline-practice-home-1366x768.png",
+    "sha256": "5a4075adef27609dc48e9bddf1a29f24b5d168c77ea2b59db50bd8ea30ae60f9"
+   },
+   "fix": {
+    "path": "/practice/",
+    "title": "自主实训中心 · 会计实训",
+    "h1": "自主实训中心",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [
+     "自主实训",
+     "自主实训"
+    ],
+    "masked": 0,
+    "label": "practice-home",
+    "role": "student",
+    "shot": "regress-fix-practice-home-1366x768.png",
+    "sha256": "5a4075adef27609dc48e9bddf1a29f24b5d168c77ea2b59db50bd8ea30ae60f9"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     768
+    ],
+    [
+     1366,
+     768
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-catalog": {
+   "path": "/practice/cases/",
+   "baseline": {
+    "path": "/practice/cases/",
+    "title": "案例选择 · 自主实训",
+    "h1": "实训案例目录",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 1,
+    "navCurrent": [
+     "自主实训",
+     "案例目录"
+    ],
+    "masked": 0,
+    "label": "practice-catalog",
+    "role": "student",
+    "shot": "regress-baseline-practice-catalog-1366x768.png",
+    "sha256": "17adbfe542b54b37bd893360ce14c62eac01ac1be0ec9b137c435b6bff273a5b"
+   },
+   "fix": {
+    "path": "/practice/cases/",
+    "title": "案例选择 · 自主实训",
+    "h1": "实训案例目录",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 1,
+    "navCurrent": [
+     "自主实训",
+     "案例目录"
+    ],
+    "masked": 0,
+    "label": "practice-catalog",
+    "role": "student",
+    "shot": "regress-fix-practice-catalog-1366x768.png",
+    "sha256": "17adbfe542b54b37bd893360ce14c62eac01ac1be0ec9b137c435b6bff273a5b"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     768
+    ],
+    [
+     1366,
+     768
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-history": {
+   "path": "/practice/history/",
+   "baseline": {
+    "path": "/practice/history/",
+    "title": "历史成绩 · 自主实训",
+    "h1": "历史成绩",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 1,
+    "navCurrent": [
+     "历史成绩",
+     "历史成绩"
+    ],
+    "masked": 1,
+    "label": "practice-history",
+    "role": "student",
+    "shot": "regress-baseline-practice-history-1366x768.png",
+    "sha256": "4f31cc0a471a49280aec79b71911d659b72deda0ad022b7d1b762eaedcf2cd2c"
+   },
+   "fix": {
+    "path": "/practice/history/",
+    "title": "历史成绩 · 自主实训",
+    "h1": "历史成绩",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 1,
+    "navCurrent": [
+     "历史成绩",
+     "历史成绩"
+    ],
+    "masked": 1,
+    "label": "practice-history",
+    "role": "student",
+    "shot": "regress-fix-practice-history-1366x768.png",
+    "sha256": "4f31cc0a471a49280aec79b71911d659b72deda0ad022b7d1b762eaedcf2cd2c"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     768
+    ],
+    [
+     1366,
+     768
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-mistakes": {
+   "path": "/practice/mistakes/",
+   "baseline": {
+    "path": "/practice/mistakes/",
+    "title": "错题记录 · 自主实训",
+    "h1": "错题记录",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [
+     "错题记录",
+     "错题记录"
+    ],
+    "masked": 0,
+    "label": "practice-mistakes",
+    "role": "student",
+    "shot": "regress-baseline-practice-mistakes-1366x768.png",
+    "sha256": "820378461e29b72ab9a7a5893e31b0f0cf5797fce9c9e84e1d66583ddadb3a69"
+   },
+   "fix": {
+    "path": "/practice/mistakes/",
+    "title": "错题记录 · 自主实训",
+    "h1": "错题记录",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [
+     "错题记录",
+     "错题记录"
+    ],
+    "masked": 0,
+    "label": "practice-mistakes",
+    "role": "student",
+    "shot": "regress-fix-practice-mistakes-1366x768.png",
+    "sha256": "820378461e29b72ab9a7a5893e31b0f0cf5797fce9c9e84e1d66583ddadb3a69"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     768
+    ],
+    [
+     1366,
+     768
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-result": {
+   "path": "/practice/1/result/",
+   "baseline": {
+    "path": "/practice/1/result/",
+    "title": "A01 评分结果 · 自主实训",
+    "h1": "A01 评分结果",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 13,
+    "rows": 59,
+    "navCurrent": [
+     "历史成绩",
+     "A01 评分结果"
+    ],
+    "masked": 1,
+    "label": "practice-result",
+    "role": "student",
+    "shot": "regress-baseline-practice-result-1366x768.png",
+    "sha256": "4f2043ddd7525a887e1963ee2a738dbd41f09b9c99fcc974ea7cbd7b2a697ad4"
+   },
+   "fix": {
+    "path": "/practice/1/result/",
+    "title": "A01 评分结果 · 自主实训",
+    "h1": "A01 评分结果",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 13,
+    "rows": 59,
+    "navCurrent": [
+     "历史成绩",
+     "A01 评分结果"
+    ],
+    "masked": 1,
+    "label": "practice-result",
+    "role": "student",
+    "shot": "regress-fix-practice-result-1366x768.png",
+    "sha256": "4f2043ddd7525a887e1963ee2a738dbd41f09b9c99fcc974ea7cbd7b2a697ad4"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "practice-mistake-detail": {
+   "path": "/practice/mistakes/2/",
+   "baseline": {
+    "path": "/practice/mistakes/2/",
+    "title": "A01 错题详情 · 自主实训",
+    "h1": "A01 错题详情",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 3,
+    "navCurrent": [
+     "错题记录",
+     "A01 错题详情"
+    ],
+    "masked": 1,
+    "label": "practice-mistake-detail",
+    "role": "student",
+    "shot": "regress-baseline-practice-mistake-detail-1366x768.png",
+    "sha256": "f616db5540b1aaa79f42aa12a6fd9c8eaf23a955d5e97c15b2ddca8e5e85009e"
+   },
+   "fix": {
+    "path": "/practice/mistakes/2/",
+    "title": "A01 错题详情 · 自主实训",
+    "h1": "A01 错题详情",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 3,
+    "navCurrent": [
+     "错题记录",
+     "A01 错题详情"
+    ],
+    "masked": 1,
+    "label": "practice-mistake-detail",
+    "role": "student",
+    "shot": "regress-fix-practice-mistake-detail-1366x768.png",
+    "sha256": "f616db5540b1aaa79f42aa12a6fd9c8eaf23a955d5e97c15b2ddca8e5e85009e"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "task-detail": {
+   "path": "/tasks/1/",
+   "baseline": {
+    "path": "/tasks/1/",
+    "title": "基础会计：从单据到试算平衡 · 会计实训",
+    "h1": "基础会计：从单据到试算平衡",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "task-detail",
+    "role": "student",
+    "shot": "regress-baseline-task-detail-1366x768.png",
+    "sha256": "200a4204bf962b8c30ab26cd346de484d7b029a780f50e061ab6b50fe3cb75fb"
+   },
+   "fix": {
+    "path": "/tasks/1/",
+    "title": "基础会计：从单据到试算平衡 · 会计实训",
+    "h1": "基础会计：从单据到试算平衡",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "task-detail",
+    "role": "student",
+    "shot": "regress-fix-task-detail-1366x768.png",
+    "sha256": "200a4204bf962b8c30ab26cd346de484d7b029a780f50e061ab6b50fe3cb75fb"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "b01-task": {
+   "path": "/tasks/7/",
+   "baseline": {
+    "path": "/tasks/7/",
+    "title": "财务分岗：模拟支付应付账款 · 会计实训",
+    "h1": "财务分岗：模拟支付应付账款",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "b01-task",
+    "role": "student",
+    "shot": "regress-baseline-b01-task-1366x768.png",
+    "sha256": "3844b6ba1508d3898700e82b15f84feee9bb47683e8ecaf458121bebbda30227"
+   },
+   "fix": {
+    "path": "/tasks/7/",
+    "title": "财务分岗：模拟支付应付账款 · 会计实训",
+    "h1": "财务分岗：模拟支付应付账款",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "b01-task",
+    "role": "student",
+    "shot": "regress-fix-b01-task-1366x768.png",
+    "sha256": "3844b6ba1508d3898700e82b15f84feee9bb47683e8ecaf458121bebbda30227"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "b01-payment": {
+   "path": "/tasks/7/payment/",
+   "baseline": {
+    "path": "/tasks/7/payment/",
+    "title": "B01 财务分岗实训",
+    "h1": "B01 财务分岗实训",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "b01-payment",
+    "role": "student",
+    "shot": "regress-baseline-b01-payment-1366x768.png",
+    "sha256": "fcadb926d7630c09d5049e7711d2f45d0780326f9391e297f0a8c8430d1ec633"
+   },
+   "fix": {
+    "path": "/tasks/7/payment/",
+    "title": "B01 财务分岗实训",
+    "h1": "B01 财务分岗实训",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "b01-payment",
+    "role": "student",
+    "shot": "regress-fix-b01-payment-1366x768.png",
+    "sha256": "fcadb926d7630c09d5049e7711d2f45d0780326f9391e297f0a8c8430d1ec633"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "teacher-dashboard": {
+   "path": "/",
+   "baseline": {
+    "path": "/",
+    "title": "工作台 · 会计实训",
+    "h1": "教学工作台",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 9,
+    "navCurrent": [
+     "工作台"
+    ],
+    "masked": 8,
+    "label": "teacher-dashboard",
+    "role": "teacher",
+    "shot": "regress-baseline-teacher-dashboard-1366x768.png",
+    "sha256": "0d1119e5fc7327f4735f8e626a0fda372f0d6a0ca223b3036de2d8ced01bb1de"
+   },
+   "fix": {
+    "path": "/",
+    "title": "工作台 · 会计实训",
+    "h1": "教学工作台",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 1,
+    "rows": 9,
+    "navCurrent": [
+     "工作台"
+    ],
+    "masked": 8,
+    "label": "teacher-dashboard",
+    "role": "teacher",
+    "shot": "regress-fix-teacher-dashboard-1366x768.png",
+    "sha256": "0d1119e5fc7327f4735f8e626a0fda372f0d6a0ca223b3036de2d8ced01bb1de"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "teacher-classroom": {
+   "path": "/classes/1/",
+   "baseline": {
+    "path": "/classes/1/",
+    "title": "会计实训一班 · 会计实训",
+    "h1": "会计实训一班",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 2,
+    "rows": 14,
+    "navCurrent": [],
+    "masked": 8,
+    "label": "teacher-classroom",
+    "role": "teacher",
+    "shot": "regress-baseline-teacher-classroom-1366x768.png",
+    "sha256": "d8805748e83446c127a117127fe28d539a1d45506163715f031026fbae2ace23"
+   },
+   "fix": {
+    "path": "/classes/1/",
+    "title": "会计实训一班 · 会计实训",
+    "h1": "会计实训一班",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 2,
+    "rows": 14,
+    "navCurrent": [],
+    "masked": 8,
+    "label": "teacher-classroom",
+    "role": "teacher",
+    "shot": "regress-fix-teacher-classroom-1366x768.png",
+    "sha256": "d8805748e83446c127a117127fe28d539a1d45506163715f031026fbae2ace23"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  },
+  "teacher-scoring-test": {
+   "path": "/tasks/1/",
+   "baseline": {
+    "path": "/tasks/1/",
+    "title": "基础会计：从单据到试算平衡 · 会计实训",
+    "h1": "基础会计：从单据到试算平衡",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "teacher-scoring-test",
+    "role": "teacher",
+    "shot": "regress-baseline-teacher-scoring-test-1366x768.png",
+    "sha256": "4d48aeac6b0a9aa100bd4c6f58fadd72a5cad8da74b715ce8d7f4bb5d4e61b11"
+   },
+   "fix": {
+    "path": "/tasks/1/",
+    "title": "基础会计：从单据到试算平衡 · 会计实训",
+    "h1": "基础会计：从单据到试算平衡",
+    "h1count": 1,
+    "overflow": 0,
+    "tables": 0,
+    "rows": 0,
+    "navCurrent": [],
+    "masked": 0,
+    "label": "teacher-scoring-test",
+    "role": "teacher",
+    "shot": "regress-fix-teacher-scoring-test-1366x768.png",
+    "sha256": "4d48aeac6b0a9aa100bd4c6f58fadd72a5cad8da74b715ce8d7f4bb5d4e61b11"
+   },
+   "pixels": 0,
+   "size": [
+    [
+     1366,
+     2883
+    ],
+    [
+     1366,
+     2883
+    ]
+   ],
+   "box": null,
+   "meta_same": true
+  }
+ },
+ "failures": []
+}

@@ -1,0 +1,2507 @@
+{
+ "entries": {
+  "practice": {
+   "entry": "practice",
+   "viewports": {
+    "1920-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-practice-1920-blank.png",
+     "sha256": "bd71aa5461bf903fac53215067bea3c5c15ed3c6c925a430f13a74ac4158ed18",
+     "label": "blank"
+    },
+    "1920-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-1920-filled.png",
+     "sha256": "458c543aeaaaea8cc43ada49fe0923873224100e1bcb2f5486803a66f3522acb",
+     "label": "filled"
+    },
+    "1920-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-1920-long.png",
+     "sha256": "9af3223e37506e0e8eff95b34d4f56ad548ff251e3e910381f52e214d46ff5d6",
+     "label": "long"
+    },
+    "1920-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-1920-invalid.png",
+     "sha256": "848a3591c4915d47f1081f11ea00e7ded9641c0689e002d348ecdb614ed96be1",
+     "label": "invalid"
+    },
+    "1920-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-1920-focus.png",
+     "sha256": "aa370a0252cb84b0146a5288bf643b2276ac666868aa607a5d3e640f49893040",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "1366-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-practice-1366-blank.png",
+     "sha256": "0051eb8ade3b23bd00c08018e9b8432df9bda04f3b7e6a1e1c8a1aeb9dfab9aa",
+     "label": "blank"
+    },
+    "1366-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 657,
+     "barTop": 679,
+     "viewport": 768,
+     "scrollY": 119,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-1366-filled.png",
+     "sha256": "3750cd0585f2125220756b3a9732ac07549ea11b8153a9be0a168112ce6bd2db",
+     "label": "filled"
+    },
+    "1366-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 804,
+     "barTop": 723,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-1366-long.png",
+     "sha256": "a4837f65f7b098ec8399fa1136770961eb0862f0abc407fd71abcdaa504b8adf",
+     "label": "long"
+    },
+    "1366-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-1366-invalid.png",
+     "sha256": "985dde328b960e6d1f58d01c38cd30e33694c8e4a5078dac7f239a3feee80a19",
+     "label": "invalid"
+    },
+    "1366-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-1366-focus.png",
+     "sha256": "825fcd5369d8245617910fb8b782dca332dea86a99d40ebcc714603e23594b36",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "390-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1354,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-practice-390-blank.png",
+     "sha256": "f9805154bf0cac2b94483c11b9ddf04ac3f5dee9170f8c3885d705dce4b421ee",
+     "label": "blank"
+    },
+    "390-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 686,
+     "barTop": 708,
+     "viewport": 844,
+     "scrollY": 668,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-390-filled.png",
+     "sha256": "2ab73cbb6b74d940f4b1beeef50d5cdfa5ea8388be85fed41add0d344328d35f",
+     "label": "filled"
+    },
+    "390-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1498,
+     "barTop": 770,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-practice-390-long.png",
+     "sha256": "02ecc8fc799aff76c18bfbbda8feaa24405a686d1429035f10136d09d173dc03",
+     "label": "long"
+    },
+    "390-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1354,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-390-invalid.png",
+     "sha256": "425f365a0635e963055fecf1b77abc8afc479c008cb0b1eacb68e0c302ac6e13",
+     "label": "invalid"
+    },
+    "390-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1354,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "abc",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "format",
+       "text": "金额格式有误"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-practice-390-focus.png",
+     "sha256": "5567d1477260dd1b5acfdb87c77028272ea7789dc4dc50bea60173b65e4a7584",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "1366-offset": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "500",
+      "600",
+      "200",
+      "100",
+      "50",
+      "50"
+     ],
+     "badges": [
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 50.00"
+      }
+     ],
+     "totals": {
+      "debit": "750.00",
+      "credit": "750.00",
+      "diff": "0.00",
+      "diffState": "offset",
+      "hint": "整体差额为 0，但仍有未平衡的分录。"
+     },
+     "shot": "visual-practice-1366-offset.png",
+     "sha256": "cc3d2c4856576c8e3b2fdac85d9b4b7e7a68882932d366a3f71986598849217d",
+     "label": "offset"
+    }
+   },
+   "amounts": {
+    "empty": {
+     "debitValue": "",
+     "creditValue": "",
+     "accepted": [
+      "",
+      ""
+     ],
+     "widgetType": "text",
+     "badgeState": "empty",
+     "badgeText": "借贷未填写",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "empty",
+     "hint": "尚未填写金额。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "debit-only": {
+     "debitValue": "600",
+     "creditValue": "",
+     "accepted": [
+      "600",
+      ""
+     ],
+     "widgetType": "text",
+     "badgeState": "partial",
+     "badgeText": "仅填借方 600.00",
+     "debit": "600.00",
+     "credit": "0.00",
+     "diff": "600.00",
+     "diffState": "incomplete",
+     "hint": "尚有 3 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "credit-only": {
+     "debitValue": "",
+     "creditValue": "600",
+     "accepted": [
+      "",
+      "600"
+     ],
+     "widgetType": "text",
+     "badgeState": "partial",
+     "badgeText": "仅填贷方 600.00",
+     "debit": "0.00",
+     "credit": "600.00",
+     "diff": "600.00",
+     "diffState": "incomplete",
+     "hint": "尚有 3 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "integer": {
+     "debitValue": "600",
+     "creditValue": "600",
+     "accepted": [
+      "600",
+      "600"
+     ],
+     "widgetType": "text",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 600.00",
+     "debit": "600.00",
+     "credit": "600.00",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "two-decimals": {
+     "debitValue": "600.25",
+     "creditValue": "600.25",
+     "accepted": [
+      "600.25",
+      "600.25"
+     ],
+     "widgetType": "text",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 600.25",
+     "debit": "600.25",
+     "credit": "600.25",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "precision": {
+     "debitValue": "0.10",
+     "creditValue": "0.20",
+     "accepted": [
+      "0.10",
+      "0.20"
+     ],
+     "widgetType": "text",
+     "badgeState": "unbalanced",
+     "badgeText": "差额 0.10",
+     "debit": "0.10",
+     "credit": "0.20",
+     "diff": "0.10",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "zero": {
+     "debitValue": "0",
+     "creditValue": "0",
+     "accepted": [
+      "0",
+      "0"
+     ],
+     "widgetType": "text",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "negative": {
+     "debitValue": "-600",
+     "creditValue": "-600",
+     "accepted": [
+      "-600",
+      "-600"
+     ],
+     "widgetType": "text",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "letters": {
+     "debitValue": "abc",
+     "creditValue": "600",
+     "accepted": [
+      "abc",
+      "600"
+     ],
+     "widgetType": "text",
+     "badgeState": "format",
+     "badgeText": "金额格式有误",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "format",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "three-decimals": {
+     "debitValue": "600.255",
+     "creditValue": "600.255",
+     "accepted": [
+      "600.255",
+      "600.255"
+     ],
+     "widgetType": "text",
+     "badgeState": "scale",
+     "badgeText": "小数位超出两位",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "scale",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "scientific": {
+     "debitValue": "1e3",
+     "creditValue": "1e3",
+     "accepted": [
+      "1e3",
+      "1e3"
+     ],
+     "widgetType": "text",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 1000.00",
+     "debit": "1000.00",
+     "credit": "1000.00",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "thousands": {
+     "debitValue": "1,234.50",
+     "creditValue": "1,234.50",
+     "accepted": [
+      "1,234.50",
+      "1,234.50"
+     ],
+     "widgetType": "text",
+     "badgeState": "format",
+     "badgeText": "金额格式有误",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "format",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "max": {
+     "debitValue": "99999999.99",
+     "creditValue": "99999999.99",
+     "accepted": [
+      "99999999.99",
+      "99999999.99"
+     ],
+     "widgetType": "text",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 99999999.99",
+     "debit": "99999999.99",
+     "credit": "99999999.99",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "over-max": {
+     "debitValue": "100000000",
+     "creditValue": "100000000",
+     "accepted": [
+      "100000000",
+      "100000000"
+     ],
+     "widgetType": "text",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "offset": {
+     "badges": [
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 50.00"
+      }
+     ],
+     "diff": "0.00",
+     "diffState": "offset",
+     "hint": "整体差额为 0，但仍有未平衡的分录。"
+    }
+   },
+   "payload": {
+    "before": [
+     [
+      "csrfmiddlewaretoken",
+      "Ddj3trvSOXn0FkNm9yCCAMGHI85uXiHPvui9jMDq9NzCDotpTBSEhLdBJLpuNfFe"
+     ],
+     [
+      "revision",
+      "2"
+     ],
+     [
+      "A01-01-memo",
+      ""
+     ],
+     [
+      "A01-01-debit_account",
+      "6602"
+     ],
+     [
+      "A01-01-debit_amount",
+      ""
+     ],
+     [
+      "A01-01-credit_account",
+      "1002"
+     ],
+     [
+      "A01-01-credit_amount",
+      ""
+     ],
+     [
+      "A01-02-memo",
+      ""
+     ],
+     [
+      "A01-02-debit_account",
+      "1002"
+     ],
+     [
+      "A01-02-debit_amount",
+      ""
+     ],
+     [
+      "A01-02-credit_account",
+      "6001"
+     ],
+     [
+      "A01-02-credit_amount",
+      ""
+     ],
+     [
+      "A01-03-memo",
+      ""
+     ],
+     [
+      "A01-03-debit_account",
+      "1001"
+     ],
+     [
+      "A01-03-debit_amount",
+      ""
+     ],
+     [
+      "A01-03-credit_account",
+      "1002"
+     ],
+     [
+      "A01-03-credit_amount",
+      ""
+     ]
+    ],
+    "after": [
+     [
+      "csrfmiddlewaretoken",
+      "Ddj3trvSOXn0FkNm9yCCAMGHI85uXiHPvui9jMDq9NzCDotpTBSEhLdBJLpuNfFe"
+     ],
+     [
+      "revision",
+      "2"
+     ],
+     [
+      "A01-01-memo",
+      ""
+     ],
+     [
+      "A01-01-debit_account",
+      "6602"
+     ],
+     [
+      "A01-01-debit_amount",
+      "500"
+     ],
+     [
+      "A01-01-credit_account",
+      "1002"
+     ],
+     [
+      "A01-01-credit_amount",
+      "600"
+     ],
+     [
+      "A01-02-memo",
+      ""
+     ],
+     [
+      "A01-02-debit_account",
+      "1002"
+     ],
+     [
+      "A01-02-debit_amount",
+      "200"
+     ],
+     [
+      "A01-02-credit_account",
+      "6001"
+     ],
+     [
+      "A01-02-credit_amount",
+      "100"
+     ],
+     [
+      "A01-03-memo",
+      ""
+     ],
+     [
+      "A01-03-debit_account",
+      "1001"
+     ],
+     [
+      "A01-03-debit_amount",
+      "50"
+     ],
+     [
+      "A01-03-credit_account",
+      "1002"
+     ],
+     [
+      "A01-03-credit_amount",
+      "50"
+     ]
+    ],
+    "same_keys": true,
+    "derived_keys": []
+   },
+   "path": "/practice/8/edit/"
+  },
+  "task": {
+   "entry": "task",
+   "viewports": {
+    "1920-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-task-1920-blank.png",
+     "sha256": "12be5f8f12a5b42d79ee1ee5feaa13a7e1917ee3c40abaa9a67aaa7e5067c583",
+     "label": "blank"
+    },
+    "1920-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-1920-filled.png",
+     "sha256": "f374bb3272f71559ddc2e154bfaf479e62fde45ab64439350edc45ce57f4ab92",
+     "label": "filled"
+    },
+    "1920-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-1920-long.png",
+     "sha256": "4881d323611602977df6b2dbf9ccbcff4cf5ba1cbcc8c6a1cf84b2365bfc8656",
+     "label": "long"
+    },
+    "1920-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-1920-invalid.png",
+     "sha256": "372734a6a6dbc93b3f173b7141c968d4125089c4a841043b10f4334ce8f32052",
+     "label": "invalid"
+    },
+    "1920-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 798,
+     "viewport": 1080,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-1920-focus.png",
+     "sha256": "8a55ad3225834edcd6e23072f1d8dad76ddb37ac46ee529e9bfd0cc294324c6c",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "1366-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-task-1366-blank.png",
+     "sha256": "5ed3f1370ce16d26f0f2d425c23f1325b2add463c9578c814765065f3aad6942",
+     "label": "blank"
+    },
+    "1366-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 657,
+     "barTop": 679,
+     "viewport": 768,
+     "scrollY": 119,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-1366-filled.png",
+     "sha256": "ebeef5662680794ab521d4ed491f2fc70a55674813aaec72893366f812a2bc29",
+     "label": "filled"
+    },
+    "1366-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 804,
+     "barTop": 723,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-1366-long.png",
+     "sha256": "9d0896b19de2578a3addfccf1dac8845c839468ea06c50ce9549e378359dc183",
+     "label": "long"
+    },
+    "1366-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-1366-invalid.png",
+     "sha256": "3863462ebc8e61baf9a71db3c7c8487c17df809c33e50cef8a598cff6ff616a4",
+     "label": "invalid"
+    },
+    "1366-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-1366-focus.png",
+     "sha256": "837e54d622d17f472261a4449cce1f834e5e7fc96b26df1c56c62f196a40febc",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "390-blank": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1374,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "empty",
+      "hint": "尚未填写金额。"
+     },
+     "shot": "visual-task-390-blank.png",
+     "sha256": "33acaf4c7e73bf850a7f3f0fad843b98c28f75fc3a572a7a0a282abf0965f309",
+     "label": "blank"
+    },
+    "390-filled": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 686,
+     "barTop": 708,
+     "viewport": 844,
+     "scrollY": 688,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-390-filled.png",
+     "sha256": "5ed1d23a418433e8fb21ad0d5e709d655ebee02f8eea3148d40205c086dd3317",
+     "label": "filled"
+    },
+    "390-long": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1518,
+     "barTop": 770,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.00",
+      "600.00",
+      "2000.00",
+      "2000.00",
+      "500.00",
+      "500.00"
+     ],
+     "badges": [
+      {
+       "state": "balanced",
+       "text": "借贷平衡 600.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 2000.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 500.00"
+      }
+     ],
+     "totals": {
+      "debit": "3100.00",
+      "credit": "3100.00",
+      "diff": "0.00",
+      "diffState": "balanced",
+      "hint": ""
+     },
+     "shot": "visual-task-390-long.png",
+     "sha256": "74ce59107170fbb8d9d5f8ef7e0027ed8c276cc185776773ba9cca252a7196e4",
+     "label": "long"
+    },
+    "390-invalid": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1374,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-390-invalid.png",
+     "sha256": "0be1af2d7bf0fdd56557ff2336d51098e9583d196eb93abce3005f54ae2a0a0c",
+     "label": "invalid"
+    },
+    "390-focus": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 1374,
+     "barTop": 748,
+     "viewport": 844,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "600.255",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "badges": [
+      {
+       "state": "scale",
+       "text": "小数位超出两位"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      },
+      {
+       "state": "empty",
+       "text": "借贷未填写"
+      }
+     ],
+     "totals": {
+      "debit": "—",
+      "credit": "—",
+      "diff": "—",
+      "diffState": "invalid",
+      "hint": "存在无效金额，合计暂不可用。"
+     },
+     "shot": "visual-task-390-focus.png",
+     "sha256": "5704ef27feb1e4c3809b1f01dd98277bb5036a5c587d8fb795c9ca743193bb3e",
+     "label": "focus",
+     "focusRing": {
+      "name": "A01-01-debit_amount",
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "focusVisible": true
+     }
+    },
+    "1366-offset": {
+     "overflow": 0,
+     "barPosition": "sticky",
+     "lastFieldBottom": 776,
+     "barTop": 708,
+     "viewport": 768,
+     "scrollY": 0,
+     "clipped": [],
+     "overflowing": [],
+     "inputs": 15,
+     "visible": 15,
+     "h1": "A01 凭证录入",
+     "h1count": 1,
+     "values": [
+      "500",
+      "600",
+      "200",
+      "100",
+      "50",
+      "50"
+     ],
+     "badges": [
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 50.00"
+      }
+     ],
+     "totals": {
+      "debit": "750.00",
+      "credit": "750.00",
+      "diff": "0.00",
+      "diffState": "offset",
+      "hint": "整体差额为 0，但仍有未平衡的分录。"
+     },
+     "shot": "visual-task-1366-offset.png",
+     "sha256": "c1e06756ace8c174acba2342b812791f21a98944ad2b14b2566ec531131c69e7",
+     "label": "offset"
+    }
+   },
+   "amounts": {
+    "empty": {
+     "debitValue": "",
+     "creditValue": "",
+     "accepted": [
+      "",
+      ""
+     ],
+     "widgetType": "number",
+     "badgeState": "empty",
+     "badgeText": "借贷未填写",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "empty",
+     "hint": "尚未填写金额。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "debit-only": {
+     "debitValue": "600",
+     "creditValue": "",
+     "accepted": [
+      "600",
+      ""
+     ],
+     "widgetType": "number",
+     "badgeState": "partial",
+     "badgeText": "仅填借方 600.00",
+     "debit": "600.00",
+     "credit": "0.00",
+     "diff": "600.00",
+     "diffState": "incomplete",
+     "hint": "尚有 3 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "credit-only": {
+     "debitValue": "",
+     "creditValue": "600",
+     "accepted": [
+      "",
+      "600"
+     ],
+     "widgetType": "number",
+     "badgeState": "partial",
+     "badgeText": "仅填贷方 600.00",
+     "debit": "0.00",
+     "credit": "600.00",
+     "diff": "600.00",
+     "diffState": "incomplete",
+     "hint": "尚有 3 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "integer": {
+     "debitValue": "600",
+     "creditValue": "600",
+     "accepted": [
+      "600",
+      "600"
+     ],
+     "widgetType": "number",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 600.00",
+     "debit": "600.00",
+     "credit": "600.00",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "two-decimals": {
+     "debitValue": "600.25",
+     "creditValue": "600.25",
+     "accepted": [
+      "600.25",
+      "600.25"
+     ],
+     "widgetType": "number",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 600.25",
+     "debit": "600.25",
+     "credit": "600.25",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "precision": {
+     "debitValue": "0.10",
+     "creditValue": "0.20",
+     "accepted": [
+      "0.10",
+      "0.20"
+     ],
+     "widgetType": "number",
+     "badgeState": "unbalanced",
+     "badgeText": "差额 0.10",
+     "debit": "0.10",
+     "credit": "0.20",
+     "diff": "0.10",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "zero": {
+     "debitValue": "0",
+     "creditValue": "0",
+     "accepted": [
+      "0",
+      "0"
+     ],
+     "widgetType": "number",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "negative": {
+     "debitValue": "-600",
+     "creditValue": "-600",
+     "accepted": [
+      "-600",
+      "-600"
+     ],
+     "widgetType": "number",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "letters": {
+     "debitValue": "",
+     "creditValue": "600",
+     "accepted": [
+      "",
+      "600"
+     ],
+     "widgetType": "number",
+     "badgeState": "partial",
+     "badgeText": "仅填贷方 600.00",
+     "debit": "0.00",
+     "credit": "600.00",
+     "diff": "600.00",
+     "diffState": "incomplete",
+     "hint": "尚有 3 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      true,
+      false
+     ]
+    },
+    "three-decimals": {
+     "debitValue": "600.255",
+     "creditValue": "600.255",
+     "accepted": [
+      "600.255",
+      "600.255"
+     ],
+     "widgetType": "number",
+     "badgeState": "scale",
+     "badgeText": "小数位超出两位",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "scale",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "scientific": {
+     "debitValue": "1e3",
+     "creditValue": "1e3",
+     "accepted": [
+      "1e3",
+      "1e3"
+     ],
+     "widgetType": "number",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 1000.00",
+     "debit": "1000.00",
+     "credit": "1000.00",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "thousands": {
+     "debitValue": "",
+     "creditValue": "",
+     "accepted": [
+      "",
+      ""
+     ],
+     "widgetType": "number",
+     "badgeState": "empty",
+     "badgeText": "借贷未填写",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "empty",
+     "hint": "尚未填写金额。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      true,
+      true
+     ]
+    },
+    "max": {
+     "debitValue": "99999999.99",
+     "creditValue": "99999999.99",
+     "accepted": [
+      "99999999.99",
+      "99999999.99"
+     ],
+     "widgetType": "number",
+     "badgeState": "balanced",
+     "badgeText": "借贷平衡 99999999.99",
+     "debit": "99999999.99",
+     "credit": "99999999.99",
+     "diff": "0.00",
+     "diffState": "incomplete",
+     "hint": "尚有 2 笔业务未填写完整。",
+     "ariaInvalid": null,
+     "errorFlag": null,
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "over-max": {
+     "debitValue": "100000000",
+     "creditValue": "100000000",
+     "accepted": [
+      "100000000",
+      "100000000"
+     ],
+     "widgetType": "number",
+     "badgeState": "range",
+     "badgeText": "金额须在 0.01 至 99,999,999.99 之间",
+     "debit": "—",
+     "credit": "—",
+     "diff": "—",
+     "diffState": "invalid",
+     "hint": "存在无效金额，合计暂不可用。",
+     "ariaInvalid": "true",
+     "errorFlag": "range",
+     "inputKept": true,
+     "widgetRejected": [
+      false,
+      false
+     ]
+    },
+    "offset": {
+     "badges": [
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "unbalanced",
+       "text": "差额 100.00"
+      },
+      {
+       "state": "balanced",
+       "text": "借贷平衡 50.00"
+      }
+     ],
+     "diff": "0.00",
+     "diffState": "offset",
+     "hint": "整体差额为 0，但仍有未平衡的分录。"
+    }
+   },
+   "payload": {
+    "before": [
+     [
+      "csrfmiddlewaretoken",
+      "ipG9G5X4fpy9PbHhe7PcFFciGFemFqgIaGFfwq5CAfKLNfnkYa5emEJcHiymvne7"
+     ],
+     [
+      "revision",
+      "0"
+     ],
+     [
+      "draft_version",
+      "1"
+     ],
+     [
+      "A01-01-memo",
+      ""
+     ],
+     [
+      "A01-01-debit_account",
+      "6602"
+     ],
+     [
+      "A01-01-debit_amount",
+      ""
+     ],
+     [
+      "A01-01-credit_account",
+      "1002"
+     ],
+     [
+      "A01-01-credit_amount",
+      ""
+     ],
+     [
+      "A01-02-memo",
+      ""
+     ],
+     [
+      "A01-02-debit_account",
+      ""
+     ],
+     [
+      "A01-02-debit_amount",
+      ""
+     ],
+     [
+      "A01-02-credit_account",
+      ""
+     ],
+     [
+      "A01-02-credit_amount",
+      ""
+     ],
+     [
+      "A01-03-memo",
+      ""
+     ],
+     [
+      "A01-03-debit_account",
+      ""
+     ],
+     [
+      "A01-03-debit_amount",
+      ""
+     ],
+     [
+      "A01-03-credit_account",
+      ""
+     ],
+     [
+      "A01-03-credit_amount",
+      ""
+     ]
+    ],
+    "after": [
+     [
+      "csrfmiddlewaretoken",
+      "ipG9G5X4fpy9PbHhe7PcFFciGFemFqgIaGFfwq5CAfKLNfnkYa5emEJcHiymvne7"
+     ],
+     [
+      "revision",
+      "0"
+     ],
+     [
+      "draft_version",
+      "1"
+     ],
+     [
+      "A01-01-memo",
+      ""
+     ],
+     [
+      "A01-01-debit_account",
+      "6602"
+     ],
+     [
+      "A01-01-debit_amount",
+      "500"
+     ],
+     [
+      "A01-01-credit_account",
+      "1002"
+     ],
+     [
+      "A01-01-credit_amount",
+      "600"
+     ],
+     [
+      "A01-02-memo",
+      ""
+     ],
+     [
+      "A01-02-debit_account",
+      ""
+     ],
+     [
+      "A01-02-debit_amount",
+      "200"
+     ],
+     [
+      "A01-02-credit_account",
+      ""
+     ],
+     [
+      "A01-02-credit_amount",
+      "100"
+     ],
+     [
+      "A01-03-memo",
+      ""
+     ],
+     [
+      "A01-03-debit_account",
+      ""
+     ],
+     [
+      "A01-03-debit_amount",
+      "50"
+     ],
+     [
+      "A01-03-credit_account",
+      ""
+     ],
+     [
+      "A01-03-credit_amount",
+      "50"
+     ]
+    ],
+    "same_keys": true,
+    "derived_keys": []
+   },
+   "path": "/tasks/1/vouchers/"
+  }
+ },
+ "failures": []
+}

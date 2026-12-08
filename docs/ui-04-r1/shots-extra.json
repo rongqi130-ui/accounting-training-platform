@@ -1,0 +1,46 @@
+[
+ {
+  "title": "A01 评分结果 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "A01 评分结果",
+  "bodyH": 2615,
+  "out": "after-result-full-score-1920x1080.png",
+  "path": "/practice/6/result/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "A01 评分结果 · 自主实训",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "A01 评分结果",
+  "bodyH": 2695,
+  "out": "after-result-partial-1920x1080.png",
+  "path": "/practice/4/result/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "历史成绩 · 自主实训",
+  "scrollWidth": 1366,
+  "innerWidth": 1366,
+  "overflowX": false,
+  "h1": "历史成绩",
+  "bodyH": 768,
+  "out": "after-history-1366x768.png",
+  "path": "/practice/history/",
+  "viewport": "1366x768"
+ },
+ {
+  "title": "错题记录 · 自主实训",
+  "scrollWidth": 1366,
+  "innerWidth": 1366,
+  "overflowX": false,
+  "h1": "错题记录",
+  "bodyH": 768,
+  "out": "after-mistakes-1366x768.png",
+  "path": "/practice/mistakes/",
+  "viewport": "1366x768"
+ }
+]

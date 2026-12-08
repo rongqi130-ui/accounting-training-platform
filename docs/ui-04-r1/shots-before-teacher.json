@@ -1,0 +1,35 @@
+[
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 1920,
+  "innerWidth": 1920,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 2112,
+  "out": "before-teacher-scoring-test-1920x1080.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "1920x1080"
+ },
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 1366,
+  "innerWidth": 1366,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 2112,
+  "out": "before-teacher-scoring-test-1366x768.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "1366x768"
+ },
+ {
+  "title": "教师评分测试 · UI-04-R1 评分展示案例",
+  "scrollWidth": 390,
+  "innerWidth": 390,
+  "overflowX": false,
+  "h1": "教师评分测试",
+  "bodyH": 4086,
+  "out": "before-teacher-scoring-test-390x844.png",
+  "path": "/resources/3/editor/scoring/test/",
+  "viewport": "390x844"
+ }
+]

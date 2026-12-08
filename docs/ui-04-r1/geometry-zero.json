@@ -1,0 +1,74 @@
+[
+ {
+  "viewport": 1920,
+  "docWidth": 1920,
+  "overflowX": false,
+  "regions": 1,
+  "region": {
+   "x": 383,
+   "w": 1153,
+   "scrollW": 1151,
+   "clientW": 1151,
+   "scrolls": false,
+   "role": "region",
+   "tabindex": "0",
+   "label": "评分明细"
+  },
+  "table": {
+   "w": 1151,
+   "layout": "fixed",
+   "minWidth": "928px"
+  },
+  "columns": [
+   {
+    "t": "评分对象",
+    "x": 384,
+    "w": 196
+   },
+   {
+    "t": "检查项",
+    "x": 580,
+    "w": 196
+   },
+   {
+    "t": "你的答案",
+    "x": 776,
+    "w": 173
+   },
+   {
+    "t": "参考答案",
+    "x": 948,
+    "w": 173
+   },
+   {
+    "t": "得分",
+    "x": 1121,
+    "w": 120
+   },
+   {
+    "t": "知识点解析",
+    "x": 1241,
+    "w": 294
+   }
+  ],
+  "rowCount": 3,
+  "allRows": 3,
+  "segments": 1,
+  "objectCells": 3,
+  "nonEmptyObjects": 1,
+  "reasonLabels": 3,
+  "scoreBadges": 3,
+  "explanations": [
+   "办公费用计入管理费用，银行付款减少银行存款。",
+   "办公费用计入管理费用，银行付款减少银行存款。",
+   "办公费用计入管理费用，银行付款减少银行存款。"
+  ],
+  "explanationChars": 66,
+  "cellOverflow": 0,
+  "maxRowHeight": 129,
+  "tabFocusable": true,
+  "path": "/resources/6/editor/scoring/test/",
+  "label": "zero-weight",
+  "width": 1920
+ }
+]

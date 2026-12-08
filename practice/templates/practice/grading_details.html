@@ -1,12 +1,39 @@
-{% for item in details %}
-<details>
-  <summary>{{ item.label }} · {{ item.score }} / {{ item.maximum }} 分</summary>
-  <dl>
-    <dt>对应经济业务</dt><dd>{{ item.business }}</dd>
-    <dt>你的答案</dt><dd>{{ item.student|default:"未填写" }}</dd>
-    <dt>参考答案</dt><dd>{{ item.reference }}</dd>
-    {% if item.reason %}<dt>扣分原因</dt><dd>{{ item.reason }}</dd>{% endif %}
-    <dt>知识点解析</dt><dd>{{ item.explanation }}</dd>
-  </dl>
-</details>
-{% endfor %}
+{% if details %}
+<div class="sp-grading">
+  <div class="spg-table" role="region" aria-label="{{ grading_label|default:'评分明细' }}" tabindex="0">
+    <table>
+      <colgroup>
+        <col class="spg-col-object"><col class="spg-col-label"><col class="spg-col-answer">
+        <col class="spg-col-answer"><col class="spg-col-score"><col class="spg-col-explanation">
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">评分对象</th>
+          <th scope="col">检查项</th>
+          <th scope="col">你的答案</th>
+          <th scope="col">参考答案</th>
+          <th scope="col">得分</th>
+          <th scope="col">知识点解析</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in details %}
+        <tr{% ifchanged item.business %} class="spg-row--start"{% endifchanged %}>
+          <td class="spg-object">{% ifchanged item.business %}{{ item.business|default:"未分类评分项" }}{% endifchanged %}</td>
+          <th class="spg-label" scope="row">
+            {{ item.label }}
+            {% if item.reason %}<span class="spg-reason"><span class="spg-reason-label">扣分原因</span>{{ item.reason }}</span>{% endif %}
+          </th>
+          <td class="spg-answer">{{ item.student|default:"未填写" }}</td>
+          <td class="spg-answer">{{ item.reference|default:"—" }}</td>
+          <td class="spg-score-cell"><span class="spg-score">{{ item.score }} / {{ item.maximum }}</span></td>
+          <td class="spg-explanation">{{ item.explanation|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<p class="sp-grading spg-empty">没有可显示的评分明细。</p>
+{% endif %}

@@ -1,56 +1,117 @@
 {% extends "teaching/base.html" %}
 {% block title %}{{ attempt.case.code }} 评分结果 · 自主实训{% endblock %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}{% include "practice/grading_details.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with nav_active="history" practice_page="result" %}{% endblock %}
 {% block content %}
-<div class="hero">
-  <div>
+<header class="wb-toolbar sp-toolbar">
+  <div class="wb-heading sp-heading">
+    <nav class="sp-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><a href="{% url 'practice:history' %}">历史成绩</a><span aria-hidden="true">/</span><span aria-current="page">{{ attempt.case.code }} 评分结果</span>
+    </nav>
     <h1>{{ attempt.case.code }} 评分结果</h1>
-    <p>个人账套 #{{ attempt.pk }} · {{ attempt.completed_at|date:"Y-m-d H:i" }} · 自主实训成绩</p>
+    <span class="wb-status sp-score">{{ attempt.score }} / 100 分</span>
   </div>
-  <span class="status status--approved">{{ attempt.score }} / 100 分</span>
+  <div class="wb-toolbar-actions">
+    {% if attempt.score < 100 %}<a class="wb-button" href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a>{% endif %}
+    <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
+    {% if pending %}
+    <a class="wb-button wb-button--primary" href="{% url 'practice:edit' pending.pk %}">继续实训</a>
+    {% else %}
+    <form class="sp-inline-form" method="post" action="{% url 'practice:start' attempt.case_id %}">
+      {% csrf_token %}<button class="wb-button wb-button--primary" type="submit">再练一次</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+<div class="wb-summary sp-summary" id="practice-summary" role="group" aria-label="评分总览">
+  <div><span>得分</span><strong>{{ attempt.score }} / 100</strong></div>
+  <div><span>评分项</span><strong>{{ attempt.grading.items|length }}</strong></div>
+  <div><span>参考分录</span><strong>{{ attempt.grading.entries|length }}</strong></div>
+  <div><span>提交时间</span><strong>{{ attempt.completed_at|date:"Y-m-d H:i" }}</strong></div>
 </div>
-<nav class="jump-nav" aria-label="评分结果操作">
-  <a class="button secondary" href="{% url 'practice:history' %}">查看历史记录</a>
-  {% if attempt.score < 100 %}
-  <a href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a>
-  {% endif %}
-  {% if pending %}
-  <a class="button" href="{% url 'practice:edit' pending.pk %}">继续实训</a>
-  {% else %}
-  <form method="post" action="{% url 'practice:start' attempt.case_id %}">
-    {% csrf_token %}<button type="submit">再练一次</button>
-  </form>
-  {% endif %}
-</nav>
-<section>
-  <h2>评分明细</h2>
-  <div class="grid">
-    {% for item in attempt.grading.items %}
-    <div class="class-card"><span>{{ item.label }}</span><span>{{ item.score }} / {{ item.maximum }}</span></div>
-    {% endfor %}
+<section class="wb-section sp-section" id="practice-items" aria-labelledby="practice-items-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-items-heading">评分明细</h2>
+      <p class="sp-section-note">摘要按是否填写计分。凭证科目和金额、科目发生额和余额按参考结果核对。</p>
+    </div>
   </div>
-  <p class="meta">摘要按是否填写计分。凭证科目和金额、科目发生额和余额按参考结果核对。</p>
+  <div class="scroll-table wb-table sp-table sp-table--items" role="region" aria-label="评分明细" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">评分项目</th><th scope="col">得分</th><th scope="col">满分</th><th scope="col">达成率</th></tr></thead>
+      <tbody>
+        {% for item in attempt.grading.items %}
+        <tr>
+          <th scope="row">{{ item.label }}</th>
+          <td class="wb-mono">{{ item.score }}</td>
+          <td class="wb-mono">{{ item.maximum }}</td>
+          <td class="sp-score-cell">
+            {% if item.maximum > 0 %}<span class="sp-meter"><span class="sp-meter-track"><span class="sp-meter-fill" style="width:{% widthratio item.score item.maximum 100 %}%"></span></span><span class="sp-meter-value">{% widthratio item.score item.maximum 100 %}%</span></span>{% else %}<span class="sp-meter-value">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
-<section>
-  <h2>参考分录与得分</h2>
-  <div class="scroll-table" role="region" aria-label="参考分录" tabindex="0">
-  <table>
-    <thead><tr><th scope="col">单据</th><th scope="col">借方</th><th scope="col">贷方</th><th scope="col">金额（元）</th><th scope="col">得分</th></tr></thead>
-    <tbody>
-      {% for entry in attempt.grading.entries %}
-      <tr><th scope="row">{{ entry.code }}</th><td>{{ entry.debit }}</td><td>{{ entry.credit }}</td>
-          <td>{{ entry.amount|floatformat:"2g" }}</td><td>{{ entry.points }} / 15</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<section class="wb-section sp-section" id="practice-entries" aria-labelledby="practice-entries-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-entries-heading">参考分录与得分</h2>
+      <p class="sp-section-note">每张凭证按借方科目、贷方科目和金额三项核对，单项满分 5 分。</p>
+    </div>
   </div>
-  <details>
+  <div class="scroll-table wb-table sp-table sp-table--entries" role="region" aria-label="参考分录" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">单据</th><th scope="col">借方</th><th scope="col">贷方</th><th scope="col">金额（元）</th><th scope="col">得分</th></tr></thead>
+      <tbody>
+        {% for entry in attempt.grading.entries %}
+        <tr>
+          <th scope="row">{{ entry.code }}</th>
+          <td>{{ entry.debit }}</td>
+          <td>{{ entry.credit }}</td>
+          <td class="wb-mono">{{ entry.amount|floatformat:"2g" }}</td>
+          <td><span class="wb-status sp-score">{{ entry.points }} / 15</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <details class="sp-subtable">
     <summary>各科目发生额与余额得分</summary>
-    <ul>{% for account in attempt.grading.accounts %}<li>{{ account.name }}：{{ account.points }} / 6</li>{% endfor %}</ul>
+    <div class="scroll-table wb-table sp-table sp-table--accounts">
+      <table>
+        <thead><tr><th scope="col">科目</th><th scope="col">得分</th><th scope="col">满分</th></tr></thead>
+        <tbody>
+          {% for account in attempt.grading.accounts %}
+          <tr>
+            <th scope="row">{{ account.name }}</th>
+            <td class="wb-mono">{{ account.points }}</td>
+            <td class="wb-mono">6</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </details>
 </section>
-<section>
-  <h2>逐项答案与解析</h2>
+<section class="wb-section sp-section" id="practice-details" aria-labelledby="practice-details-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-details-heading">逐项答案与解析</h2>
+      <p class="sp-section-note">逐行列出每个检查项的评分对象、你的答案、参考答案、扣分原因和知识点解析，顺序与评分载荷一致。</p>
+    </div>
+  </div>
   {% include "practice/grading_details.html" %}
 </section>
-{% include "basic_accounting/report_content.html" %}
+<section class="wb-section sp-section" id="practice-reports" aria-labelledby="practice-reports-heading">
+  <div class="wb-section-heading">
+    <div>
+      <h2 id="practice-reports-heading">账簿与报表</h2>
+      <p class="sp-section-note">按本次提交的凭证和期初余额生成的记账凭证、总账与报表。</p>
+    </div>
+  </div>
+  <div class="sp-report">{% include "basic_accounting/report_content.html" %}</div>
+</section>
 {% endblock %}

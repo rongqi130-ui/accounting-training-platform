@@ -1,0 +1,20 @@
+[
+ {
+  "isRegion": true,
+  "tag": "DIV",
+  "outline": "solid 2px rgb(46, 79, 163)",
+  "focusVisible": true,
+  "path": "/practice/31/result/",
+  "presses": 22,
+  "out": "focus-result-1920x1080.png"
+ },
+ {
+  "isRegion": true,
+  "tag": "DIV",
+  "outline": "solid 2px rgb(46, 79, 163)",
+  "focusVisible": true,
+  "path": "/practice/mistakes/4/",
+  "presses": 15,
+  "out": "focus-mistake-detail-1920x1080.png"
+ }
+]

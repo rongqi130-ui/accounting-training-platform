@@ -1,5 +1,6 @@
 {% extends "teaching/base.html" %}
 {% block title %}教师评分测试 · {{ resource.title }}{% endblock %}
+{% block page_styles %}<style>{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block content %}
 <div class="page-heading">
   <a class="back-link" href="{% url 'resources:scoring' resource.pk %}">← 返回评分配置</a>

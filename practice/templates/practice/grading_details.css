@@ -1,0 +1,137 @@
+/* 公共评分明细样式片段：只作用于 .sp-grading，供学生成绩详情、错题详情与教师评分测试共用。
+   不依赖 dashboard.css 或 practice.css，可在仅加载 styles.css 的页面单独使用。 */
+.sp-grading {
+  --spg-paper: #fff;
+  --spg-divider: #e2e5eb;
+  --spg-strong-line: #cdd2dc;
+  --spg-subtle: #f1f2f6;
+  --spg-ink: #1a1b21;
+  --spg-muted: #444652;
+  --spg-radius: 4px;
+  --spg-mono: "Source Code Pro", Consolas, ui-monospace, monospace;
+  min-width: 0;
+  color: var(--spg-ink);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.spg-table {
+  overflow-x: auto;
+  border: 1px solid var(--spg-divider);
+  border-radius: var(--spg-radius);
+  background: var(--spg-paper);
+}
+
+.spg-table table {
+  width: 100%;
+  min-width: 58rem;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--spg-ink);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+}
+
+.spg-table th,
+.spg-table td {
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--spg-divider);
+  vertical-align: top;
+}
+
+.spg-table thead th {
+  border-bottom: 1px solid var(--spg-divider);
+  background: var(--spg-subtle);
+  color: var(--spg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.spg-table tbody tr:hover { background: var(--spg-subtle); }
+.spg-table tbody tr:last-child > th,
+.spg-table tbody tr:last-child > td { border-bottom: 0; }
+.spg-table tbody tr.spg-row--start > * { border-top: 1px solid var(--spg-strong-line); }
+.spg-table tbody tr.spg-row--start:first-child > * { border-top: 0; }
+
+/* 列宽由 colgroup 决定：表格为固定布局，避免长解析文本把其他列挤到最小宽度。
+   检查项列同时承载扣分原因，因此与评分对象列等宽，保证长原因可读。 */
+.spg-col-object { width: 17%; }
+.spg-col-label { width: 17%; }
+.spg-col-answer { width: 15%; }
+.spg-col-score { width: 7.5rem; }
+.spg-col-explanation { width: auto; }
+
+.spg-object {
+  color: var(--spg-muted);
+  overflow-wrap: anywhere;
+}
+
+.spg-label {
+  color: var(--spg-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.spg-answer {
+  color: var(--spg-muted);
+  overflow-wrap: anywhere;
+}
+
+.spg-explanation {
+  color: var(--spg-muted);
+  overflow-wrap: anywhere;
+}
+
+.spg-score-cell { white-space: nowrap; }
+
+.spg-score {
+  display: inline-flex;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #eaecef;
+  color: var(--spg-ink);
+  font: 400 11px/16px var(--spg-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spg-reason {
+  display: block;
+  margin-top: 2px;
+  color: #8b2a23;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.spg-reason-label {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.spg-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--spg-divider);
+  border-radius: var(--spg-radius);
+  background: var(--spg-paper);
+  color: var(--spg-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .spg-table table { min-width: 52rem; }
+}

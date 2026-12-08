@@ -283,7 +283,8 @@ class DynamicVoucherConcurrencyTests(TransactionTestCase):
 class DynamicVoucherMigrationTests(TransactionTestCase):
     def test_upgrade_preserves_prior_accounting_book_snapshot(self):
         old = ("teaching", "0005_accounting_book_snapshot")
-        new = ("teaching", "0006_dynamic_voucher")
+        # 迁移到当前最新，既验证 0005 之后的升级链，也让后续用例回到最新表结构。
+        new = ("teaching", "0007_dynamicvoucher_session_id")
         executor = MigrationExecutor(connection)
         executor.migrate([old])
         try:

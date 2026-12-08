@@ -215,6 +215,8 @@ class DynamicVoucher(models.Model):
     document_ids = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=5, choices=Status, default=Status.DRAFT)
     revision = models.PositiveIntegerField(default=0)
+    # 最近一次写入该凭证的编辑会话。只用于冲突归因与草稿归属，不参与授权判断。
+    session_id = models.UUIDField(null=True, blank=True, editable=False)
     request_key = models.UUIDField(editable=False)
     creation_fingerprint = models.CharField(max_length=64, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)

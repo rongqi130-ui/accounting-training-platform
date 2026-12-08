@@ -20,8 +20,26 @@ VOUCHER_FIELDS = {"number", "date", "business_id", "memo", "document_ids", "line
 LINE_FIELDS = {"account", "debit", "credit"}
 RESULT_HEADER = (
     "id", "book_id", "number", "date", "business_id", "memo", "document_ids",
-    "status", "revision", "created_at", "updated_at",
+    "status", "revision", "session_id", "created_at", "updated_at",
 )
+# 一份完整凭证远小于该上限：30 行分录加表头约 3 KB。上限只用于挡住异常输入。
+MAX_DRAFT_PAYLOAD_BYTES = 65536
+
+
+class VoucherConflict(ValidationError):
+    """修订号已过期。`current` 是服务器当前版本，供调用方安全恢复。"""
+
+    def __init__(self, message="凭证已更新，请重新加载后保存。", *, current=None):
+        super().__init__({"revision": ValidationError(message, code="voucher_conflict")})
+        self.current = current
+
+
+class VoucherLocked(ValidationError):
+    """已校验通过的凭证不允许被草稿保存或放弃操作静默改变状态。"""
+
+    def __init__(self, message="该凭证已校验通过，请先恢复为未完成状态再保存草稿。", *, current=None):
+        super().__init__({"status": ValidationError(message, code="voucher_locked")})
+        self.current = current
 
 
 def identifier(value):
@@ -35,6 +53,28 @@ def identifier(value):
 
 def ready_books(actor, book_id):
     return owned_books(actor).filter(pk=identifier(book_id), status=AccountingBook.Status.READY)
+
+
+def session_identifier(value):
+    """编辑会话标识只做归属记录，不参与授权；缺失时按无会话处理。"""
+    if value in (None, ""):
+        return None
+    session = identifier(value)
+    if session is None:
+        raise ValidationError({"session_id": "请提供有效的编辑会话标识。"})
+    return session
+
+
+def check_payload_size(payload):
+    lines = payload.get("lines")
+    if isinstance(lines, list) and len(lines) > MAX_ENTRY_ROWS:
+        raise ValidationError({"lines": f"凭证最多可录入 {MAX_ENTRY_ROWS} 行分录。"})
+    try:
+        size = len(json.dumps(payload, default=str, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError) as error:
+        raise ValidationError({"payload": "凭证输入格式无效。"}) from error
+    if size > MAX_DRAFT_PAYLOAD_BYTES:
+        raise ValidationError({"payload": f"凭证内容超过 {MAX_DRAFT_PAYLOAD_BYTES} 字节上限。"})
 
 
 def get_book(books):
@@ -177,6 +217,7 @@ def clean_lines(snapshot, rows, ready, errors):
 def clean_input(snapshot, payload, ready):
     if not isinstance(payload, dict) or payload.keys() - VOUCHER_FIELDS or type(ready) is not bool:
         raise ValidationError({"payload": "凭证输入格式无效。"})
+    check_payload_size(payload)
     errors = {}
     header = clean_header(snapshot, payload, ready, errors)
     lines = clean_lines(snapshot, payload.get("lines", []), ready, errors)
@@ -253,11 +294,12 @@ def write_voucher(books, operation):
     ))
 
 
-def create_voucher(actor, book_id, request_key, payload, *, ready=False):
+def create_voucher(actor, book_id, request_key, payload, *, ready=False, session_id=None):
     books = ready_books(actor, book_id)
     key = identifier(request_key)
     if key is None:
         raise ValidationError({"request_key": "请提供有效的创建请求标识。"})
+    session = session_identifier(session_id)
 
     def create(book):
         header, lines = clean_input(get_snapshot(book), payload, ready)
@@ -269,33 +311,130 @@ def create_voucher(actor, book_id, request_key, payload, *, ready=False):
                 raise ValidationError({"request_key": "此创建请求标识已用于不同的凭证内容。"})
             return voucher_result(book.vouchers, voucher.pk)
         ensure_number_available(book, header["number"])
-        voucher = book.vouchers.create(request_key=key, creation_fingerprint=fingerprint, **header)
+        voucher = book.vouchers.create(
+            request_key=key, creation_fingerprint=fingerprint, session_id=session, **header,
+        )
         replace_lines(voucher, lines)
         return voucher_result(book.vouchers, voucher.pk)
 
     return write_voucher(books, create)
 
 
-def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *, ready=False):
+def matches_saved(voucher, header, lines):
+    """判断服务器当前版本是否正是这份输入保存后的结果，用于重放确认。"""
+    if (voucher.number, voucher.date, voucher.business_id, voucher.memo,
+            list(voucher.document_ids), voucher.status) != (
+            header["number"], header["date"], header["business_id"], header["memo"],
+            header["document_ids"], header["status"]):
+        return False
+    stored = [(row.account_code, row.debit, row.credit) for row in voucher.lines.all()]
+    return stored == [(row["account_code"], row["debit"], row["credit"]) for row in lines]
+
+
+def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
+                   ready=False, session_id=None, replay=False, allow_downgrade=True):
+    """按修订号保存凭证。
+
+    `replay=True` 时，若服务器已接受同一份内容（修订号恰好多 1 且内容一致），
+    返回该结果而不是冲突，用于响应丢失后的重试。`allow_downgrade=False` 供自动
+    保存使用：已校验凭证不会被草稿保存静默退回未完成，须走 `reopen_voucher`。
+    """
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError({"revision": "请提供有效的凭证修订号。"})
+    session = session_identifier(session_id)
 
     def update(book):
         voucher = get_voucher(book, voucher_id)
-        conflict = ValidationError(
-            {"revision": ValidationError("凭证已更新，请重新加载后保存。", code="voucher_conflict")}
-        )
+        snapshot = get_snapshot(book)
         if voucher.revision != expected_revision:
-            raise conflict
-        header, lines = clean_input(get_snapshot(book), payload, ready)
+            if replay and voucher.revision == expected_revision + 1:
+                header, lines = clean_input(snapshot, payload, ready)
+                if matches_saved(voucher, header, lines):
+                    return voucher_result(book.vouchers, voucher.pk)
+            raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
+        if not allow_downgrade and not ready and voucher.status == DynamicVoucher.Status.READY:
+            raise VoucherLocked(current=voucher_result(book.vouchers, voucher.pk))
+        header, lines = clean_input(snapshot, payload, ready)
         ensure_number_available(book, header["number"], voucher.pk)
-        changed = book.vouchers.filter(pk=voucher.pk, revision=expected_revision).update(
-            **header, revision=F("revision") + 1, updated_at=timezone.now(),
-        )
+        changes = {**header, "revision": F("revision") + 1, "updated_at": timezone.now()}
+        if session is not None:
+            changes["session_id"] = session
+        changed = book.vouchers.filter(pk=voucher.pk, revision=expected_revision).update(**changes)
         if not changed:
-            raise conflict
+            raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
         replace_lines(voucher, lines)
         return voucher_result(book.vouchers, voucher.pk)
 
     return write_voucher(books, update)
+
+
+def reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id=None):
+    """把已校验凭证明确退回未完成，内容与分录保持不变。已是草稿时直接返回当前版本。"""
+    books = ready_books(actor, book_id)
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValidationError({"revision": "请提供有效的凭证修订号。"})
+    session = session_identifier(session_id)
+
+    def reopen_book(book):
+        voucher = get_voucher(book, voucher_id)
+        if voucher.status == DynamicVoucher.Status.DRAFT:
+            return voucher_result(book.vouchers, voucher.pk)
+        if voucher.revision != expected_revision:
+            raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
+        changes = {"status": DynamicVoucher.Status.DRAFT, "revision": F("revision") + 1,
+                   "updated_at": timezone.now()}
+        if session is not None:
+            changes["session_id"] = session
+        changed = book.vouchers.filter(
+            pk=voucher.pk, revision=expected_revision, status=DynamicVoucher.Status.READY,
+        ).update(**changes)
+        if not changed:
+            raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
+        return voucher_result(book.vouchers, voucher.pk)
+
+    return write_voucher(books, reopen_book)
+
+
+def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=None):
+    """放弃未完成草稿。有效凭证必须先退回未完成；重复放弃同一草稿不报错。"""
+    books = ready_books(actor, book_id)
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValidationError({"revision": "请提供有效的凭证修订号。"})
+    session = session_identifier(session_id)
+    voucher_key = identifier(voucher_id)
+    if voucher_key is None:
+        raise PermissionDenied("无法访问该账套凭证。")
+
+    def discard(book):
+        voucher = book.vouchers.filter(pk=voucher_key).first()
+        if voucher is None:
+            # 已放弃、从未存在或属于其他账套，都按“没有删除任何内容”处理，
+            # 使重复放弃请求可以安全重试且不泄露其他账套的凭证归属。
+            return {"id": voucher_key, "deleted": False}
+        if voucher.status != DynamicVoucher.Status.DRAFT:
+            raise VoucherLocked("有效凭证不能放弃，请先恢复为未完成状态。",
+                                current=voucher_result(book.vouchers, voucher.pk))
+        if voucher.revision != expected_revision:
+            raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
+        deleted, _ = book.vouchers.filter(
+            pk=voucher.pk, revision=expected_revision, status=DynamicVoucher.Status.DRAFT,
+        ).delete()
+        return {"id": voucher_key, "deleted": bool(deleted)}
+
+    return write_voucher(books, discard)
+
+
+def save_draft(actor, book_id, payload, *, voucher_id=None, request_key=None,
+               expected_revision=None, session_id=None, replay=False):
+    """自动保存入口：只持久化未完成凭证，不做正式凭证校验。
+
+    新建草稿需要 `request_key`；继续编辑需要 `voucher_id` 与 `expected_revision`。
+    该入口永远不会把已校验凭证退回未完成，也不会把草稿升级为有效凭证；状态变化
+    只由 `reopen_voucher` 与 `ready=True` 的保存显式触发。返回 `voucher_result`
+    结构，调用方据 `revision` 与 `session_id` 判断归属。
+    """
+    if voucher_id is None:
+        return create_voucher(actor, book_id, request_key, payload, ready=False, session_id=session_id)
+    return update_voucher(actor, book_id, voucher_id, expected_revision, payload, ready=False,
+                          session_id=session_id, replay=replay, allow_downgrade=False)

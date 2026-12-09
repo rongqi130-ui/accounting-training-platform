@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, connections
+from django.db.models.deletion import ProtectedError
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
@@ -76,6 +77,15 @@ class LedgerReadTests(TestCase):
         ])
         return voucher
 
+    def test_internal_voucher_fields_cover_the_integrity_contract(self):
+        self.create()
+        voucher = self.read()["vouchers"][0]
+        self.assertEqual(set(voucher), {"id", "number", "date", "revision", "created_at",
+                                        "memo", "business_id", "lines"})
+        self.assertEqual(set(voucher["lines"][0]), {"id", "position", "account_code",
+                                                    "debit_cents", "credit_cents"})
+        self.assertIsNotNone(voucher["business_id"])
+
     def test_success_returns_validated_source_without_balances(self):
         self.create()
         result = self.read()
@@ -87,7 +97,7 @@ class LedgerReadTests(TestCase):
                                            "defaulted": True})
         self.assertEqual(result["opening"], {"debit_cents": 500000, "credit_cents": 0})
         self.assertEqual(result["parent_openings"], [])
-        self.assertEqual(result["counts"], {"vouchers": 1, "lines": 4, "entries": 2})
+        self.assertEqual(result["counts"], {"rows": 4, "vouchers": 1, "lines": 4, "entries": 2})
         self.assertEqual(len(result["vouchers"]), 1)
         self.assertEqual([line["debit_cents"] for line in result["vouchers"][0]["lines"]
                           if line["account_code"] == "1002"], [10, 20])
@@ -251,9 +261,9 @@ class LedgerReadTests(TestCase):
     def test_only_ready_vouchers_are_counted(self):
         create_voucher(self.owner, self.book.pk, uuid4(),
                        payload_for(self.source, number="DZ-DRAFT", lines=BALANCED), ready=False)
-        self.assertEqual(self.read()["counts"], {"vouchers": 0, "lines": 0, "entries": 0})
+        self.assertEqual(self.read()["counts"], {"rows": 0, "vouchers": 0, "lines": 0, "entries": 0})
         self.create(number="DZ-READY", lines=BALANCED)
-        self.assertEqual(self.read()["counts"], {"vouchers": 1, "lines": 2, "entries": 1})
+        self.assertEqual(self.read()["counts"], {"rows": 2, "vouchers": 1, "lines": 2, "entries": 1})
 
     def test_zero_line_ready_voucher_is_damaged_without_phantom_lines(self):
         DynamicVoucher.objects.create(
@@ -422,38 +432,61 @@ class LedgerCapacityTests(TestCase):
         cls.resource, cls.source = source_case(cls.owner, "LEDGER-CAP")
         cls.book = new_book(cls.owner, cls.resource)
 
-    def create_many(self, count):
+    def create_many(self, count, lines=BALANCED):
         for index in range(count):
             create_voucher(self.owner, self.book.pk, uuid4(),
-                           payload_for(self.source, number=f"DZ-{index:03d}", lines=BALANCED), ready=True)
+                           payload_for(self.source, number=f"DZ-{index:03d}", lines=lines), ready=True)
+
+    def raw_voucher(self, number, lines):
+        voucher = DynamicVoucher.objects.create(
+            book=self.book, number=number, date=date(2026, 12, 10), business_id=uuid4(),
+            memo="容量探针", status=DynamicVoucher.Status.READY, revision=1,
+            request_key=uuid4(), creation_fingerprint=fingerprint(),
+        )
+        DynamicVoucherLine.objects.bulk_create([
+            DynamicVoucherLine(voucher=voucher, position=index, **line)
+            for index, line in enumerate(lines, 1)
+        ])
+        return voucher
+
+    def zero_line(self, number):
+        return self.raw_voucher(number, [])
+
+    def limits(self, lines, vouchers):
+        return patch.multiple(
+            "teaching.dynamic_ledgers",
+            MAX_LEDGER_LINES=lines,
+            MAX_LEDGER_VOUCHERS=vouchers,
+            MAX_JOIN_ROWS=lines + vouchers,
+        )
 
     def read(self):
         return read_ledger_source(self.owner, self.book.pk, "1002")
 
-    def test_line_sentinel_rejects_truncated_reads(self):
-        self.create_many(2)
-        with patch("teaching.dynamic_ledgers.MAX_LEDGER_LINES", 3), self.assertRaises(ValidationError) as caught:
+    def error(self, **constraints):
+        with self.limits(**constraints), self.assertRaises(ValidationError) as caught:
             self.read()
-        inner = caught.exception.error_dict["book"][0]
+        return caught.exception.error_dict["book"][0]
+
+    def test_real_entry_lines_at_the_limit_are_accepted(self):
+        self.create_many(2)
+        with self.limits(4, 10):
+            result = self.read()
+        self.assertEqual(result["counts"], {"rows": 4, "vouchers": 2, "lines": 4, "entries": 2})
+
+    def test_placeholder_rows_are_not_counted_as_entry_lines(self):
+        self.create_many(1)
+        self.zero_line("DZ-Z1")
+        self.zero_line("DZ-Z2")
+        inner = self.error(lines=1, vouchers=10)
         self.assertEqual(inner.code, "ledger_capacity_exceeded")
         self.assertEqual(inner.params["scope"], "lines")
-        self.assertEqual(inner.params["limit"], 3)
-        self.assertEqual(inner.params["actual"], 4)
-        self.assertTrue(inner.params["truncated"])
-        self.assertEqual(inner.params["end"], "2026-12-31")
-
-    def test_equal_to_line_limit_is_accepted(self):
-        self.create_many(2)
-        with patch("teaching.dynamic_ledgers.MAX_LEDGER_LINES", 4):
-            self.assertEqual(self.read()["counts"]["lines"], 4)
+        self.assertEqual(inner.params["actual"], 2)
+        self.assertFalse(inner.params["truncated"])
 
     def test_voucher_limit_is_rejected(self):
         self.create_many(2)
-        with patch("teaching.dynamic_ledgers.MAX_LEDGER_LINES", 100), \
-                patch("teaching.dynamic_ledgers.MAX_LEDGER_VOUCHERS", 1), \
-                self.assertRaises(ValidationError) as caught:
-            self.read()
-        inner = caught.exception.error_dict["book"][0]
+        inner = self.error(lines=100, vouchers=1)
         self.assertEqual(inner.params["scope"], "vouchers")
         self.assertEqual(inner.params["actual"], 2)
         self.assertFalse(inner.params["truncated"])
@@ -469,11 +502,43 @@ class LedgerCapacityTests(TestCase):
 
     def test_line_limit_is_checked_before_voucher_limit(self):
         self.create_many(2)
-        with patch("teaching.dynamic_ledgers.MAX_LEDGER_LINES", 3), \
-                patch("teaching.dynamic_ledgers.MAX_LEDGER_VOUCHERS", 1), \
-                self.assertRaises(ValidationError) as caught:
+        inner = self.error(lines=3, vouchers=1)
+        self.assertEqual(inner.params["scope"], "lines")
+        self.assertEqual(inner.params["actual"], 4)
+
+    def test_join_sentinel_with_placeholder_rows_reports_vouchers(self):
+        for index in range(4):
+            self.zero_line(f"DZ-Z{index}")
+        inner = self.error(lines=1, vouchers=2)
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params["scope"], "vouchers")
+        self.assertEqual(inner.params["actual"], 4)
+        self.assertTrue(inner.params["truncated"])
+
+    def test_truncated_last_voucher_is_never_used(self):
+        self.create_many(1)
+        self.raw_voucher("DZ-BIG", [
+            {"account_code": "1002", "debit": Decimal("1.00")},
+            {"account_code": "1002", "debit": Decimal("2.00")},
+            {"account_code": "1002", "debit": Decimal("3.00")},
+            {"account_code": "4001", "credit": Decimal("3.00")},
+            {"account_code": "4001", "credit": Decimal("3.00")},
+        ])
+        inner = self.error(lines=3, vouchers=2)
+        self.assertEqual(inner.params["scope"], "lines")
+        self.assertEqual(inner.params["actual"], 6)
+        self.assertTrue(inner.params["truncated"])
+        self.assertEqual(inner.params["limit"], 3)
+        self.assertEqual(inner.params["end"], "2026-12-31")
+
+    def test_zero_line_voucher_below_capacity_reaches_integrity_checks(self):
+        self.create_many(1)
+        self.zero_line("DZ-EMPTY")
+        with self.assertRaises(ValidationError) as caught:
             self.read()
-        self.assertEqual(params_of(caught.exception)["scope"], "lines")
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_damaged_voucher")
+        self.assertIn("至少需要两行分录", inner.message)
 
     def test_capacity_error_exposes_limits_without_partial_results(self):
         self.create_many(1)
@@ -556,9 +621,114 @@ class LedgerStatementTests(TransactionTestCase):
         with CaptureQueriesContext(connection) as queries:
             result = read_ledger_source(self.owner, self.book.pk, "1002")
         self.assertEqual(len(queries.captured_queries), 4)
-        self.assertEqual(result["counts"], {"vouchers": 1000, "lines": 2000, "entries": 1000})
+        self.assertEqual(result["counts"], {"rows": 2000, "vouchers": 1000, "lines": 2000, "entries": 1000})
         self.assertEqual(sum(line["debit_cents"] for voucher in result["vouchers"]
                              for line in voucher["lines"]), 100000)
+
+
+class LedgerAuthorizationTests(TransactionTestCase):
+    def setUp(self):
+        self.owner = teacher("ledger_auth_owner")
+        self.resource, self.source = source_case(self.owner, "LEDGER-AUTH")
+        self.book = new_book(self.owner, self.resource)
+        self.actor_id = self.owner.pk
+
+    def read_during(self, mutate):
+        reached, resume = Event(), Event()
+
+        def reader():
+            def gate(execute, sql, params, many, context):
+                if sql.lstrip().upper().startswith("SELECT") and "teaching_casecontent" in sql.lower():
+                    reached.set()
+                    if not resume.wait(15):
+                        raise TimeoutError("mutation did not finish")
+                return execute(sql, params, many, context)
+
+            try:
+                actor = get_user_model().objects.get(pk=self.actor_id)
+                with connection.execute_wrapper(gate):
+                    return read_ledger_source(actor, self.book.pk, "1002")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(reader)
+            self.assertTrue(reached.wait(15), "read did not reach the snapshot statement")
+            try:
+                mutate()
+            finally:
+                resume.set()
+            return pending.result(timeout=15)
+
+    def test_group_removal_mid_read_only_affects_the_next_query(self):
+        result = self.read_during(lambda: self.owner.groups.clear())
+        self.assertEqual(result["counts"]["vouchers"], 0)
+        actor = get_user_model().objects.get(pk=self.actor_id)
+        with self.assertRaisesMessage(PermissionDenied, "仅教师可以初始化及访问自有案例账套。"):
+            read_ledger_source(actor, self.book.pk, "1002")
+
+    def test_deactivation_mid_read_only_affects_the_next_query(self):
+        result = self.read_during(
+            lambda: get_user_model().objects.filter(pk=self.actor_id).update(is_active=False))
+        self.assertEqual(result["counts"]["vouchers"], 0)
+        actor = get_user_model().objects.get(pk=self.actor_id)
+        with self.assertRaisesMessage(PermissionDenied, "仅教师可以初始化及访问自有案例账套。"):
+            read_ledger_source(actor, self.book.pk, "1002")
+
+    def test_protect_blocks_book_resource_and_snapshot_deletion(self):
+        snapshot = CaseContent.objects.get(book=self.book)
+        with self.assertRaises(ProtectedError):
+            self.book.delete()
+        with self.assertRaises(ProtectedError):
+            self.book.resource.delete()
+        with self.assertRaises(ProtectedError):
+            snapshot.delete()
+
+    def test_snapshot_json_is_not_database_immutable(self):
+        CaseContent.objects.filter(book=self.book).update(opening_balances=[
+            {"account": "1002", "debit": "1.00", "credit": "0.00"},
+            {"account": "4001", "debit": "0.00", "credit": "1.00"},
+        ])
+        result = read_ledger_source(self.owner, self.book.pk, "1002")
+        self.assertEqual(result["opening"], {"debit_cents": 100, "credit_cents": 0})
+
+
+class LedgerClosureTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_closure_owner")
+
+    def test_leaf_net_plus_parent_direct_openings_closes_to_zero(self):
+        resource, content = source_case(self.owner, code="LEDGER-CLOSURE")
+        content.accounts = CHART
+        content.opening_balances = CHART_OPENING
+        content.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        create_voucher(self.owner, book.pk, uuid4(),
+                       payload_for(content, number="DZ-1", lines=BALANCED), ready=True)
+        result = read_ledger_source(self.owner, book.pk, "1002")
+
+        snapshot = CaseContent.objects.get(book=book)
+        parents = {row.get("parent_code") for row in snapshot.accounts}
+
+        def cents(value):
+            return int(Decimal(value or "0") * 100)
+
+        def net(row):
+            return cents(row.get("debit")) - cents(row.get("credit"))
+
+        whole_book_opening = sum(net(row) for row in snapshot.opening_balances)
+        leaf_opening = sum(net(row) for row in snapshot.opening_balances
+                           if row["account"] not in parents)
+        parent_opening = sum(net(row) for row in snapshot.opening_balances
+                             if row["account"] in parents)
+        line_net = sum(line["debit_cents"] - line["credit_cents"]
+                       for voucher in result["vouchers"] for line in voucher["lines"])
+
+        self.assertEqual(whole_book_opening, 0)
+        self.assertEqual(line_net, 0)
+        self.assertEqual(leaf_opening + line_net + parent_opening, 0)
+        self.assertEqual([row["code"] for row in result["parent_openings"]], ["1000", "1001"])
 
 
 class LedgerConcurrencyTests(TransactionTestCase):
@@ -618,7 +788,7 @@ class LedgerConcurrencyTests(TransactionTestCase):
             ]), ready=True)
 
         result = self.interleave(mutate)
-        self.assertEqual(result["counts"], {"vouchers": 1, "lines": 2, "entries": 1})
+        self.assertEqual(result["counts"], {"rows": 2, "vouchers": 1, "lines": 2, "entries": 1})
         voucher = result["vouchers"][0]
         self.assertEqual((voucher["id"], voucher["revision"]), (str(first["id"]), 2))
         self.assertEqual([(line["account_code"], line["debit_cents"], line["credit_cents"])
@@ -631,7 +801,7 @@ class LedgerConcurrencyTests(TransactionTestCase):
             reopen_voucher(self.owner, self.book.pk, first["id"], 0)
 
         result = self.interleave(mutate)
-        self.assertEqual(result["counts"], {"vouchers": 0, "lines": 0, "entries": 0})
+        self.assertEqual(result["counts"], {"rows": 0, "vouchers": 0, "lines": 0, "entries": 0})
         self.assertEqual(result["vouchers"], [])
 
     def test_two_readers_observe_the_same_complete_source(self):

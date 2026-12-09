@@ -25,6 +25,9 @@ MAX_LEDGER_VOUCHERS = 2_000
 MAX_LEDGER_LINES = 20_000
 MAX_LEDGER_ENTRIES = 5_000
 MAX_LEDGER_RESPONSE_BYTES = 8 * 1024 * 1024
+# Joined rows are one per (voucher, line) pair plus one placeholder per
+# zero-line voucher, so the join can never exceed both dimensions at once.
+MAX_JOIN_ROWS = MAX_LEDGER_LINES + MAX_LEDGER_VOUCHERS
 
 VOUCHER_FIELDS = ("id", "number", "date", "revision", "created_at", "memo", "business_id")
 _DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -184,9 +187,10 @@ def ledger_account(chart, account_code):
 def fetch_ledger_rows(book, end_date):
     """Read header and lines in one bounded LEFT OUTER JOIN statement.
 
-    The extra row is a sentinel: more than `MAX_LEDGER_LINES` rows means the
-    read was truncated, so the caller must reject instead of computing on a
-    partial voucher.
+    The extra row is a sentinel: more joined rows than `MAX_JOIN_ROWS` means
+    the read hit the cap and must be rejected instead of computing on a
+    possibly partial voucher. Joined rows include one placeholder per
+    zero-line voucher, so they are not the same as real entry lines.
     """
     rows = (
         book.vouchers
@@ -199,27 +203,41 @@ def fetch_ledger_rows(book, end_date):
             account_code=F("lines__account_code"),
             debit=F("lines__debit"),
             credit=F("lines__credit"),
-        )[: MAX_LEDGER_LINES + 1]
+        )[: MAX_JOIN_ROWS + 1]
     )
     return list(rows)
 
 
 def check_ledger_capacity(rows, resolved_range, account_code):
-    """Reject the whole query when any observed volume exceeds its limit."""
-    if len(rows) > MAX_LEDGER_LINES:
-        raise _capacity("lines", MAX_LEDGER_LINES, len(rows), resolved_range["end"], truncated=True)
-    vouchers = {row["id"] for row in rows}
-    if len(vouchers) > MAX_LEDGER_VOUCHERS:
-        raise _capacity("vouchers", MAX_LEDGER_VOUCHERS, len(vouchers), resolved_range["end"])
+    """Reject the whole query when any observed volume exceeds its limit.
+
+    Counts are kept separate: joined rows include placeholder rows for
+    zero-line vouchers, while `lines` only counts real `line_id` rows.
+    """
+    lines = sum(1 for row in rows if row["line_id"] is not None)
+    vouchers = len({row["id"] for row in rows})
     entries = sum(
         1 for row in rows
         if row["line_id"] is not None and row["account_code"] == account_code
         and resolved_range["start"] <= row["date"] <= resolved_range["end"]
     )
+    counts = {"rows": len(rows), "vouchers": vouchers, "lines": lines, "entries": entries}
+
+    if len(rows) > MAX_JOIN_ROWS:
+        # A truncated join cannot be used. Because MAX_JOIN_ROWS is the sum of
+        # both dimensions, hitting the cap proves at least one of them is over
+        # its limit: if real lines are still within their limit, the extra
+        # rows must be placeholders, which only exist one per voucher.
+        if lines > MAX_LEDGER_LINES:
+            raise _capacity("lines", MAX_LEDGER_LINES, lines, resolved_range["end"], truncated=True)
+        raise _capacity("vouchers", MAX_LEDGER_VOUCHERS, vouchers, resolved_range["end"], truncated=True)
+    if lines > MAX_LEDGER_LINES:
+        raise _capacity("lines", MAX_LEDGER_LINES, lines, resolved_range["end"])
+    if vouchers > MAX_LEDGER_VOUCHERS:
+        raise _capacity("vouchers", MAX_LEDGER_VOUCHERS, vouchers, resolved_range["end"])
     if entries > MAX_LEDGER_ENTRIES:
         raise _capacity("entries", MAX_LEDGER_ENTRIES, entries, resolved_range["end"])
-    lines = sum(1 for row in rows if row["line_id"] is not None)
-    return {"vouchers": len(vouchers), "lines": lines, "entries": entries}
+    return counts
 
 
 def group_vouchers(rows):

@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date, datetime
@@ -15,11 +16,14 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
 from .dynamic_ledgers import (
-    MAX_LEDGER_CENTS, MAX_LEDGER_ENTRIES, MAX_LEDGER_LINES, MAX_LEDGER_VOUCHERS,
-    _calculate_account_ledger, _cents, _read_ledger_balances, ledger_balance,
-    ledger_direction, money, read_ledger_source, serialize_cents,
+    MAX_LEDGER_CENTS, MAX_LEDGER_ENTRIES, MAX_LEDGER_LINES, MAX_LEDGER_RESPONSE_BYTES,
+    MAX_LEDGER_VOUCHERS, _calculate_account_ledger, _cents, _read_ledger_balances,
+    check_response_size, ledger_balance, ledger_direction, ledger_response_body,
+    ledger_warnings, money, read_account_ledger, read_ledger_source, serialize_cents,
 )
-from .dynamic_vouchers import create_voucher, discard_draft, reopen_voucher, update_voucher
+from .dynamic_vouchers import (
+    VoucherDiscarded, create_voucher, discard_draft, reopen_voucher, update_voucher,
+)
 from .models import CaseAssessment, CaseContent, DynamicVoucher, DynamicVoucherLine
 from .test_accounting_books import source_case, teacher
 from .test_dynamic_vouchers import new_book, payload_for
@@ -1448,3 +1452,892 @@ class LedgerLifecycleTests(TestCase):
         self.assertEqual(result["entries"], [])
         self.assertEqual(result["closing_balance"]["net"], "1000.00")
         self.assertEqual(result["totals"]["entry_count"], 0)
+
+
+def custom_book(owner, code, accounts, opening):
+    resource, content = source_case(owner, code)
+    content.accounts = accounts
+    content.opening_balances = opening
+    content.save(update_fields=["accounts", "opening_balances"])
+    return new_book(owner, resource), content
+
+
+WARNING_MESSAGE = "父级科目期初余额未计入末级明细账；汇总核算将在 3B-2B 提供。"
+
+
+class LedgerWarningTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_warning_owner")
+
+    def test_no_parent_opening_returns_an_empty_array(self):
+        resource, _ = source_case(self.owner, "I3-NOWARN")
+        book = new_book(self.owner, resource)
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(result["warnings"], [])
+
+    def test_parent_openings_are_reported_once_with_actual_amounts(self):
+        book, _ = custom_book(self.owner, "I3-WARN", CHART, CHART_OPENING)
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(result["warnings"], [{
+            "code": "parent_opening_balance_unallocated",
+            "accounts": [
+                {"code": "1000", "debit": "100.00", "credit": "0.00",
+                 "net": "100.00", "side": "debit"},
+                {"code": "1001", "debit": "50.00", "credit": "0.00",
+                 "net": "50.00", "side": "debit"},
+            ],
+            "total": {"debit": "150.00", "credit": "0.00"},
+            "message": WARNING_MESSAGE,
+        }])
+        self.assertEqual(result["opening_balance"]["net"], "10.00")
+        self.assertEqual(result["closing_balance"]["net"], "10.00")
+
+    def test_multiple_roots_and_reverse_sides_are_ordered_by_code_point(self):
+        accounts = [
+            {"code": "1000", "name": "资产", "kind": "asset", "normal_side": "debit"},
+            {"code": "1001", "name": "流动资产", "kind": "asset", "normal_side": "debit",
+             "parent_code": "1000"},
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit",
+             "parent_code": "1001"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+            {"code": "9001", "name": "其他权益", "kind": "equity", "normal_side": "credit"},
+            {"code": "9002", "name": "其他权益明细", "kind": "equity", "normal_side": "credit",
+             "parent_code": "9001"},
+        ]
+        opening = [
+            {"account": "1000", "credit": "30.00"},
+            {"account": "9001", "debit": "20.00"},
+            {"account": "1002", "debit": "40.00"},
+            {"account": "4001", "credit": "30.00"},
+        ]
+        book, _ = custom_book(self.owner, "I3-WARN-MULTI", accounts, opening)
+        warning = read_account_ledger(self.owner, book.pk, "1002")["warnings"][0]
+        self.assertEqual([row["code"] for row in warning["accounts"]], ["1000", "9001"])
+        self.assertEqual(warning["accounts"][0], {
+            "code": "1000", "debit": "0.00", "credit": "30.00", "net": "-30.00",
+            "side": "credit",
+        })
+        self.assertEqual(warning["accounts"][1], {
+            "code": "9001", "debit": "20.00", "credit": "0.00", "net": "20.00",
+            "side": "debit",
+        })
+        self.assertEqual(warning["total"], {"debit": "20.00", "credit": "30.00"})
+
+    def test_zero_net_parent_total_still_warns(self):
+        opening = [
+            {"account": "1000", "debit": "100.00"},
+            {"account": "1001", "credit": "100.00"},
+            {"account": "1002", "debit": "10.00"},
+            {"account": "4001", "credit": "10.00"},
+        ]
+        book, _ = custom_book(self.owner, "I3-WARN-ZERO", CHART, opening)
+        warning = read_account_ledger(self.owner, book.pk, "1002")["warnings"][0]
+        self.assertEqual(warning["total"], {"debit": "100.00", "credit": "100.00"})
+        self.assertEqual([row["net"] for row in warning["accounts"]], ["100.00", "-100.00"])
+
+    def test_explicit_zero_parent_row_does_not_warn(self):
+        opening = [
+            {"account": "1000", "debit": "0.00"},
+            {"account": "1002", "debit": "10.00"},
+            {"account": "4001", "credit": "10.00"},
+        ]
+        book, _ = custom_book(self.owner, "I3-WARN-EXPLICIT", CHART, opening)
+        self.assertEqual(read_account_ledger(self.owner, book.pk, "1002")["warnings"], [])
+
+    def test_warnings_do_not_depend_on_the_date_range_or_change_numbers(self):
+        book, content = custom_book(self.owner, "I3-WARN-RANGE", CHART, CHART_OPENING)
+        create_voucher(self.owner, book.pk, uuid4(), payload_for(content, number="DZ-1", lines=[
+            {"account": "1002", "debit": "100.00"}, {"account": "4001", "credit": "100.00"},
+        ]), ready=True)
+        full = read_account_ledger(self.owner, book.pk, "1002")
+        empty = read_account_ledger(self.owner, book.pk, "1002",
+                                    start_date="2026-12-20", end_date="2026-12-20")
+        self.assertEqual(full["warnings"], empty["warnings"])
+        self.assertEqual(empty["entries"], [])
+        self.assertEqual(empty["closing_balance"]["net"], "110.00")
+        plain = _read_ledger_balances(self.owner, book.pk, "1002")
+        self.assertEqual({key: value for key, value in full.items() if key != "warnings"}, plain)
+
+    def test_warning_assembly_writes_nothing(self):
+        book, _ = custom_book(self.owner, "I3-WARN-READONLY", CHART, CHART_OPENING)
+
+        def snapshot():
+            return (list(DynamicVoucher.objects.filter(book=book).values()),
+                    list(DynamicVoucherLine.objects.filter(voucher__book=book).values()),
+                    list(CaseContent.objects.filter(book=book).values()))
+
+        before = snapshot()
+        read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(snapshot(), before)
+
+    def test_warning_amounts_use_the_serialization_ceiling(self):
+        over = 10 ** 19
+        for opening, label in (
+            ([{"code": "X", "debit_cents": over, "credit_cents": 0}], "account"),
+            ([{"code": "A", "debit_cents": 9 * 10 ** 18, "credit_cents": 0},
+              {"code": "B", "debit_cents": 9 * 10 ** 18, "credit_cents": 0}], "total"),
+        ):
+            with self.subTest(scope=label), self.assertRaises(ValidationError) as caught:
+                ledger_warnings({"parent_openings": opening})
+            self.assertEqual(code_of(caught.exception), "ledger_overflow")
+
+
+class LedgerServiceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_service_owner")
+        cls.resource, cls.source = source_case(cls.owner, "I3-SERVICE", amount="1000.00")
+        cls.book = new_book(cls.owner, cls.resource)
+
+    def setUp(self):
+        for number, day, lines in (
+            ("DZ-1", "2026-12-03", [{"account": "1002", "debit": "500.00"},
+                                    {"account": "4001", "credit": "500.00"}]),
+            ("DZ-2", "2026-12-08", [{"account": "1002", "credit": "200.00"},
+                                    {"account": "4001", "debit": "200.00"}]),
+            ("DZ-3", "2026-12-15", [{"account": "1002", "debit": "300.00"},
+                                    {"account": "4001", "credit": "300.00"}]),
+        ):
+            create_voucher(self.owner, self.book.pk, uuid4(),
+                           payload_for(self.source, number=number, date=day, lines=lines), ready=True)
+
+    def test_service_returns_the_complete_contract_in_order(self):
+        result = read_account_ledger(self.owner, self.book.pk, "1002",
+                                     start_date="2026-12-08", end_date="2026-12-15")
+        self.assertEqual(list(result), [
+            "book", "account", "range", "opening_balance", "range_opening_balance",
+            "entries", "totals", "closing_balance", "warnings",
+        ])
+        self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["closing_balance"],
+                         {"net": "1600.00", "side": "debit", "amount": "1600.00"})
+        self.assertEqual(result["totals"], {"debit": "300.00", "credit": "200.00",
+                                            "entry_count": 2})
+
+    def test_service_matches_calculation_plus_warnings(self):
+        service = read_account_ledger(self.owner, self.book.pk, "1002")
+        plain = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        self.assertEqual(service["warnings"], [])
+        self.assertEqual({key: value for key, value in service.items() if key != "warnings"}, plain)
+
+    def test_success_path_keeps_four_selects(self):
+        with CaptureQueriesContext(connection) as queries:
+            read_account_ledger(self.owner, self.book.pk, "1002")
+        self.assertEqual(len(queries.captured_queries), 4)
+        self.assertEqual(sum(1 for item in queries.captured_queries
+                             if "LEFT OUTER JOIN" in item["sql"]), 1)
+
+    def test_every_value_is_json_ready(self):
+        result = read_account_ledger(self.owner, self.book.pk, "1002")
+
+        def walk(value):
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    self.assertIsInstance(key, str)
+                    walk(item)
+            elif isinstance(value, list):
+                for item in value:
+                    walk(item)
+            else:
+                self.assertIn(type(value), (str, int, bool, type(None)))
+
+        walk(result)
+        encoded = json.dumps(result, ensure_ascii=False)
+        self.assertIn("1600.00", encoded)
+        self.assertNotIn("UUID", encoded)
+        self.assertNotIn("Decimal", encoded)
+
+    def test_service_never_exposes_models_uuid_or_dates(self):
+        result = read_account_ledger(self.owner, self.book.pk, "1002")
+        self.assertIsInstance(result["book"]["id"], str)
+        self.assertIsInstance(result["book"]["period"]["start"], str)
+        self.assertIsInstance(result["entries"][0]["voucher_id"], str)
+        self.assertIsInstance(result["entries"][0]["voucher_date"], str)
+        self.assertIsInstance(result["entries"][0]["revision"], int)
+
+
+class LedgerResponseSizeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_size_owner")
+        cls.end = date(2026, 12, 31)
+
+    def make_book(self, code, opening=None, memo="动态业务凭证"):
+        resource, source = source_case(self.owner, code)
+        if opening is not None:
+            source.accounts = CHART
+            source.opening_balances = opening
+            source.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        create_voucher(self.owner, book.pk, uuid4(), payload_for(
+            source, number="DZ-1", memo=memo, lines=[
+                {"account": "1002", "debit": "100.00"}, {"account": "4001", "credit": "100.00"}],
+        ), ready=True)
+        return book
+
+    def size(self, result):
+        return check_response_size(result, self.end)
+
+    def test_equality_is_allowed_and_one_byte_less_is_rejected(self):
+        book = self.make_book("I3-SIZE-EQUAL")
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        actual = self.size(result)
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", actual):
+            self.assertEqual(read_account_ledger(self.owner, book.pk, "1002")["closing_balance"],
+                             result["closing_balance"])
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", actual - 1):
+            with self.assertRaises(ValidationError) as caught:
+                read_account_ledger(self.owner, book.pk, "1002")
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params, {
+            "scope": "response", "limit": actual - 1, "actual": actual,
+            "end": "2026-12-31", "truncated": False, "label": "响应体",
+        })
+
+    def test_warnings_count_towards_the_response_size(self):
+        book = self.make_book("I3-SIZE-WARN", CHART_OPENING)
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        with_warnings = self.size(result)
+        without = {**result, "warnings": []}
+        without_warnings = self.size(without)
+        self.assertGreater(with_warnings, without_warnings)
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", without_warnings):
+            with self.assertRaises(ValidationError) as caught:
+                read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(code_of(caught.exception), "ledger_capacity_exceeded")
+        self.assertEqual(params_of(caught.exception)["actual"], with_warnings)
+
+    def test_multibyte_text_is_measured_in_utf8_bytes(self):
+        book = self.make_book("I3-SIZE-UTF8", memo="中文摘要凭证")
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        body = ledger_response_body(result)
+        characters = len(body.decode("utf-8"))
+        self.assertGreater(len(body), characters)
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", characters):
+            with self.assertRaises(ValidationError) as caught:
+                read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(params_of(caught.exception)["actual"], len(body))
+        self.assertEqual(params_of(caught.exception)["limit"], characters)
+
+    def test_json_escapes_are_counted_in_the_serialized_size(self):
+        book = self.make_book("I3-SIZE-ESCAPE", memo='引号"反斜杠\\换行\n结束')
+        result = read_account_ledger(self.owner, book.pk, "1002")
+        body = ledger_response_body(result)
+        self.assertIn(b'\\"', body)
+        actual = len(body)
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", actual):
+            self.assertEqual(self.size(result), actual)
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", actual - 1):
+            with self.assertRaises(ValidationError):
+                read_account_ledger(self.owner, book.pk, "1002")
+
+    def test_rejection_returns_no_partial_payload(self):
+        book = self.make_book("I3-SIZE-NOPARTIAL")
+        actual = self.size(read_account_ledger(self.owner, book.pk, "1002"))
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_RESPONSE_BYTES", actual - 1):
+            try:
+                read_account_ledger(self.owner, book.pk, "1002")
+            except ValidationError as caught:
+                inner = caught.error_dict["book"][0]
+                self.assertEqual(inner.code, "ledger_capacity_exceeded")
+                self.assertNotIn("entries", inner.params)
+                self.assertFalse(inner.params["truncated"])
+            else:
+                self.fail("response above the limit must be rejected")
+
+    def test_published_response_limit_is_eight_mebibytes(self):
+        self.assertEqual(MAX_LEDGER_RESPONSE_BYTES, 8 * 1024 * 1024)
+
+
+def one_target_voucher(lines_per_voucher):
+    return ([("1002", str(lines_per_voucher - 1), None)]
+            + [("4001", None, "1.00")] * (lines_per_voucher - 1))
+
+
+def many_target_voucher(target_lines):
+    return ([("1002", "1.00", None)] * target_lines
+            + [("4001", None, "1.00")] * target_lines)
+
+
+class LedgerRealCapacityTests(TestCase):
+    """Real rows in an isolated database; no lowered constants and no mocks."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_i3_capacity_owner")
+
+    def book(self, code):
+        resource, _ = source_case(self.owner, code, amount="0.00")
+        return new_book(self.owner, resource)
+
+    def add_bulk(self, book, specs):
+        vouchers = [
+            DynamicVoucher(
+                id=uuid4(), book=book, number=f"DZ-{index:05d}", date=date(2026, 12, 10),
+                business_id=uuid4(), memo="批量凭证", status=DynamicVoucher.Status.READY,
+                revision=1, request_key=uuid4(), creation_fingerprint=fingerprint(),
+            )
+            for index in range(1, len(specs) + 1)
+        ]
+        DynamicVoucher.objects.bulk_create(vouchers, batch_size=500)
+        lines = []
+        for voucher, rows in zip(vouchers, specs):
+            for position, (account, debit, credit) in enumerate(rows, 1):
+                lines.append(DynamicVoucherLine(
+                    voucher=voucher, position=position, account_code=account,
+                    debit=Decimal(debit) if debit else None,
+                    credit=Decimal(credit) if credit else None,
+                ))
+        DynamicVoucherLine.objects.bulk_create(lines, batch_size=1000)
+
+    def counts(self, book):
+        return (DynamicVoucher.objects.filter(book=book).count(),
+                DynamicVoucherLine.objects.filter(voucher__book=book).count())
+
+    def assert_unchanged(self, book, before):
+        self.assertEqual(self.counts(book), before)
+
+    def assert_capacity_error(self, caught, *, scope, limit, actual):
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params["scope"], scope)
+        self.assertEqual(inner.params["limit"], limit)
+        self.assertEqual(inner.params["actual"], actual)
+        self.assertFalse(inner.params["truncated"])
+        self.assertEqual(inner.params["end"], "2026-12-31")
+
+    def test_voucher_count_boundary(self):
+        for count, accepted in ((1999, True), (2000, True), (2001, False)):
+            with self.subTest(vouchers=count):
+                book = self.book(f"I3-CAP-A-{count}")
+                self.add_bulk(book, [[("1002", "1.00", None), ("4001", None, "1.00")]] * count)
+                before = self.counts(book)
+                if accepted:
+                    result = read_account_ledger(self.owner, book.pk, "1002")
+                    self.assertEqual(result["totals"]["entry_count"], count)
+                    self.assertEqual(result["closing_balance"]["net"], f"{count}.00")
+                else:
+                    with self.assertRaises(ValidationError) as caught:
+                        read_account_ledger(self.owner, book.pk, "1002")
+                    self.assert_capacity_error(caught, scope="vouchers", limit=2000, actual=2001)
+                self.assert_unchanged(book, before)
+
+    def test_line_count_boundary(self):
+        cases = (
+            (19999, [one_target_voucher(10)] * 1999 + [one_target_voucher(9)], True),
+            (20000, [one_target_voucher(10)] * 2000, True),
+            (20001, [one_target_voucher(10)] * 1999 + [one_target_voucher(11)], False),
+        )
+        for lines, specs, accepted in cases:
+            with self.subTest(lines=lines):
+                book = self.book(f"I3-CAP-B-{lines}")
+                self.add_bulk(book, specs)
+                before = self.counts(book)
+                if accepted:
+                    result = read_account_ledger(self.owner, book.pk, "1002")
+                    self.assertEqual(result["totals"]["entry_count"], 2000)
+                else:
+                    with self.assertRaises(ValidationError) as caught:
+                        read_account_ledger(self.owner, book.pk, "1002")
+                    self.assert_capacity_error(caught, scope="lines", limit=20000, actual=20001)
+                self.assert_unchanged(book, before)
+
+    def test_entry_count_boundary(self):
+        cases = (
+            (4999, [many_target_voucher(5)] * 999 + [many_target_voucher(4)], True),
+            (5000, [many_target_voucher(5)] * 1000, True),
+            (5001, [many_target_voucher(5)] * 1000 + [many_target_voucher(1)], False),
+        )
+        for entries, specs, accepted in cases:
+            with self.subTest(entries=entries):
+                book = self.book(f"I3-CAP-C-{entries}")
+                self.add_bulk(book, specs)
+                before = self.counts(book)
+                if accepted:
+                    result = read_account_ledger(self.owner, book.pk, "1002")
+                    self.assertEqual(result["totals"]["entry_count"], entries)
+                    self.assertLess(len(ledger_response_body(result)), MAX_LEDGER_RESPONSE_BYTES)
+                else:
+                    with self.assertRaises(ValidationError) as caught:
+                        read_account_ledger(self.owner, book.pk, "1002")
+                    self.assert_capacity_error(caught, scope="entries", limit=5000, actual=5001)
+                self.assert_unchanged(book, before)
+
+    def test_join_sentinel_reports_lines_when_the_last_voucher_is_cut(self):
+        book = self.book("I3-CAP-D-LINES")
+        specs = [[("1002", "1.00", None), ("4001", None, "1.00")]] * 11001
+        self.add_bulk(book, specs)
+        before = self.counts(book)
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params["scope"], "lines")
+        self.assertEqual(inner.params["actual"], 22001)
+        self.assertTrue(inner.params["truncated"])
+        self.assert_unchanged(book, before)
+
+    def test_join_sentinel_reports_vouchers_for_placeholder_rows(self):
+        book = self.book("I3-CAP-D-VOUCHERS")
+        self.add_bulk(book, [[]] * 22001)
+        before = self.counts(book)
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params["scope"], "vouchers")
+        self.assertEqual(inner.params["actual"], 22001)
+        self.assertTrue(inner.params["truncated"])
+        self.assert_unchanged(book, before)
+
+    def test_placeholder_rows_are_not_counted_as_lines_or_entries(self):
+        book = self.book("I3-CAP-D-PLACEHOLDER")
+        specs = ([[]] * 2
+                 + [[("1002", "1.00", None), ("4001", None, "1.00")]] * 999)
+        self.add_bulk(book, specs)
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(code_of(caught.exception), "ledger_damaged_voucher")
+        self.assertIn("两行分录", params_of(caught.exception)["reason"])
+
+
+class LedgerLifecycleServiceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_i3_lifecycle_owner")
+        cls.resource, cls.source = source_case(cls.owner, "I3-LIFECYCLE", amount="1000.00")
+        cls.book = new_book(cls.owner, cls.resource)
+
+    def payload(self, debit="100.00", *, number="DZ-1", memo="动态业务凭证"):
+        return payload_for(self.source, number=number, memo=memo, lines=[
+            {"account": "1002", "debit": debit}, {"account": "4001", "credit": debit}])
+
+    def read(self):
+        return read_account_ledger(self.owner, self.book.pk, "1002")
+
+    def assert_ledger(self, result, *, entries, closing, revision=None, debit=None):
+        self.assertEqual(result["totals"]["entry_count"], entries)
+        self.assertEqual(result["closing_balance"]["net"], closing)
+        self.assertEqual(result["opening_balance"]["net"], "1000.00")
+        self.assertEqual(result["warnings"], [])
+        if entries:
+            self.assertEqual(result["entries"][-1]["balance"], result["closing_balance"])
+            self.assertEqual(result["entries"][-1]["revision"], revision)
+            self.assertEqual(result["entries"][-1]["debit"], debit)
+
+    def test_full_lifecycle_keeps_every_stage_consistent(self):
+        voucher = create_voucher(self.owner, self.book.pk, uuid4(), self.payload(),
+                                 ready=False)
+        self.assert_ledger(self.read(), entries=0, closing="1000.00")
+
+        update_voucher(self.owner, self.book.pk, voucher["id"], 0, self.payload("150.00"),
+                       ready=False)
+        self.assert_ledger(self.read(), entries=0, closing="1000.00")
+
+        update_voucher(self.owner, self.book.pk, voucher["id"], 1, self.payload("150.00"),
+                       ready=True)
+        self.assert_ledger(self.read(), entries=1, closing="1150.00", revision=2, debit="150.00")
+
+        update_voucher(self.owner, self.book.pk, voucher["id"], 2, self.payload("250.00"),
+                       ready=True)
+        self.assert_ledger(self.read(), entries=1, closing="1250.00", revision=3, debit="250.00")
+
+        reopen_voucher(self.owner, self.book.pk, voucher["id"], 3)
+        self.assert_ledger(self.read(), entries=0, closing="1000.00")
+
+        update_voucher(self.owner, self.book.pk, voucher["id"], 4, self.payload("300.00"),
+                       ready=False)
+        self.assert_ledger(self.read(), entries=0, closing="1000.00")
+
+        update_voucher(self.owner, self.book.pk, voucher["id"], 5, self.payload("300.00"),
+                       ready=True)
+        self.assert_ledger(self.read(), entries=1, closing="1300.00", revision=6, debit="300.00")
+
+    def test_reads_do_not_modify_vouchers_or_the_snapshot(self):
+        voucher = create_voucher(self.owner, self.book.pk, uuid4(), self.payload(), ready=True)
+
+        def snapshot():
+            return (list(DynamicVoucher.objects.filter(book=self.book).values()),
+                    list(DynamicVoucherLine.objects.filter(voucher__book=self.book).values()),
+                    list(CaseContent.objects.filter(book=self.book).values()))
+
+        before = snapshot()
+        for _ in range(3):
+            self.read()
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(DynamicVoucher.objects.get(pk=voucher["id"]).revision, 0)
+
+    def test_discarded_request_key_is_rejected_and_a_new_key_is_accepted(self):
+        key, draft_payload = uuid4(), self.payload(number="DZ-TRASH")
+        draft = create_voucher(self.owner, self.book.pk, key, draft_payload, ready=False)
+        discard_draft(self.owner, self.book.pk, draft["id"], 0)
+        self.assert_ledger(self.read(), entries=0, closing="1000.00")
+        with self.assertRaises(VoucherDiscarded):
+            create_voucher(self.owner, self.book.pk, key, draft_payload, ready=True)
+        created = create_voucher(self.owner, self.book.pk, uuid4(), draft_payload, ready=True)
+        self.assertEqual(created["number"], "DZ-TRASH")
+        self.assert_ledger(self.read(), entries=1, closing="1100.00", revision=0, debit="100.00")
+
+
+class LedgerServiceConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.owner = teacher("ledger_i3_concurrency_owner")
+        self.resource, self.source = source_case(self.owner, "I3-CONCURRENCY", amount="1000.00")
+        self.book = new_book(self.owner, self.resource)
+        self.actor_id = self.owner.pk
+        self.first = self.create("DZ-1", "100.00")
+        self.create("DZ-2", "200.00")
+
+    def create(self, number, debit):
+        return create_voucher(self.owner, self.book.pk, uuid4(), payload_for(
+            self.source, number=number, lines=[
+                {"account": "1002", "debit": debit}, {"account": "4001", "credit": debit}],
+        ), ready=True)
+
+    def read(self, book=None):
+        return read_account_ledger(self.owner, (book or self.book).pk, "1002")
+
+    def read_with_calculation_gate(self, mutate):
+        import teaching.dynamic_ledgers as module
+
+        original = module._calculate_account_ledger
+        reached, resume = Event(), Event()
+
+        def gated(source):
+            reached.set()
+            if not resume.wait(15):
+                raise TimeoutError("mutation did not finish")
+            return original(source)
+
+        def reader():
+            try:
+                actor = get_user_model().objects.get(pk=self.actor_id)
+                with patch.object(module, "_calculate_account_ledger", gated):
+                    return read_account_ledger(actor, self.book.pk, "1002")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(reader)
+            self.assertTrue(reached.wait(15), "service never reached the calculation")
+            try:
+                mutate()
+            finally:
+                resume.set()
+            return pending.result(timeout=15)
+
+    def read_with_snapshot_gate(self, mutate):
+        reached, resume = Event(), Event()
+
+        def reader():
+            def gate(execute, sql, params, many, context):
+                if sql.lstrip().upper().startswith("SELECT") and "teaching_casecontent" in sql.lower():
+                    reached.set()
+                    if not resume.wait(15):
+                        raise TimeoutError("mutation did not finish")
+                return execute(sql, params, many, context)
+
+            try:
+                actor = get_user_model().objects.get(pk=self.actor_id)
+                with connection.execute_wrapper(gate):
+                    return read_account_ledger(actor, self.book.pk, "1002")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(reader)
+            self.assertTrue(reached.wait(15), "service never reached the snapshot statement")
+            try:
+                mutate()
+            finally:
+                resume.set()
+            return pending.result(timeout=15)
+
+    def test_update_committed_before_read_is_visible(self):
+        update_voucher(self.owner, self.book.pk, self.first["id"], 0, payload_for(
+            self.source, number="DZ-1", lines=[
+                {"account": "1002", "debit": "777.00"}, {"account": "4001", "credit": "777.00"}],
+        ), ready=True)
+        result = self.read()
+        self.assertEqual(result["entries"][0]["revision"], 1)
+        self.assertEqual(result["entries"][0]["debit"], "777.00")
+        self.assertEqual(result["closing_balance"]["net"], "1977.00")
+
+    def test_update_after_read_is_not_visible_to_the_in_flight_calculation(self):
+        def mutate():
+            update_voucher(self.owner, self.book.pk, self.first["id"], 0, payload_for(
+                self.source, number="DZ-1", lines=[
+                    {"account": "1002", "debit": "999.00"},
+                    {"account": "4001", "credit": "999.00"}],
+            ), ready=True)
+
+        result = self.read_with_calculation_gate(mutate)
+        self.assertEqual(result["entries"][0]["revision"], 0)
+        self.assertEqual(result["entries"][0]["debit"], "100.00")
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+        self.assertEqual(self.read()["closing_balance"]["net"], "2199.00")
+
+    def test_reopen_before_read_excludes_the_voucher(self):
+        reopen_voucher(self.owner, self.book.pk, self.first["id"], 0)
+        result = self.read()
+        self.assertEqual([entry["voucher_number"] for entry in result["entries"]], ["DZ-2"])
+        self.assertEqual(result["closing_balance"]["net"], "1200.00")
+
+    def test_reopen_after_read_keeps_the_in_flight_version(self):
+        def mutate():
+            reopen_voucher(self.owner, self.book.pk, self.first["id"], 0)
+
+        result = self.read_with_calculation_gate(mutate)
+        self.assertEqual([entry["voucher_number"] for entry in result["entries"]],
+                         ["DZ-1", "DZ-2"])
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+        self.assertEqual(self.read()["closing_balance"]["net"], "1200.00")
+
+    def test_reopen_then_promote_shows_the_new_revision(self):
+        reopen_voucher(self.owner, self.book.pk, self.first["id"], 0)
+        update_voucher(self.owner, self.book.pk, self.first["id"], 1, payload_for(
+            self.source, number="DZ-1", lines=[
+                {"account": "1002", "debit": "350.00"}, {"account": "4001", "credit": "350.00"}],
+        ), ready=True)
+        result = self.read()
+        self.assertEqual(result["entries"][0]["revision"], 2)
+        self.assertEqual(result["closing_balance"]["net"], "1550.00")
+
+    def test_two_readers_observe_the_same_result(self):
+        barrier = Barrier(2)
+
+        def reader():
+            try:
+                actor = get_user_model().objects.get(pk=self.actor_id)
+                barrier.wait(15)
+                return read_account_ledger(actor, self.book.pk, "1002")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [future.result(timeout=15) for future in
+                       (pool.submit(reader), pool.submit(reader))]
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0]["totals"]["entry_count"], 2)
+
+    def test_two_books_with_the_same_account_code_stay_isolated(self):
+        other_resource, other_source = source_case(self.owner, "I3-CONCURRENCY-B", amount="1000.00")
+        other = new_book(self.owner, other_resource)
+        create_voucher(self.owner, other.pk, uuid4(), payload_for(
+            other_source, number="DZ-9", lines=[
+                {"account": "1002", "debit": "50.00"}, {"account": "4001", "credit": "50.00"}],
+        ), ready=True)
+        mine = self.read()
+        theirs = self.read(other)
+        self.assertEqual(mine["closing_balance"]["net"], "1300.00")
+        self.assertEqual(theirs["closing_balance"]["net"], "1050.00")
+        self.assertEqual([entry["voucher_number"] for entry in theirs["entries"]], ["DZ-9"])
+
+    def test_group_revocation_mid_read_only_affects_the_next_query(self):
+        result = self.read_with_snapshot_gate(lambda: self.owner.groups.clear())
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+        actor = get_user_model().objects.get(pk=self.actor_id)
+        with self.assertRaises(PermissionDenied):
+            read_account_ledger(actor, self.book.pk, "1002")
+
+    def test_deactivation_mid_read_only_affects_the_next_query(self):
+        result = self.read_with_snapshot_gate(
+            lambda: get_user_model().objects.filter(pk=self.actor_id).update(is_active=False))
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+        actor = get_user_model().objects.get(pk=self.actor_id)
+        with self.assertRaises(PermissionDenied):
+            read_account_ledger(actor, self.book.pk, "1002")
+
+
+class LedgerDamagedServiceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_i3_damaged_owner")
+        cls.other = teacher("ledger_i3_other_teacher")
+
+    def make_book(self, code="I3-DAMAGED"):
+        resource, source = source_case(self.owner, code)
+        return new_book(self.owner, resource), source
+
+    def raw_voucher(self, book, number, lines, *, day=date(2026, 12, 10)):
+        voucher = DynamicVoucher.objects.create(
+            book=book, number=number, date=day, business_id=uuid4(), memo="损坏凭证",
+            status=DynamicVoucher.Status.READY, revision=1, request_key=uuid4(),
+            creation_fingerprint=fingerprint(),
+        )
+        DynamicVoucherLine.objects.bulk_create([
+            DynamicVoucherLine(voucher=voucher, position=index, **line)
+            for index, line in enumerate(lines, 1)
+        ])
+        return voucher
+
+    def test_unauthorized_and_unknown_books_are_denied(self):
+        book, _ = self.make_book("I3-DAMAGED-AUTH")
+        student = get_user_model().objects.create_user("i3_damaged_student")
+        with self.assertRaisesMessage(PermissionDenied, "仅教师可以初始化及访问自有案例账套。"):
+            read_account_ledger(student, book.pk, "1002")
+        with self.assertRaisesMessage(PermissionDenied, "无法访问该动态账套。"):
+            read_account_ledger(self.other, book.pk, "1002")
+        with self.assertRaisesMessage(PermissionDenied, "无法访问该动态账套。"):
+            read_account_ledger(self.owner, uuid4(), "1002")
+
+    def test_missing_snapshot_is_reported_before_the_date_check(self):
+        book, _ = self.make_book("I3-DAMAGED-SNAPSHOT")
+        snapshot = CaseContent.objects.get(book=book)
+        snapshot.document_attachments.all().delete()
+        CaseAssessment.objects.filter(content=snapshot).delete()
+        snapshot.delete()
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002", start_date="2026/12/01")
+        self.assertEqual(code_of(caught.exception), "book_snapshot_missing")
+
+    def test_damaged_snapshot_variants_keep_their_codes(self):
+        book, _ = self.make_book("I3-DAMAGED-SNAPSHOT2")
+        cases = [
+            ("科目表不是列表", {"accounts": {}}),
+            ("期初不平衡", {"opening_balances": [{"account": "1002", "debit": "2.00"}]}),
+            ("期初科目不存在", {"opening_balances": [{"account": "9999", "debit": "1.00"}]}),
+            ("期初科目重复", {"opening_balances": [
+                {"account": "1002", "debit": "1.00"},
+                {"account": "1002", "credit": "1.00"},
+            ]}),
+            ("期间无效", {"company": {"period_start": "2026-12-31", "period_end": "2026-12-01"}}),
+        ]
+        for label, changes in cases:
+            with self.subTest(case=label):
+                original = CaseContent.objects.filter(book=book).values(*changes).get()
+                try:
+                    CaseContent.objects.filter(book=book).update(**changes)
+                    with self.assertRaises(ValidationError) as caught:
+                        read_account_ledger(self.owner, book.pk, "1002")
+                    self.assertEqual(code_of(caught.exception), "ledger_snapshot_damaged")
+                finally:
+                    CaseContent.objects.filter(book=book).update(**original)
+
+    def test_date_and_account_errors_keep_field_codes(self):
+        book, _ = self.make_book("I3-DAMAGED-INPUT")
+        cases = [
+            ({"start_date": "2026-11-30"}, "start_date", "date_out_of_period"),
+            ({"end_date": "2027-01-01"}, "end_date", "date_out_of_period"),
+            ({"start_date": "2026-12-20", "end_date": "2026-12-10"}, "end_date",
+             "date_range_invalid"),
+            ({"start_date": "2026/12/01"}, "start_date", "date_invalid"),
+            ({"account_code": "9999"}, "account_code", "account_not_found"),
+        ]
+        for kwargs, field, code in cases:
+            with self.subTest(kwargs=kwargs):
+                arguments = {"account_code": "1002", **kwargs}
+                with self.assertRaises(ValidationError) as caught:
+                    read_account_ledger(self.owner, book.pk, **arguments)
+                self.assertEqual(code_of(caught.exception, field), code)
+
+    def test_parent_accounts_are_rejected_through_the_service(self):
+        resource, content = source_case(self.owner, "I3-DAMAGED-PARENT")
+        content.accounts = CHART
+        content.opening_balances = CHART_OPENING
+        content.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1001")
+        self.assertEqual(code_of(caught.exception, "account_code"), "account_not_postable")
+        self.assertIn("3B-2B", caught.exception.error_dict["account_code"][0].message)
+
+    def test_voucher_damage_variants_keep_their_codes(self):
+        cases = [
+            ("零分录", [], "两行分录"),
+            ("两边皆空", [{"account_code": "1002"}, {"account_code": "4001"}], "借方或贷方"),
+            ("未知科目", [
+                {"account_code": "9999", "debit": Decimal("1.00")},
+                {"account_code": "4001", "credit": Decimal("1.00")},
+            ], "未知科目"),
+        ]
+        for label, lines, reason in cases:
+            with self.subTest(case=label):
+                book, _ = self.make_book(f"I3-DAMAGED-V-{label}")
+                self.raw_voucher(book, "DZ-BAD", lines)
+                with self.assertRaises(ValidationError) as caught:
+                    read_account_ledger(self.owner, book.pk, "1002")
+                self.assertEqual(code_of(caught.exception), "ledger_damaged_voucher")
+                self.assertIn(reason, params_of(caught.exception)["reason"])
+
+        book, _ = self.make_book("I3-DAMAGED-V-UNBALANCED")
+        self.raw_voucher(book, "DZ-BAD", [
+            {"account_code": "1002", "debit": Decimal("1.00")},
+            {"account_code": "4001", "credit": Decimal("2.00")},
+        ])
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        self.assertEqual(code_of(caught.exception), "ledger_unbalanced_voucher")
+        self.assertEqual(params_of(caught.exception)["difference"], "-1.00")
+        self.assertIn("借贷不平衡", caught.exception.error_dict["book"][0].message)
+
+    def test_parent_account_line_and_too_many_lines_are_damaged(self):
+        resource, content = source_case(self.owner, "I3-DAMAGED-LINES")
+        content.accounts = CHART
+        content.opening_balances = CHART_OPENING
+        content.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        self.raw_voucher(book, "DZ-PARENT-LINE", [
+            {"account_code": "1000", "debit": Decimal("1.00")},
+            {"account_code": "4001", "credit": Decimal("1.00")},
+        ])
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        self.assertIn("父级科目", params_of(caught.exception)["reason"])
+
+        lines = [{"account_code": "1002", "debit": Decimal("30.00")}]
+        lines += [{"account_code": "4001", "credit": Decimal("1.00")}] * 30
+        book2, _ = self.make_book("I3-DAMAGED-31LINES")
+        self.raw_voucher(book2, "DZ-31", lines)
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book2.pk, "1002")
+        self.assertIn("30 行", params_of(caught.exception)["reason"])
+
+    def test_voucher_before_the_period_is_damaged(self):
+        book, _ = self.make_book("I3-DAMAGED-EARLY")
+        self.raw_voucher(book, "DZ-EARLY", [
+            {"account_code": "1002", "debit": Decimal("1.00")},
+            {"account_code": "4001", "credit": Decimal("1.00")},
+        ], day=date(2026, 11, 30))
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        self.assertIn("早于账套会计期间", params_of(caught.exception)["reason"])
+
+    def test_damaged_voucher_after_the_end_date_is_excluded(self):
+        book, source = self.make_book("I3-DAMAGED-AFTER")
+        create_voucher(self.owner, book.pk, uuid4(), payload_for(
+            source, number="DZ-OK", lines=[
+                {"account": "1002", "debit": "9.00"}, {"account": "4001", "credit": "9.00"}],
+        ), ready=True)
+        self.raw_voucher(book, "DZ-LATE", [], day=date(2027, 1, 5))
+        result = read_account_ledger(self.owner, book.pk, "1002", end_date="2026-12-31")
+        self.assertEqual(result["totals"]["entry_count"], 1)
+        self.assertEqual(result["closing_balance"]["net"], "5009.00")
+
+    def test_capacity_is_checked_before_voucher_integrity(self):
+        book, _ = self.make_book("I3-DAMAGED-PRIORITY")
+        vouchers = [
+            DynamicVoucher(
+                id=uuid4(), book=book, number=f"DZ-{index:05d}", date=date(2026, 12, 10),
+                business_id=uuid4(), memo="批量", status=DynamicVoucher.Status.READY,
+                revision=1, request_key=uuid4(), creation_fingerprint=fingerprint(),
+            )
+            for index in range(1, 2002)
+        ]
+        DynamicVoucher.objects.bulk_create(vouchers, batch_size=500)
+        lines = []
+        for voucher in vouchers:
+            lines.append(DynamicVoucherLine(voucher=voucher, position=1, account_code="1002",
+                                            debit=Decimal("1.00")))
+            lines.append(DynamicVoucherLine(voucher=voucher, position=2, account_code="4001",
+                                            credit=Decimal("1.00")))
+        DynamicVoucherLine.objects.bulk_create(lines, batch_size=1000)
+        self.raw_voucher(book, "DZ-ZERO", [])
+        with self.assertRaises(ValidationError) as caught:
+            read_account_ledger(self.owner, book.pk, "1002")
+        inner = caught.exception.error_dict["book"][0]
+        self.assertEqual(inner.code, "ledger_capacity_exceeded")
+        self.assertEqual(inner.params["scope"], "vouchers")
+        self.assertFalse(inner.params["truncated"])

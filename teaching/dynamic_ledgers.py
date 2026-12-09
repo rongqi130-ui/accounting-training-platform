@@ -1,14 +1,16 @@
-"""Bounded, consistency-checked reads and balance derivation for the dynamic ledger (3B-2A-I1/I2).
+"""Bounded, consistency-checked reads and the dynamic ledger service (3B-2A-I1–I3).
 
 `read_ledger_source` validates the book snapshot, resolves the account and date
 range, then returns every ready voucher up to the query end date from one
 LEFT JOIN statement. `_calculate_account_ledger` derives opening/range-opening
 balances, entries, totals and closing balance from that structure in memory,
-without touching the database or mutating the source. The final public service
-(`read_account_ledger`, with warnings and response-size protection) is I3 work;
-`_read_ledger_balances` is only an internal composition entry for I2 tests.
+without touching the database or mutating the source. `read_account_ledger` is
+the finished service-layer entry: it adds structured warnings and the
+response-size guard without a second database read. No HTTP view or route is
+part of this module.
 """
 
+import json
 import re
 from datetime import date
 from decimal import Decimal
@@ -509,14 +511,85 @@ def _calculate_account_ledger(source):
 
 
 def _read_ledger_balances(actor, book_id, account_code, *, start_date=None, end_date=None):
-    """Internal I2 entry: one authorized read followed by the pure calculation.
+    """I2-era internal entry retained for its tests: read plus calculation, no warnings.
 
-    Not the public ledger service: I3 adds warnings, the response-size guard and
-    the stable public name before anything may expose this over HTTP.
+    The public service is `read_account_ledger`; this helper is not exposed and
+    must not be used by new callers.
     """
     source = read_ledger_source(actor, book_id, account_code,
                                 start_date=start_date, end_date=end_date)
     return _calculate_account_ledger(source)
+
+
+def ledger_warnings(source):
+    """Structured diagnostics for parent-only openings; never changes the numbers.
+
+    Parent openings are validated separately from leaf openings and are not
+    allocated, so any parent row with a non-zero side is reported once. The
+    accounts are ordered by code point and every amount goes through the same
+    serialization ceiling as the ledger body.
+    """
+    openings = source["parent_openings"]
+    if not openings:
+        return []
+    accounts = []
+    debit_total = credit_total = 0
+    for row in sorted(openings, key=lambda item: item["code"]):
+        debit, credit = row["debit_cents"], row["credit_cents"]
+        accounts.append({
+            "code": row["code"],
+            "debit": serialize_cents(debit),
+            "credit": serialize_cents(credit),
+            "net": serialize_cents(debit - credit),
+            "side": ledger_direction(debit - credit),
+        })
+        debit_total += debit
+        credit_total += credit
+    return [{
+        "code": "parent_opening_balance_unallocated",
+        "accounts": accounts,
+        "total": {"debit": serialize_cents(debit_total),
+                  "credit": serialize_cents(credit_total)},
+        "message": "父级科目期初余额未计入末级明细账；汇总核算将在 3B-2B 提供。",
+    }]
+
+
+def ledger_response_body(result):
+    """Serialize with the project's payload convention: UTF-8, non-ASCII kept literal."""
+    return json.dumps(result, default=str, ensure_ascii=False).encode("utf-8")
+
+
+def check_response_size(result, end_date):
+    """Reject the assembled response when its real serialized size exceeds the limit."""
+    actual = len(ledger_response_body(result))
+    if actual > MAX_LEDGER_RESPONSE_BYTES:
+        params = {
+            "scope": "response", "limit": MAX_LEDGER_RESPONSE_BYTES, "actual": actual,
+            "end": end_date.isoformat(), "truncated": False, "label": "响应体",
+        }
+        raise error(
+            "book",
+            f"响应体 {actual} 字节超过上限 {MAX_LEDGER_RESPONSE_BYTES} 字节"
+            f"（end={end_date.isoformat()}）。",
+            "ledger_capacity_exceeded",
+            params,
+        )
+    return actual
+
+
+def read_account_ledger(actor, book_id, account_code, *, start_date=None, end_date=None):
+    """Return the complete dynamic account ledger for one postable leaf account.
+
+    One authorized read feeds the pure calculation, the warnings and the
+    response-size check; nothing below the first call touches the database.
+    The result is JSON-ready and contains no model, UUID, date or Decimal value.
+    """
+    source = read_ledger_source(actor, book_id, account_code,
+                                start_date=start_date, end_date=end_date)
+    result = _calculate_account_ledger(source)
+    result["warnings"] = ledger_warnings(source)
+    check_response_size(result, source["range"]["end"])
+    return result
 
 
 def _damaged(reason):

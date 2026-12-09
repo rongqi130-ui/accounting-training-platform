@@ -5,7 +5,7 @@
 - 业务分支：`feature/v0.3.0-resource-center`
 - 开发起点：`12968fa2561b06fd5f8cf5b9d4a0e5487b0a7093`（树 `79224096cf7590fca13a422d4d477f7feab65098`）
 - 交付状态：I1 自测通过，等待人工审核；未进入 I2
-- 证据目录：`E:/software/kuaiji/3B-2A-I1-evidence/`
+- 证据目录：`E:/software/kuaiji/3B-2A-I1-evidence/`（原始，保留未改）；`E:/software/kuaiji/3B-2A-I1-final-evidence/`（最终补核，见 §17）
 - 设计文件：R2 原件保留未改（SHA256 `5050991abb7e726ba662d0f2e2bbe472a5cb74f21a4656a782cffe47a1cc11a5`），补充裁决记录于本文 §16
 
 ## 一、实际开发基线
@@ -282,3 +282,70 @@ I2 约束：
 - 分录读取集：`id`、`position`、`account_code`、`debit`、`credit`；覆盖行数、位置、科目、正金额、单边与借贷平衡检查。
 - 业务 ID 与原始凭证 ID 的**成员关系与匹配**属于写入契约（`clean_header` 校验业务归属、原始凭证与业务匹配），D1-R1 §9.4 已将 `transactions`/`source_documents` 排除在读取校验之外；因此 I1 不加载 `document_ids`、不校验原始凭证归属，仅校验 `business_id` 非空。该取舍已在此记录，如需扩展需修订契约。
 - 内部返回结构保留全部已校验字段，不因省略字段削弱完整性校验（`test_internal_voucher_fields_cover_the_integrity_contract`）。
+
+## 十七、最终交付补核（2026-12-09）
+
+本节只补充交付证据与核查，不改变 I1 实现范围；I2、UI-06 未启动。
+
+### 17.1 固定版本
+
+| 项 | 值 |
+| --- | --- |
+| 分支 | `feature/v0.3.0-resource-center` |
+| 开发起点 | `12968fa2561b06fd5f8cf5b9d4a0e5487b0a7093`（树 `79224096cf7590fca13a422d4d477f7feab65098`） |
+| 源码修复提交 | `8e662f6dcc6b847f986ff5a31271e91828d1eca1`（树 `2aff892f61b20f8b7453c54cd9374edcca107a07`） |
+| 文档裁决提交 | `533effc56fe84d08e6d4b3d9cd6f5b06405b9b75`（树 `e8b3903659a9a961e97c8836443c7a4565d556bd`） |
+| 本补核文档提交 | 仅修改本报告，完整 SHA/树/父见 `commits.txt` |
+| 变更清单 | 6 个文件全为新增（+2756/−0），无修改、无删除 |
+| 产品源码最终版本 | 模块 blob `c897aad2f00bb754fb2849cc81b2ca712a6a28e59103b001cdc7ee8fb3410109`；测试 blob `9ab736a4611999557abb7b039d122b1699ddba31d849f1a93e05785b43a4fb3a` |
+
+`git diff --name-status 12968fa..HEAD` 为 6 条 `A`：三个设计归档文件、本报告、模块与测试；`git diff --name-status 8e662f6..533effc` 仅 `M docs/3B-2A-I1-development-report.md`，即最后一次既有提交未触碰产品源码。
+
+### 17.2 stash 保护复核
+
+| 项 | 值 |
+| --- | --- |
+| 引用 | `backup/v021-original-ui-stash` = `cf7a4a0010d02b22e47d2adf11ab2fb760046ac8` |
+| 类型 | `commit` |
+| 父 1（基线） | `f1cff9e430bb1e1d9177ef37818328c759ce5055`（commit） |
+| 父 2（索引） | `147d37746904098f4d0f72c19dfa28c992cd7f7c`（commit） |
+| 父 3（未跟踪） | `2e6ee6f0671f4e983310b78eb56f9ea1d0a7b265`（commit） |
+
+三个父对象均可用 `git cat-file -t` 解析为 `commit`，且 `git merge-base --is-ancestor` 验证均为 stash 提交的祖先，未发生对象丢失。全程未执行 `stash apply/pop/drop`、`gc`、`prune`。
+
+### 17.3 Gogs 回读（只读）
+
+`git ls-remote https://gogs.swut.cn/202401070931/accounting-training-platform.git` 实测：
+
+| 分支 | Gogs 指向 | 结论 |
+| --- | --- | --- |
+| `feature/v0.3.0-resource-center` | `12968fa2561b06fd5f8cf5b9d4a0e5487b0a7093` | I1 六个提交均未外推 |
+| `feature/v0.3.0-ui` | `f5354ed228bdfef038ba521b91f09b0072c7ca2a` | 未变 |
+| `master` | `e4d12c8bce968db5e9a40a20929aae2654ae84b6` | 未变 |
+
+注意区分：本工作区 `origin` 为本地主仓库 `E:\software\kuaiji\accounting-training-platform`，不是 Gogs；上述 Gogs 地址仅用于 `ls-remote` 只读回读，未推送。
+
+### 17.4 最终证据目录
+
+- 原始目录 `E:/software/kuaiji/3B-2A-I1-evidence/` 保留未动（`sha256sum -c evidence-manifest.sha256` 6/6 OK）。
+- 新增 `E:/software/kuaiji/3B-2A-I1-final-evidence/`，不覆盖原始证据。重建原因：F01-S1 引入 `LIMIT 22001` 哨兵，并新增联合读取容量用例与授权/退回探针，原 `sql-log.txt`、`perf.json` 未覆盖这些输入。
+- 新目录内容：从原始目录复制的 `full-test-output.txt`、`sql-log.txt`、`perf.json`；由此派生的 `capacity.json`（3 个容量用例）、`concurrency.json`（更新/退回/授权时序）；以及 `commits.txt`、`repo-blobs.txt`、`evidence-manifest.sha256`。
+- `sql-log.txt` 末条凭证查询确含 `LIMIT 22001`，与 §8 一致。
+
+### 17.5 哈希口径
+
+- `core.autocrlf=true`；仓库内 blob 以 LF 存储，工作区检出可能为 CRLF，因此磁盘 `sha256sum` 与 blob 哈希不必然相等。
+- `teaching/dynamic_ledgers.py`、本报告工作区为 LF，磁盘哈希分别等于 blob 哈希 `c897aad2…b3410109`、`38c130c2…`。
+- `teaching/test_dynamic_ledgers.py` 工作区为 CRLF（41275 字节），blob 为 LF（40452 字节）；磁盘 `93fde135…84f9741` 与 blob `9ab736a4…4a4fb3a` 不同，字节差 823 恰为文件行数 823，`git diff HEAD` 为空，确认仅换行符差异、无内容改动。
+- 清单统一规则：`repo-blobs.txt` 记录已提交文件的 **blob** 哈希（`git cat-file blob`）；`evidence-manifest.sha256` 记录证据目录内文件的磁盘哈希，两者不混用。
+
+### 17.6 测试有效性
+
+249 项全量结果对应的产品源码版本为 `8e662f6`（模块与测试文件在该提交后未再改动）；其后 `533effc` 与本次补核提交只改文档，`git diff 8e662f6..HEAD` 不涉及 `teaching/`，故该结果仍适用于当前 HEAD。按交付约束未重跑全量 249 项。原始输出见两个证据目录下的 `full-test-output.txt`（同一份字节）。
+
+### 17.7 边界复核
+
+- 工作区仅三个既有未跟踪目录（`.handoff-backup-3B-1A-R1/`、`.workbuddy-ai/`、`docs/v0.3.0-round4/`），未改动、未提交。
+- UI 分支 `f5354ed`、`master` `e4d12c8` 未变；未推送任何分支；工单 #21 状态未变。
+- 未启动 I2、UI-06；未触碰 `runserver`、正式库与开发库；探针仅在隔离测试库运行。
+- 本节未发现新的产品缺陷；如继续，等待人工审核授权。

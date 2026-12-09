@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Barrier, Event
@@ -14,9 +15,11 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
 from .dynamic_ledgers import (
-    MAX_LEDGER_ENTRIES, MAX_LEDGER_LINES, MAX_LEDGER_VOUCHERS, _cents, money, read_ledger_source,
+    MAX_LEDGER_CENTS, MAX_LEDGER_ENTRIES, MAX_LEDGER_LINES, MAX_LEDGER_VOUCHERS,
+    _calculate_account_ledger, _cents, _read_ledger_balances, ledger_balance,
+    ledger_direction, money, read_ledger_source, serialize_cents,
 )
-from .dynamic_vouchers import create_voucher, reopen_voucher, update_voucher
+from .dynamic_vouchers import create_voucher, discard_draft, reopen_voucher, update_voucher
 from .models import CaseAssessment, CaseContent, DynamicVoucher, DynamicVoucherLine
 from .test_accounting_books import source_case, teacher
 from .test_dynamic_vouchers import new_book, payload_for
@@ -821,3 +824,627 @@ class LedgerConcurrencyTests(TransactionTestCase):
                        (pool.submit(reader), pool.submit(reader))]
         self.assertEqual(results[0], results[1])
         self.assertEqual(results[0]["counts"]["lines"], 2)
+
+
+def sample_source(rows, *, opening=(0, 0), start=date(2026, 12, 1), end=date(2026, 12, 31)):
+    """Minimal already-validated `read_ledger_source` shape for the pure-calculation tests."""
+    grouped = {}
+    for row in rows:
+        key = (row["number"], row["date"])
+        voucher = grouped.setdefault(key, {
+            "id": row.get("voucher_id", str(uuid4())),
+            "number": row["number"],
+            "date": row["date"],
+            "revision": row.get("revision", 1),
+            "created_at": row.get("created_at", datetime(2026, 12, 1, 9, 0)),
+            "memo": row.get("memo", "摘要"),
+            "business_id": str(uuid4()),
+            "lines": [],
+        })
+        voucher["lines"].append({
+            "id": str(uuid4()),
+            "position": row["position"],
+            "account_code": row.get("account", "1002"),
+            "debit_cents": row.get("debit", 0),
+            "credit_cents": row.get("credit", 0),
+        })
+    return {
+        "book": {"id": "book-1", "period": {"start": date(2026, 12, 1), "end": date(2026, 12, 31)}},
+        "account": {"code": "1002", "name": "银行存款", "kind": "asset",
+                    "normal_side": "debit", "postable": True},
+        "range": {"start": start, "end": end,
+                  "defaulted": start == date(2026, 12, 1) and end == date(2026, 12, 31)},
+        "opening": {"debit_cents": opening[0], "credit_cents": opening[1]},
+        "parent_openings": [],
+        "vouchers": list(grouped.values()),
+        "counts": {},
+    }
+
+
+class LedgerBalanceMathTests(SimpleTestCase):
+    def test_directions_and_signed_balances(self):
+        cases = {
+            0: ("0.00", "balanced", "0.00"),
+            1: ("0.01", "debit", "0.01"),
+            -1: ("-0.01", "credit", "0.01"),
+            123456: ("1234.56", "debit", "1234.56"),
+            -100000: ("-1000.00", "credit", "1000.00"),
+        }
+        for cents, (net, side, amount) in cases.items():
+            with self.subTest(cents=cents):
+                self.assertEqual(ledger_direction(cents), side)
+                self.assertEqual(ledger_balance(cents),
+                                 {"net": net, "side": side, "amount": amount})
+                self.assertNotEqual(net, "-0.00")
+
+    def test_serialization_ceiling_is_exact_and_symmetric(self):
+        self.assertEqual(MAX_LEDGER_CENTS, 10 ** 19 - 1)
+        self.assertEqual(serialize_cents(MAX_LEDGER_CENTS), "99999999999999999.99")
+        self.assertEqual(serialize_cents(-MAX_LEDGER_CENTS), "-99999999999999999.99")
+        for cents in (MAX_LEDGER_CENTS + 1, -(MAX_LEDGER_CENTS + 1), 10 ** 19):
+            with self.subTest(cents=cents), self.assertRaises(ValidationError) as caught:
+                serialize_cents(cents)
+            self.assertEqual(code_of(caught.exception), "ledger_overflow")
+            self.assertEqual(params_of(caught.exception), {"limit": MAX_LEDGER_CENTS, "actual": cents})
+            self.assertNotIn("e+", str(caught.exception).lower())
+
+    def test_capacity_product_stays_below_the_serialization_ceiling(self):
+        self.assertLess(MAX_LEDGER_LINES * 99999999999999, MAX_LEDGER_CENTS)
+
+    def test_design_example_matches_the_hand_calculation(self):
+        source = sample_source([
+            {"number": "DZ-1", "date": date(2026, 12, 3), "position": 1, "debit": 50000},
+            {"number": "DZ-1", "date": date(2026, 12, 3), "position": 2, "credit": 50000,
+             "account": "4001"},
+            {"number": "DZ-2", "date": date(2026, 12, 8), "position": 1, "credit": 20000},
+            {"number": "DZ-2", "date": date(2026, 12, 8), "position": 2, "debit": 20000,
+             "account": "4001"},
+            {"number": "DZ-3", "date": date(2026, 12, 15), "position": 1, "debit": 30000},
+        ], opening=(100000, 0), start=date(2026, 12, 8), end=date(2026, 12, 15))
+        result = _calculate_account_ledger(source)
+        self.assertEqual(set(result), {"book", "account", "range", "opening_balance",
+                                       "range_opening_balance", "entries", "totals",
+                                       "closing_balance"})
+        self.assertEqual(result["range"], {"start": "2026-12-08", "end": "2026-12-15",
+                                           "defaulted": False})
+        self.assertEqual(result["opening_balance"], {
+            "debit": "1000.00", "credit": "0.00", "net": "1000.00", "side": "debit",
+            "amount": "1000.00",
+        })
+        self.assertEqual(result["range_opening_balance"],
+                         {"net": "1500.00", "side": "debit", "amount": "1500.00"})
+        self.assertEqual([
+            (entry["voucher_number"], entry["voucher_date"], entry["position"],
+             entry["debit"], entry["credit"], entry["balance"]["net"])
+            for entry in result["entries"]
+        ], [
+            ("DZ-2", "2026-12-08", 1, None, "200.00", "1300.00"),
+            ("DZ-3", "2026-12-15", 1, "300.00", None, "1600.00"),
+        ])
+        self.assertEqual(result["totals"], {"debit": "300.00", "credit": "200.00", "entry_count": 2})
+        self.assertEqual(result["closing_balance"],
+                         {"net": "1600.00", "side": "debit", "amount": "1600.00"})
+
+    def test_cumulative_overflow_is_rejected_both_signs(self):
+        big = 9 * 10 ** 18
+        sources = (
+            sample_source([{"number": "DZ-1", "date": date(2026, 12, 10), "position": 1,
+                            "debit": big}], opening=(big, 0)),
+            sample_source([{"number": "DZ-1", "date": date(2026, 12, 10), "position": 1,
+                            "credit": big}], opening=(0, big)),
+        )
+        for source in sources:
+            with self.subTest(opening=source["opening"]), self.assertRaises(ValidationError) as caught:
+                _calculate_account_ledger(source)
+            self.assertEqual(code_of(caught.exception), "ledger_overflow")
+
+    def test_result_carries_no_warnings_and_no_balance_mutation(self):
+        source = sample_source([{"number": "DZ-1", "date": date(2026, 12, 10), "position": 1,
+                                 "debit": 100}], opening=(100, 0))
+        before = deepcopy(source)
+        result = _calculate_account_ledger(source)
+        self.assertEqual(source, before)
+        self.assertNotIn("warnings", result)
+        self.assertEqual(result["entries"][0]["balance"],
+                         {"net": "2.00", "side": "debit", "amount": "2.00"})
+
+    def test_result_never_contains_binary_floats(self):
+        source = sample_source([{"number": "DZ-1", "date": date(2026, 12, 10), "position": 1,
+                                 "debit": 101}], opening=(999, 0))
+        result = _calculate_account_ledger(source)
+
+        def walk(value):
+            if isinstance(value, dict):
+                for item in value.values():
+                    walk(item)
+            elif isinstance(value, list):
+                for item in value:
+                    walk(item)
+            else:
+                self.assertNotIsInstance(value, float)
+
+        walk(result)
+
+
+class LedgerBalanceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_balance_owner")
+
+    def make_book(self, code, amount="1000.00"):
+        resource, source = source_case(self.owner, code, amount=amount)
+        return new_book(self.owner, resource), source
+
+    def add(self, book, source, number, day, lines, *, ready=True):
+        return create_voucher(self.owner, book.pk, uuid4(),
+                              payload_for(source, number=number, date=day, lines=lines),
+                              ready=ready)
+
+    def read(self, book, code="1002", **kwargs):
+        return _read_ledger_balances(self.owner, book.pk, code, **kwargs)
+
+    def example(self, code="I2-EXAMPLE"):
+        book, source = self.make_book(code)
+        self.add(book, source, "DZ-1", "2026-12-03", [
+            {"account": "1002", "debit": "500.00"}, {"account": "4001", "credit": "500.00"}])
+        self.add(book, source, "DZ-2", "2026-12-08", [
+            {"account": "1002", "credit": "200.00"}, {"account": "4001", "debit": "200.00"}])
+        self.add(book, source, "DZ-3", "2026-12-15", [
+            {"account": "1002", "debit": "300.00"}, {"account": "4001", "credit": "300.00"}])
+        return book
+
+    def test_empty_book_keeps_the_original_opening(self):
+        book, _ = self.make_book("I2-EMPTY")
+        result = self.read(book)
+        self.assertEqual(result["opening_balance"], {
+            "debit": "1000.00", "credit": "0.00", "net": "1000.00", "side": "debit",
+            "amount": "1000.00",
+        })
+        self.assertEqual(result["range_opening_balance"],
+                         {"net": "1000.00", "side": "debit", "amount": "1000.00"})
+        self.assertEqual(result["entries"], [])
+        self.assertEqual(result["totals"], {"debit": "0.00", "credit": "0.00", "entry_count": 0})
+        self.assertEqual(result["closing_balance"],
+                         {"net": "1000.00", "side": "debit", "amount": "1000.00"})
+        self.assertEqual(result["range"], {"start": "2026-12-01", "end": "2026-12-31",
+                                           "defaulted": True})
+
+    def test_zero_opening_is_balanced_without_negative_zero(self):
+        book, _ = self.make_book("I2-ZERO", amount="0.00")
+        result = self.read(book)
+        self.assertEqual(result["opening_balance"], {
+            "debit": "0.00", "credit": "0.00", "net": "0.00", "side": "balanced",
+            "amount": "0.00",
+        })
+        self.assertEqual(result["closing_balance"],
+                         {"net": "0.00", "side": "balanced", "amount": "0.00"})
+        self.assertNotIn("-0.00", str(result))
+
+    def test_credit_opening_and_debit_entries_switch_the_actual_side(self):
+        book, source = self.make_book("I2-CREDIT")
+        self.add(book, source, "DZ-1", "2026-12-05", [
+            {"account": "4001", "debit": "400.00"}, {"account": "1002", "credit": "400.00"}])
+        result = self.read(book, "4001")
+        self.assertEqual(result["opening_balance"], {
+            "debit": "0.00", "credit": "1000.00", "net": "-1000.00", "side": "credit",
+            "amount": "1000.00",
+        })
+        self.assertEqual(result["closing_balance"],
+                         {"net": "-600.00", "side": "credit", "amount": "600.00"})
+        self.add(book, source, "DZ-2", "2026-12-06", [
+            {"account": "4001", "debit": "700.00"}, {"account": "1002", "credit": "700.00"}])
+        result = self.read(book, "4001")
+        self.assertEqual(result["closing_balance"],
+                         {"net": "100.00", "side": "debit", "amount": "100.00"})
+        self.assertEqual(result["totals"], {"debit": "1100.00", "credit": "0.00", "entry_count": 2})
+
+    def test_last_entry_can_return_the_balance_to_zero(self):
+        book, source = self.make_book("I2-BACKTOZERO")
+        self.add(book, source, "DZ-1", "2026-12-10", [
+            {"account": "1002", "credit": "1000.00"}, {"account": "4001", "debit": "1000.00"}])
+        result = self.read(book)
+        self.assertEqual(result["entries"][0]["balance"],
+                         {"net": "0.00", "side": "balanced", "amount": "0.00"})
+        self.assertEqual(result["entries"][0]["balance"], result["closing_balance"])
+        self.assertEqual(result["totals"], {"debit": "0.00", "credit": "1000.00", "entry_count": 1})
+
+    def test_normal_side_does_not_override_the_actual_side(self):
+        book, source = self.make_book("I2-NORMAL")
+        self.add(book, source, "DZ-1", "2026-12-10", [
+            {"account": "4001", "debit": "1600.00"}, {"account": "1002", "credit": "1600.00"}])
+        result = self.read(book, "4001")
+        self.assertEqual(result["account"]["normal_side"], "credit")
+        self.assertEqual(result["account"]["normal_side_label"], "贷方")
+        self.assertEqual(result["closing_balance"],
+                         {"net": "600.00", "side": "debit", "amount": "600.00"})
+
+    def test_debit_balance_can_cross_into_credit(self):
+        book, source = self.make_book("I2-CROSS")
+        self.add(book, source, "DZ-1", "2026-12-10", [
+            {"account": "1002", "credit": "1300.00"}, {"account": "4001", "debit": "1300.00"}])
+        result = self.read(book)
+        self.assertEqual(result["closing_balance"],
+                         {"net": "-300.00", "side": "credit", "amount": "300.00"})
+        self.assertEqual(result["entries"][0]["balance"], result["closing_balance"])
+
+    def test_every_account_kind_reports_its_labels(self):
+        resource, content = source_case(self.owner, "I2-KINDS")
+        content.accounts = [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "2001", "name": "应付账款", "kind": "liability", "normal_side": "credit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+            {"code": "5001", "name": "主营业务收入", "kind": "income", "normal_side": "credit"},
+            {"code": "6001", "name": "管理费用", "kind": "expense", "normal_side": "debit"},
+        ]
+        content.opening_balances = []
+        content.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        self.add(book, content, "DZ-1", "2026-12-10", [
+            {"account": "6001", "debit": "100.00"}, {"account": "5001", "credit": "100.00"}])
+        cases = {
+            "6001": ("expense", "费用", "debit", "借方", "100.00", "debit"),
+            "5001": ("income", "收入", "credit", "贷方", "100.00", "credit"),
+            "2001": ("liability", "负债", "credit", "贷方", "0.00", "balanced"),
+        }
+        for code, (kind, kind_label, side, side_label, amount, closing_side) in cases.items():
+            with self.subTest(code=code):
+                account = self.read(book, code)["account"]
+                self.assertEqual((account["kind"], account["kind_label"],
+                                  account["normal_side"], account["normal_side_label"]),
+                                 (kind, kind_label, side, side_label))
+                self.assertEqual(self.read(book, code)["closing_balance"], {
+                    "net": amount if closing_side != "credit" else f"-{amount}",
+                    "side": closing_side, "amount": amount,
+                })
+
+    def test_design_example_end_to_end(self):
+        book = self.example("I2-DESIGN")
+        result = self.read(book, start_date="2026-12-08", end_date="2026-12-15")
+        self.assertEqual(result["range"], {"start": "2026-12-08", "end": "2026-12-15",
+                                           "defaulted": False})
+        self.assertEqual(result["range_opening_balance"],
+                         {"net": "1500.00", "side": "debit", "amount": "1500.00"})
+        self.assertEqual([(entry["voucher_number"], entry["voucher_date"], entry["position"],
+                           entry["debit"], entry["credit"], entry["balance"]["net"])
+                          for entry in result["entries"]], [
+            ("DZ-2", "2026-12-08", 1, None, "200.00", "1300.00"),
+            ("DZ-3", "2026-12-15", 1, "300.00", None, "1600.00"),
+        ])
+        self.assertEqual(result["totals"], {"debit": "300.00", "credit": "200.00", "entry_count": 2})
+        self.assertEqual(result["closing_balance"],
+                         {"net": "1600.00", "side": "debit", "amount": "1600.00"})
+        self.assertEqual(result["account"], {
+            "code": "1002", "name": "借方科目", "kind": "asset", "kind_label": "资产",
+            "normal_side": "debit", "normal_side_label": "借方", "postable": True,
+        })
+        self.assertEqual(result["book"]["period"], {"start": "2026-12-01", "end": "2026-12-31"})
+        self.assertNotIn("warnings", result)
+
+    def test_opening_balance_is_independent_of_the_range(self):
+        book = self.example("I2-OPENING")
+        full = self.read(book)
+        prior = self.read(book, start_date="2026-12-08")
+        self.assertEqual(full["opening_balance"], prior["opening_balance"])
+        self.assertEqual(full["range_opening_balance"],
+                         {"net": "1000.00", "side": "debit", "amount": "1000.00"})
+        self.assertEqual(prior["range_opening_balance"],
+                         {"net": "1500.00", "side": "debit", "amount": "1500.00"})
+
+    def test_cents_accumulate_without_float_drift(self):
+        book, source = self.make_book("I2-CENTS", amount="0.00")
+        self.add(book, source, "DZ-1", "2026-12-05", [
+            {"account": "1002", "debit": "0.01"}, {"account": "4001", "credit": "0.01"}])
+        self.add(book, source, "DZ-2", "2026-12-06", [
+            {"account": "1002", "debit": "0.02"}, {"account": "4001", "credit": "0.02"}])
+        result = self.read(book)
+        self.assertEqual(result["closing_balance"],
+                         {"net": "0.03", "side": "debit", "amount": "0.03"})
+        self.assertEqual(result["totals"], {"debit": "0.03", "credit": "0.00", "entry_count": 2})
+        self.assertNotIn("0.030", str(result))
+
+    def test_single_entry_near_the_storage_limit_stays_exact(self):
+        book, source = self.make_book("I2-LARGE")
+        self.add(book, source, "DZ-1", "2026-12-05", [
+            {"account": "1002", "debit": "999999999999.99"},
+            {"account": "4001", "credit": "999999999999.99"}])
+        result = self.read(book)
+        self.assertEqual(result["totals"]["debit"], "999999999999.99")
+        self.assertEqual(result["closing_balance"]["net"], "1000000000999.99")
+        self.assertEqual(result["closing_balance"]["amount"], "1000000000999.99")
+
+
+class LedgerDateRangeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_range_owner")
+
+    def setUp(self):
+        resource, self.source = source_case(self.owner, "I2-RANGE", amount="1000.00")
+        self.book = new_book(self.owner, resource)
+        for number, day, lines in (
+            ("DZ-1", "2026-12-03", [{"account": "1002", "debit": "500.00"},
+                                    {"account": "4001", "credit": "500.00"}]),
+            ("DZ-2", "2026-12-08", [{"account": "4001", "debit": "200.00"},
+                                    {"account": "1002", "credit": "200.00"}]),
+            ("DZ-3", "2026-12-15", [{"account": "1002", "debit": "300.00"},
+                                    {"account": "4001", "credit": "300.00"}]),
+        ):
+            create_voucher(self.owner, self.book.pk, uuid4(),
+                           payload_for(self.source, number=number, date=day, lines=lines), ready=True)
+
+    def read(self, **kwargs):
+        return _read_ledger_balances(self.owner, self.book.pk, "1002", **kwargs)
+
+    def numbers(self, result):
+        return [entry["voucher_number"] for entry in result["entries"]]
+
+    def test_default_range_covers_the_whole_period(self):
+        result = self.read()
+        self.assertEqual(result["range"], {"start": "2026-12-01", "end": "2026-12-31",
+                                           "defaulted": True})
+        self.assertEqual(self.numbers(result), ["DZ-1", "DZ-2", "DZ-3"])
+        self.assertEqual(result["closing_balance"]["net"], "1600.00")
+
+    def test_explicit_full_period_is_not_defaulted(self):
+        result = self.read(start_date="2026-12-01", end_date="2026-12-31")
+        self.assertEqual(result["range"], {"start": "2026-12-01", "end": "2026-12-31",
+                                           "defaulted": False})
+        self.assertEqual(self.numbers(result), ["DZ-1", "DZ-2", "DZ-3"])
+
+    def test_start_only_defaults_the_end(self):
+        result = self.read(start_date="2026-12-08")
+        self.assertEqual(result["range"], {"start": "2026-12-08", "end": "2026-12-31",
+                                           "defaulted": True})
+        self.assertEqual(self.numbers(result), ["DZ-2", "DZ-3"])
+        self.assertEqual(result["range_opening_balance"],
+                         {"net": "1500.00", "side": "debit", "amount": "1500.00"})
+
+    def test_end_only_defaults_the_start(self):
+        result = self.read(end_date="2026-12-08")
+        self.assertEqual(result["range"], {"start": "2026-12-01", "end": "2026-12-08",
+                                           "defaulted": True})
+        self.assertEqual(self.numbers(result), ["DZ-1", "DZ-2"])
+        self.assertEqual(result["totals"], {"debit": "500.00", "credit": "200.00", "entry_count": 2})
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+
+    def test_single_day_range_keeps_both_boundaries(self):
+        result = self.read(start_date="2026-12-08", end_date="2026-12-08")
+        self.assertEqual(self.numbers(result), ["DZ-2"])
+        self.assertEqual(result["range_opening_balance"]["net"], "1500.00")
+        self.assertEqual(result["totals"], {"debit": "0.00", "credit": "200.00", "entry_count": 1})
+        self.assertEqual(result["closing_balance"]["net"], "1300.00")
+
+    def test_range_without_entries_keeps_the_accumulated_balance(self):
+        result = self.read(start_date="2026-12-20", end_date="2026-12-20")
+        self.assertEqual(result["entries"], [])
+        self.assertEqual(result["range_opening_balance"]["net"], "1600.00")
+        self.assertEqual(result["closing_balance"]["net"], "1600.00")
+        self.assertEqual(result["totals"], {"debit": "0.00", "credit": "0.00", "entry_count": 0})
+
+    def test_start_is_inclusive_and_prior_entries_fill_the_opening(self):
+        result = self.read(start_date="2026-12-15", end_date="2026-12-31")
+        self.assertEqual(result["range_opening_balance"]["net"], "1300.00")
+        self.assertEqual(self.numbers(result), ["DZ-3"])
+        self.assertEqual(result["closing_balance"]["net"], "1600.00")
+
+    def test_end_is_inclusive_and_later_vouchers_are_excluded(self):
+        result = self.read(end_date="2026-12-03")
+        self.assertEqual(self.numbers(result), ["DZ-1"])
+        self.assertEqual(result["totals"], {"debit": "500.00", "credit": "0.00", "entry_count": 1})
+        self.assertEqual(result["closing_balance"]["net"], "1500.00")
+
+    def test_entries_after_the_end_date_never_reach_the_totals(self):
+        result = self.read(end_date="2026-12-07")
+        self.assertEqual(self.numbers(result), ["DZ-1"])
+        self.assertEqual(result["totals"]["entry_count"], 1)
+        self.assertNotIn("DZ-2", str(result))
+
+
+class LedgerSortingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_sorting_owner")
+
+    def setUp(self):
+        resource, self.source = source_case(self.owner, "I2-SORTING", amount="1000.00")
+        self.book = new_book(self.owner, resource)
+
+    def add(self, number, day, lines):
+        return create_voucher(self.owner, self.book.pk, uuid4(),
+                              payload_for(self.source, number=number, date=day, lines=lines),
+                              ready=True)
+
+    def numbers(self, result):
+        return [entry["voucher_number"] for entry in result["entries"]]
+
+    def test_same_day_numbers_follow_code_point_order(self):
+        self.add("DZ-2", "2026-12-20", [{"account": "1002", "debit": "20.00"},
+                                        {"account": "4001", "credit": "20.00"}])
+        self.add("DZ-10", "2026-12-20", [{"account": "1002", "debit": "10.00"},
+                                         {"account": "4001", "credit": "10.00"}])
+        result = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        self.assertEqual(self.numbers(result), ["DZ-10", "DZ-2"])
+        self.assertEqual([entry["balance"]["net"] for entry in result["entries"]],
+                         ["1010.00", "1030.00"])
+
+    def test_entries_sort_by_date_before_creation_order(self):
+        self.add("DZ-3", "2026-12-15", [{"account": "1002", "debit": "30.00"},
+                                        {"account": "4001", "credit": "30.00"}])
+        self.add("DZ-1", "2026-12-03", [{"account": "1002", "debit": "10.00"},
+                                        {"account": "4001", "credit": "10.00"}])
+        self.add("DZ-2", "2026-12-03", [{"account": "1002", "debit": "20.00"},
+                                        {"account": "4001", "credit": "20.00"}])
+        result = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        self.assertEqual(self.numbers(result), ["DZ-1", "DZ-2", "DZ-3"])
+
+    def test_same_voucher_keeps_every_target_line_in_position_order(self):
+        self.add("DZ-MULTI", "2026-12-10", [
+            {"account": "1002", "debit": "10.00"},
+            {"account": "1002", "debit": "20.00"},
+            {"account": "1002", "credit": "5.00"},
+            {"account": "4001", "debit": "5.00"},
+            {"account": "4001", "credit": "30.00"},
+        ])
+        result = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        self.assertEqual([entry["position"] for entry in result["entries"]], [1, 2, 3])
+        self.assertEqual(result["totals"], {"debit": "30.00", "credit": "5.00", "entry_count": 3})
+        self.assertEqual([entry["balance"]["net"] for entry in result["entries"]],
+                         ["1010.00", "1030.00", "1025.00"])
+
+    def test_repeated_calculation_is_identical(self):
+        self.add("DZ-1", "2026-12-10", [{"account": "1002", "debit": "10.00"},
+                                        {"account": "4001", "credit": "10.00"}])
+        first = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        second = _read_ledger_balances(self.owner, self.book.pk, "1002")
+        self.assertEqual(first, second)
+        self.assertEqual([entry["balance"] for entry in first["entries"]],
+                         [entry["balance"] for entry in second["entries"]])
+
+
+class LedgerCalculationIsolationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_isolation_owner")
+
+    def make_book(self, code):
+        resource, source = source_case(self.owner, code, amount="1000.00")
+        return new_book(self.owner, resource), source
+
+    def add(self, book, source, number, lines):
+        return create_voucher(self.owner, book.pk, uuid4(),
+                              payload_for(source, number=number, lines=lines), ready=True)
+
+    def test_books_with_the_same_account_code_stay_isolated(self):
+        first, first_source = self.make_book("I2-ISO-A")
+        second, _ = self.make_book("I2-ISO-B")
+        self.add(first, first_source, "DZ-1", [
+            {"account": "1002", "debit": "100.00"}, {"account": "4001", "credit": "100.00"}])
+        mine = _read_ledger_balances(self.owner, first.pk, "1002")
+        theirs = _read_ledger_balances(self.owner, second.pk, "1002")
+        self.assertEqual(mine["closing_balance"]["net"], "1100.00")
+        self.assertEqual(theirs["closing_balance"]["net"], "1000.00")
+        self.assertEqual(theirs["entries"], [])
+        self.assertNotEqual(mine["book"]["id"], theirs["book"]["id"])
+
+    def test_only_target_account_lines_enter_the_entries(self):
+        book, source = self.make_book("I2-ONLY")
+        self.add(book, source, "DZ-1", [
+            {"account": "4001", "debit": "200.00"}, {"account": "1002", "credit": "200.00"}])
+        result = _read_ledger_balances(self.owner, book.pk, "4001")
+        self.assertEqual([(entry["voucher_number"], entry["debit"], entry["credit"])
+                          for entry in result["entries"]], [("DZ-1", "200.00", None)])
+        self.assertEqual(result["opening_balance"]["net"], "-1000.00")
+        self.assertEqual(result["closing_balance"]["net"], "-800.00")
+
+    def test_parent_openings_never_enter_the_leaf_balance(self):
+        resource, content = source_case(self.owner, "I2-PARENT")
+        content.accounts = CHART
+        content.opening_balances = CHART_OPENING
+        content.save(update_fields=["accounts", "opening_balances"])
+        book = new_book(self.owner, resource)
+        result = _read_ledger_balances(self.owner, book.pk, "1002")
+        self.assertEqual(result["opening_balance"]["net"], "10.00")
+        self.assertEqual(result["range_opening_balance"]["net"], "10.00")
+        self.assertEqual(result["closing_balance"]["net"], "10.00")
+        self.assertNotIn("parent_openings", result)
+
+    def test_pure_calculation_uses_no_sql_after_the_read(self):
+        book, source = self.make_book("I2-NOSQL")
+        self.add(book, source, "DZ-1", [
+            {"account": "1002", "debit": "10.00"}, {"account": "4001", "credit": "10.00"}])
+        loaded = read_ledger_source(self.owner, book.pk, "1002")
+        before = deepcopy(loaded)
+        with CaptureQueriesContext(connection) as queries:
+            result = _calculate_account_ledger(loaded)
+        self.assertEqual(len(queries.captured_queries), 0)
+        self.assertEqual(loaded, before)
+        self.assertEqual(result["closing_balance"]["net"], "1010.00")
+
+    def test_composed_entry_still_uses_four_selects(self):
+        book, source = self.make_book("I2-FOUR")
+        self.add(book, source, "DZ-1", [
+            {"account": "1002", "debit": "10.00"}, {"account": "4001", "credit": "10.00"}])
+        with CaptureQueriesContext(connection) as queries:
+            result = _read_ledger_balances(self.owner, book.pk, "1002")
+        self.assertEqual(len(queries.captured_queries), 4)
+        self.assertTrue(all(item["sql"].lstrip().upper().startswith("SELECT")
+                            for item in queries.captured_queries))
+        self.assertEqual(sum(1 for item in queries.captured_queries
+                             if "LEFT OUTER JOIN" in item["sql"]), 1)
+        self.assertEqual(result["closing_balance"]["net"], "1010.00")
+
+    def test_calculation_does_not_change_database_rows(self):
+        book, source = self.make_book("I2-READONLY")
+        self.add(book, source, "DZ-1", [
+            {"account": "1002", "debit": "10.00"}, {"account": "4001", "credit": "10.00"}])
+
+        def snapshot():
+            return (list(DynamicVoucher.objects.filter(book=book).order_by("number").values()),
+                    list(DynamicVoucherLine.objects.filter(voucher__book=book)
+                         .order_by("voucher_id", "position").values()))
+
+        before = snapshot()
+        _read_ledger_balances(self.owner, book.pk, "1002")
+        self.assertEqual(snapshot(), before)
+
+
+class LedgerLifecycleTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("ledger_lifecycle_owner")
+
+    def setUp(self):
+        resource, self.source = source_case(self.owner, "I2-LIFECYCLE", amount="1000.00")
+        self.book = new_book(self.owner, resource)
+
+    def create(self, number="DZ-1", debit="100.00", *, ready=True):
+        return create_voucher(self.owner, self.book.pk, uuid4(), payload_for(
+            self.source, number=number, lines=[
+                {"account": "1002", "debit": debit}, {"account": "4001", "credit": debit}],
+        ), ready=ready)
+
+    def read(self):
+        return _read_ledger_balances(self.owner, self.book.pk, "1002")
+
+    def test_draft_vouchers_are_excluded(self):
+        self.create(ready=False)
+        result = self.read()
+        self.assertEqual(result["entries"], [])
+        self.assertEqual(result["closing_balance"]["net"], "1000.00")
+
+    def test_ready_vouchers_are_included(self):
+        self.create()
+        result = self.read()
+        self.assertEqual(result["totals"], {"debit": "100.00", "credit": "0.00", "entry_count": 1})
+        self.assertEqual(result["closing_balance"]["net"], "1100.00")
+
+    def test_update_recalculates_with_the_new_revision(self):
+        voucher = self.create()
+        update_voucher(self.owner, self.book.pk, voucher["id"], 0, payload_for(
+            self.source, number="DZ-1", lines=[
+                {"account": "1002", "debit": "250.00"}, {"account": "4001", "credit": "250.00"}],
+        ), ready=True)
+        result = self.read()
+        self.assertEqual(result["entries"][0]["revision"], 1)
+        self.assertEqual(result["closing_balance"]["net"], "1250.00")
+
+    def test_reopen_removes_the_voucher_and_resubmission_restores_it(self):
+        voucher = self.create()
+        reopen_voucher(self.owner, self.book.pk, voucher["id"], 0)
+        self.assertEqual(self.read()["closing_balance"]["net"], "1000.00")
+        self.assertEqual(self.read()["entries"], [])
+        update_voucher(self.owner, self.book.pk, voucher["id"], 1, payload_for(
+            self.source, number="DZ-1", lines=[
+                {"account": "1002", "debit": "700.00"}, {"account": "4001", "credit": "700.00"}],
+        ), ready=True)
+        result = self.read()
+        self.assertEqual(result["entries"][0]["revision"], 2)
+        self.assertEqual(result["closing_balance"]["net"], "1700.00")
+
+    def test_discarded_draft_does_not_change_the_ledger(self):
+        draft = self.create(number="DZ-TRASH", ready=False)
+        discard_draft(self.owner, self.book.pk, draft["id"], 0)
+        result = self.read()
+        self.assertEqual(result["entries"], [])
+        self.assertEqual(result["closing_balance"]["net"], "1000.00")
+        self.assertEqual(result["totals"]["entry_count"], 0)

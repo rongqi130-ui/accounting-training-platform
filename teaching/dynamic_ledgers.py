@@ -1,10 +1,12 @@
-"""Bounded, consistency-checked reads for the dynamic ledger (3B-2A-I1).
+"""Bounded, consistency-checked reads and balance derivation for the dynamic ledger (3B-2A-I1/I2).
 
-This module deliberately stops at the raw ledger source: it validates the
-book snapshot, resolves the account and date range, then returns every ready
-voucher up to the query end date from one LEFT JOIN statement. Balances,
-totals and warnings are I2/I3 work; `read_ledger_source` must not be exposed
-as a finished ledger API.
+`read_ledger_source` validates the book snapshot, resolves the account and date
+range, then returns every ready voucher up to the query end date from one
+LEFT JOIN statement. `_calculate_account_ledger` derives opening/range-opening
+balances, entries, totals and closing balance from that structure in memory,
+without touching the database or mutating the source. The final public service
+(`read_account_ledger`, with warnings and response-size protection) is I3 work;
+`_read_ledger_balances` is only an internal composition entry for I2 tests.
 """
 
 import re
@@ -28,6 +30,8 @@ MAX_LEDGER_RESPONSE_BYTES = 8 * 1024 * 1024
 # Joined rows are one per (voucher, line) pair plus one placeholder per
 # zero-line voucher, so the join can never exceed both dimensions at once.
 MAX_JOIN_ROWS = MAX_LEDGER_LINES + MAX_LEDGER_VOUCHERS
+# Serialization ceiling from D1-R2 §4.2: 19 integer digits of cents.
+MAX_LEDGER_CENTS = 10 ** 19 - 1
 
 VOUCHER_FIELDS = ("id", "number", "date", "revision", "created_at", "memo", "business_id")
 _DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -379,6 +383,140 @@ def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_dat
         ],
         "counts": counts,
     }
+
+
+def ledger_direction(cents):
+    """Actual balance side: debit for positive, credit for negative, balanced for zero."""
+    if cents > 0:
+        return "debit"
+    if cents < 0:
+        return "credit"
+    return "balanced"
+
+
+def serialize_cents(cents):
+    """Signed two-decimal text, rejecting anything above the serialization ceiling.
+
+    The limit is defensive: capacity bounds keep first-release totals below it,
+    but silently truncating a future overflow would be worse than rejecting.
+    """
+    if abs(cents) > MAX_LEDGER_CENTS:
+        raise error(
+            "book",
+            f"金额 {money(cents)} 分超出序列化上限 {MAX_LEDGER_CENTS} 分。",
+            "ledger_overflow",
+            {"limit": MAX_LEDGER_CENTS, "actual": cents},
+        )
+    return money(cents)
+
+
+def ledger_balance(cents):
+    """Serialize integer cents into the signed/absolute balance contract."""
+    return {"net": serialize_cents(cents), "side": ledger_direction(cents),
+            "amount": serialize_cents(abs(cents))}
+
+
+def opening_balance(debit, credit):
+    """Original snapshot opening: both sides, net, actual side and absolute amount."""
+    return {"debit": serialize_cents(debit), "credit": serialize_cents(credit),
+            **ledger_balance(debit - credit)}
+
+
+def _ledger_rows(source, account_code):
+    """Target-account lines in the contract order `(date, number, created_at, id, position)`.
+
+    The SQL order is only a truncation-stable read order; the printable order is
+    decided here in Python so it does not depend on database collation.
+    """
+    rows = [
+        (voucher, line)
+        for voucher in source["vouchers"]
+        for line in voucher["lines"]
+        if line["account_code"] == account_code
+    ]
+    rows.sort(key=lambda row: (
+        row[0]["date"], row[0]["number"], row[0]["created_at"], row[0]["id"], row[1]["position"],
+    ))
+    return rows
+
+
+def _calculate_account_ledger(source):
+    """Derive the I2 ledger body from a validated source, without queries or mutation.
+
+    `range_opening_balance` adds the ready net amounts dated before the range
+    start; entries keep only the target account inside the inclusive range.
+    Both are computed from `source` alone, so the caller can reuse one read.
+    """
+    account = source["account"]
+    opening = source["opening"]
+    start, end = source["range"]["start"], source["range"]["end"]
+    opening_net = opening["debit_cents"] - opening["credit_cents"]
+    rows = _ledger_rows(source, account["code"])
+
+    range_opening = opening_net + sum(
+        line["debit_cents"] - line["credit_cents"]
+        for voucher, line in rows if voucher["date"] < start
+    )
+    running = range_opening
+    entries = []
+    debit_total = credit_total = 0
+    for voucher, line in rows:
+        if not start <= voucher["date"] <= end:
+            continue
+        debit, credit = line["debit_cents"], line["credit_cents"]
+        running += debit - credit
+        debit_total += debit
+        credit_total += credit
+        entries.append({
+            "voucher_id": voucher["id"],
+            "voucher_number": voucher["number"],
+            "voucher_date": voucher["date"].isoformat(),
+            "revision": voucher["revision"],
+            "position": line["position"],
+            "memo": voucher["memo"],
+            "debit": serialize_cents(debit) if debit else None,
+            "credit": serialize_cents(credit) if credit else None,
+            "balance": ledger_balance(running),
+        })
+
+    return {
+        "book": {
+            "id": source["book"]["id"],
+            "period": {"start": source["book"]["period"]["start"].isoformat(),
+                       "end": source["book"]["period"]["end"].isoformat()},
+        },
+        "account": {
+            "code": account["code"],
+            "name": account["name"],
+            "kind": account["kind"],
+            "kind_label": ACCOUNT_TYPES[account["kind"]],
+            "normal_side": account["normal_side"],
+            "normal_side_label": DIRECTIONS[account["normal_side"]],
+            "postable": True,
+        },
+        "range": {"start": start.isoformat(), "end": end.isoformat(),
+                  "defaulted": source["range"]["defaulted"]},
+        "opening_balance": opening_balance(opening["debit_cents"], opening["credit_cents"]),
+        "range_opening_balance": ledger_balance(range_opening),
+        "entries": entries,
+        "totals": {
+            "debit": serialize_cents(debit_total),
+            "credit": serialize_cents(credit_total),
+            "entry_count": len(entries),
+        },
+        "closing_balance": ledger_balance(running),
+    }
+
+
+def _read_ledger_balances(actor, book_id, account_code, *, start_date=None, end_date=None):
+    """Internal I2 entry: one authorized read followed by the pure calculation.
+
+    Not the public ledger service: I3 adds warnings, the response-size guard and
+    the stable public name before anything may expose this over HTTP.
+    """
+    source = read_ledger_source(actor, book_id, account_code,
+                                start_date=start_date, end_date=end_date)
+    return _calculate_account_ledger(source)
 
 
 def _damaged(reason):

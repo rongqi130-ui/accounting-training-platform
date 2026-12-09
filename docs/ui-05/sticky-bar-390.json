@@ -1,0 +1,22 @@
+{
+  "page": "/tasks/1/vouchers/",
+  "viewport": "390x844",
+  "measured": "2026-12-08",
+  "method": "真实 Chrome（headless + CDP），真实登录；滚到页面顶部与底部各测一次包围盒",
+  "documentHeight": 1532,
+  "pageHorizontalOverflow": 0,
+  "atTop": {
+    "scrollY": 0,
+    "actionBar": { "top": 770, "bottom": 844 },
+    "lastAmountInput": { "top": 1342, "bottom": 1374 },
+    "footnote": { "top": 1480, "bottom": 1516 }
+  },
+  "atBottom": {
+    "scrollY": 688,
+    "actionBar": { "top": 708, "bottom": 782 },
+    "lastAmountInput": { "top": 654, "bottom": 686 },
+    "footnote": { "top": 792, "bottom": 828 }
+  },
+  "lastFieldHiddenAtBottom": false,
+  "conclusion": "贴底操作条不脱离文档流：滚到底时回到表单末尾，最后一笔的金额输入框完全位于操作条之上，脚注在操作条之下，无永久遮挡；中途滚动时操作条压住的是可继续滚动的内容。"
+}

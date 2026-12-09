@@ -1,18 +1,36 @@
-  {% for source, form in rows %}
-  <section aria-labelledby="source-{{ source.code }}">
-    <h2 id="source-{{ source.code }}">{{ source.code }} {{ source.documents }}</h2>
-    <p>{{ source.description }}</p>
-    {{ form.non_field_errors }}
-    <div class="form-field">{{ form.memo.label_tag }}{{ form.memo }}{{ form.memo.errors }}</div>
-    <div class="grid">
-      <div>
-        <div class="form-field">{{ form.debit_account.label_tag }}{{ form.debit_account }}{{ form.debit_account.errors }}</div>
-        <div class="form-field">{{ form.debit_amount.label_tag }}{{ form.debit_amount }}{{ form.debit_amount.errors }}</div>
+{% for source, form in rows %}
+<section class="a01-entry" id="voucher-{{ source.code }}" aria-labelledby="source-{{ source.code }}">
+  <header class="a01-entry-head">
+    <h2 id="source-{{ source.code }}">
+      <span class="a01-entry-code">{{ source.code }}</span>
+      <span class="a01-entry-name">第 {{ forloop.counter }} 笔业务</span>
+    </h2>
+    <p class="a01-balance" data-a01-balance>借贷未填写</p>
+  </header>
+  <div class="a01-entry-body">
+    <div class="a01-doc">
+      <h3>原始凭证</h3>
+      <dl class="a01-doc-meta">
+        <dt>单据</dt><dd>{{ source.documents }}</dd>
+      </dl>
+      <p class="a01-doc-business">{{ source.description }}</p>
+    </div>
+    <div class="a01-fields">
+      {{ form.non_field_errors }}
+      <div class="a01-field">
+        {{ form.memo.label_tag }}{{ form.memo }}{{ form.memo.errors }}
       </div>
-      <div>
-        <div class="form-field">{{ form.credit_account.label_tag }}{{ form.credit_account }}{{ form.credit_account.errors }}</div>
-        <div class="form-field">{{ form.credit_amount.label_tag }}{{ form.credit_amount }}{{ form.credit_amount.errors }}</div>
+      <div class="a01-row a01-row--debit">
+        <span class="a01-side" aria-hidden="true">借</span>
+        <div class="a01-field">{{ form.debit_account.label_tag }}{{ form.debit_account }}{{ form.debit_account.errors }}</div>
+        <div class="a01-field">{{ form.debit_amount.label_tag }}{{ form.debit_amount }}{{ form.debit_amount.errors }}</div>
+      </div>
+      <div class="a01-row a01-row--credit">
+        <span class="a01-side" aria-hidden="true">贷</span>
+        <div class="a01-field">{{ form.credit_account.label_tag }}{{ form.credit_account }}{{ form.credit_account.errors }}</div>
+        <div class="a01-field">{{ form.credit_amount.label_tag }}{{ form.credit_amount }}{{ form.credit_amount.errors }}</div>
       </div>
     </div>
-  </section>
-  {% endfor %}
+  </div>
+</section>
+{% endfor %}

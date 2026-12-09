@@ -1,0 +1,279 @@
+/* A01 凭证录入工作台（自主实训 / 班级任务共用）
+ *
+ * 作用域：body.a01-workbench。样式只在本页生效，令牌沿用 dashboard.css 的 --wb-*，
+ * 数值对齐 docs/ui-design/design-system.md：4px 圆角、48px 工具栏、28px 控件、
+ * 13px/20px 正文、12px 表格与标签、等宽数字。
+ * 只做展示：不改表单字段、CSRF、提交地址与自动保存脚本。
+ */
+
+.a01-workbench .a01-toolbar h1 { font-size: 20px; line-height: 28px; }
+.a01-breadcrumb { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--wb-muted); font-size: 12px; }
+.a01-breadcrumb a { color: var(--wb-muted); text-decoration: none; }
+.a01-breadcrumb a:hover { color: var(--wb-blue); text-decoration: underline; }
+.a01-breadcrumb [aria-current="page"] { color: var(--wb-ink); }
+
+/* 汇总条：期初余额、业务笔数、评分口径 */
+.a01-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.a01-summary > div { min-width: 0; }
+.a01-summary-value { color: var(--wb-ink); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+.a01-status--active { background: #e6f0fc; color: #234f7d; }
+.a01-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--wb-divider);
+  background: var(--wb-paper);
+  color: var(--wb-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* 草稿状态条 */
+.a01-draft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 7px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--wb-divider);
+  border-radius: 0;
+  background: var(--wb-paper);
+}
+.a01-draft[hidden] { display: none; }
+.a01-draft-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--wb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.a01-draft-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.a01-draft-status[data-state="saved"] { color: #14532d; }
+.a01-draft-status[data-state="dirty"] { color: #78350f; }
+.a01-draft-status[data-state="saving"] { color: #234f7d; }
+.a01-draft-status[data-state="conflict"],
+.a01-draft-status[data-state="recovery"],
+.a01-draft-status[data-state="failed"],
+.a01-draft-status[data-state="invalid"],
+.a01-draft-status[data-state="completed"] { color: #8b2a23; }
+.a01-draft-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.a01-draft-actions [hidden] { display: none; }
+.a01-draft-detail { border-top: 0; flex-basis: 100%; }
+.a01-draft-detail[hidden] { display: none; }
+.a01-draft-detail summary { padding: 2px 0; color: var(--wb-blue); font-size: 12px; font-weight: 500; line-height: 18px; }
+.a01-draft-detail label { display: block; margin-bottom: 3px; color: var(--wb-muted); font-size: 12px; }
+.a01-draft-detail select { width: auto; min-width: 14rem; }
+.a01-draft-detail ul { margin: 4px 0 0; padding-left: 18px; color: var(--wb-muted); font-size: 12px; line-height: 18px; }
+.a01-draft-detail li { margin-bottom: 2px; overflow-wrap: anywhere; }
+.a01-draft-detail .wb-button { margin-top: 4px; }
+
+/* 业务分录区 */
+.a01-entries { display: grid; gap: 10px; margin: 12px 16px 0; }
+.a01-errors { margin: 12px 16px 0; }
+.a01-errors .errorlist, .a01-fields .errorlist { list-style: none; margin: 0; padding: 0; }
+.a01-errors .errorlist li {
+  margin: 0 0 4px;
+  padding: 5px 9px;
+  border: 1px solid #eabbb4;
+  border-radius: var(--wb-radius);
+  background: #fff1ee;
+  color: #8b2a23;
+  font-size: 12px;
+  line-height: 18px;
+}
+.a01-errors .errorlist:empty { display: none; }
+
+.a01-entry {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+  scroll-margin-top: 12px;
+}
+.a01-entry:target { border-color: var(--wb-blue-hover); box-shadow: 0 0 0 1px var(--wb-blue-hover); }
+.a01-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius) var(--wb-radius) 0 0;
+  background: var(--wb-subtle);
+}
+.a01-entry-head h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.a01-entry-code { color: var(--wb-muted); font: 400 11px/18px var(--wb-mono); font-variant-numeric: tabular-nums; }
+.a01-entry-name { color: var(--wb-ink); overflow-wrap: anywhere; }
+.a01-balance {
+  flex: none;
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #eaecef;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.a01-balance[data-state="balanced"] { background: #dcfce7; color: #14532d; }
+.a01-balance[data-state="unbalanced"] { background: #fef3c7; color: #78350f; }
+.a01-balance[data-state="partial"] { background: #e0e7ff; color: #1e3a8a; }
+.a01-balance[data-state="format"],
+.a01-balance[data-state="scale"],
+.a01-balance[data-state="range"] { background: #fee2e2; color: #7f1d1d; }
+
+/* 凭证资料与录入字段并排：右侧字段列封顶 44rem，避免宽屏下拉框被拉成长条 */
+.a01-entry-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44rem); }
+.a01-doc { min-width: 0; padding: 9px 12px; border-right: 1px solid var(--wb-divider); }
+.a01-doc h3 {
+  margin: 0 0 4px;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.a01-doc-business { margin: 0; color: var(--wb-ink); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.a01-doc-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; font-size: 12px; line-height: 18px; }
+.a01-doc-meta dt { color: var(--wb-muted); }
+.a01-doc-meta dd { margin: 0; color: var(--wb-ink); overflow-wrap: anywhere; }
+
+.a01-fields { min-width: 0; display: grid; gap: 7px; padding: 9px 12px; }
+.a01-row { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) minmax(7.5rem, 10rem); align-items: start; gap: 8px; }
+/* 借/贷标记与控件首行对齐：标签行高 18px + 下距 2px */
+.a01-side {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  margin-top: 20px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-subtle);
+  color: var(--wb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.a01-row--debit .a01-side { border-color: #cfdcf1; background: #e6f0fc; color: #234f7d; }
+.a01-field { min-width: 0; margin: 0; }
+.a01-field label { display: block; margin-bottom: 2px; color: var(--wb-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+.a01-workbench .a01-fields input,
+.a01-workbench .a01-fields select {
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+  color: var(--wb-ink);
+  font: 400 12px/20px "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+.a01-workbench .a01-fields input:hover,
+.a01-workbench .a01-fields select:hover { border-color: var(--wb-blue-hover); }
+.a01-workbench .a01-fields input:focus-visible,
+.a01-workbench .a01-fields select:focus-visible { outline: 2px solid var(--wb-blue-hover); outline-offset: 1px; }
+.a01-workbench .a01-fields input[aria-invalid="true"],
+.a01-workbench .a01-fields select[aria-invalid="true"] { border-color: #ba1a1a; }
+/* 草稿恢复会锁定表单，锁定态需要看得出来 */
+.a01-workbench .a01-fields input:disabled,
+.a01-workbench .a01-fields select:disabled { background: var(--wb-subtle); color: var(--wb-muted); }
+.a01-workbench .a01-fields input[name$="-debit_amount"],
+.a01-workbench .a01-fields input[name$="-credit_amount"] {
+  text-align: right;
+  font-family: var(--wb-mono);
+  font-variant-numeric: tabular-nums;
+}
+.a01-fields .errorlist { margin: 2px 0 0; }
+.a01-fields .errorlist li { padding: 0; border: 0; background: none; color: #8b2a23; font-size: 11px; line-height: 16px; }
+.a01-fields .errorlist li::before { content: "· "; }
+
+/* 提交条：合计与两个操作 */
+.a01-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--wb-divider);
+  background: var(--wb-paper);
+  box-shadow: 0 -6px 12px -12px #13161c;
+}
+.a01-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.a01-totals div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.a01-totals dt { margin: 0; color: var(--wb-muted); font-size: 11px; }
+.a01-totals dd { margin: 0; color: var(--wb-ink); font: 600 13px/20px var(--wb-mono); font-variant-numeric: tabular-nums; }
+.a01-totals dd[data-state="empty"],
+.a01-totals dd[data-state="invalid"] { color: var(--wb-muted); }
+.a01-totals dd[data-state="incomplete"] { color: #1e3a8a; }
+.a01-totals dd[data-state="unbalanced"],
+.a01-totals dd[data-state="offset"] { color: #8b2a23; }
+.a01-total-hint { flex-basis: 100%; color: var(--wb-muted); font-size: 11px; line-height: 16px; }
+.a01-total-hint[hidden] { display: none; }
+.a01-fields input[data-a01-error] { border-color: #b91c1c; }
+.a01-action-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.a01-footnote { margin: 10px 16px 16px; color: var(--wb-muted); font-size: 12px; line-height: 18px; }
+
+@media (max-width: 1250px) {
+  .a01-entry-body { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem); }
+}
+
+@media (max-width: 1080px) {
+  .a01-entry-body { grid-template-columns: minmax(0, 1fr); }
+  .a01-doc { border-right: 0; border-bottom: 1px solid var(--wb-divider); }
+  .a01-doc-meta { grid-template-columns: max-content minmax(0, 1fr); }
+  .a01-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 4px; }
+  .a01-summary > div:nth-child(odd) { border-left: 0; padding-left: 0; }
+}
+
+@media (max-width: 720px) {
+  .a01-draft { padding-inline: 12px; }
+  .a01-note { padding-inline: 12px; }
+  .a01-entries, .a01-errors { margin-inline: 12px; }
+  .a01-actions { padding-inline: 12px; }
+  .a01-footnote { margin-inline: 12px; }
+  .a01-workbench .a01-fields input,
+  .a01-workbench .a01-fields select { min-height: 32px; }
+  .a01-side { min-height: 32px; }
+  .a01-summary > div { padding-inline: 6px; }
+}
+
+@media (max-width: 390px) {
+  .a01-summary { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .a01-summary > div { justify-content: space-between; padding-inline: 0; }
+  .a01-summary > div + div { border-left: 0; border-top: 1px solid var(--wb-divider); padding-top: 3px; }
+  .a01-row { grid-template-columns: 1.5rem minmax(0, 1fr) minmax(6.25rem, 8rem); gap: 6px; }
+  .a01-action-buttons { width: 100%; }
+  .a01-action-buttons .wb-button { flex: 1; }
+  .a01-entry-head { padding-inline: 10px; }
+  .a01-doc, .a01-fields { padding-inline: 10px; }
+}

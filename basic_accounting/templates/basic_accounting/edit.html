@@ -1,19 +1,57 @@
 {% extends "teaching/base.html" %}
 {% block title %}A01 凭证录入 · 会计实训{% endblock %}
+{% block body_class %}student-workbench a01-workbench{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "basic_accounting/voucher_workspace.css" %}</style>{% endblock %}
+{% block site_header %}{% include "practice/student_navigation.html" with practice_page="voucher" nav_active="classroom" %}{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'task' task.id %}">← 返回实训任务</a>
-  <h1>A01 凭证录入</h1>
-  <p class="meta">期初银行存款借方 10,000.00 元，实收资本贷方 10,000.00 元。本期按教学简化口径处理。</p>
+<header class="wb-toolbar a01-toolbar">
+  <div class="wb-heading">
+    <nav class="a01-breadcrumb" aria-label="面包屑">
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span>
+      <a href="{% url 'task' task.id %}">{{ task.publication.case.code }} 实训任务</a><span aria-hidden="true">/</span>
+      <span aria-current="page">凭证录入</span>
+    </nav>
+    <h1>A01 凭证录入</h1>
+    <span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span>
+    <span class="wb-count">{{ task.publication.classroom }} · {{ task.recipient }}</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    <a class="wb-button" href="{% url 'task' task.id %}">返回实训任务</a>
+  </div>
+</header>
+{# 期初余额与 case_a01.OPENING 一致；班级任务视图未传该字典，此处按教学口径固定展示。 #}
+<div class="wb-summary a01-summary" id="a01-summary">
+  <div><span>期初银行存款（借）</span><strong>10000.00</strong></div>
+  <div><span>期初实收资本（贷）</span><strong>10000.00</strong></div>
+  <div><span>业务笔数</span><strong>{{ rows|length }}</strong></div>
+  <div><span>保存方式</span><span class="a01-summary-value">无自动保存，需点「保存草稿」</span></div>
 </div>
-<form method="post" novalidate>
+<form class="a01-form" method="post" novalidate>
   {% csrf_token %}
-  {{ revision_form.non_field_errors }}
   {% for field in revision_form %}{{ field }}{{ field.errors }}{% endfor %}
-  {% include "basic_accounting/voucher_fields.html" %}
-  <div class="actions">
-    <button type="submit" name="action" value="submit">提交凭证并生成报表</button>
-    <button type="submit" class="secondary" name="action" value="save">保存草稿</button>
+  {% if revision_form.non_field_errors %}
+  <div class="a01-errors">{{ revision_form.non_field_errors }}</div>
+  {% endif %}
+  <p class="a01-note">班级任务不自动保存草稿：修改后请点「保存草稿」写入服务器，提交后生成账簿与报表。</p>
+  <div class="a01-entries" id="a01-entries">
+    {% include "basic_accounting/voucher_fields.html" %}
+  </div>
+  <div class="a01-actions" id="a01-actions">
+    <dl class="a01-totals">
+      <div><dt>借方合计</dt><dd data-a01-total="debit">—</dd></div>
+      <div><dt>贷方合计</dt><dd data-a01-total="credit">—</dd></div>
+      <div>
+        <dt>差额</dt><dd data-a01-total="diff" data-state="empty">—</dd>
+        <span class="a01-total-hint" data-a01-hint hidden></span>
+      </div>
+    </dl>
+    <div class="a01-action-buttons">
+      {# 提交按钮放在 DOM 首位：HTML 隐式提交取第一个 submit 按钮，Enter 因此与改造前一致。 #}
+      <button type="submit" class="wb-button wb-button--primary" name="action" value="submit">提交凭证并生成报表</button>
+      <button type="submit" class="wb-button" name="action" value="save">保存草稿</button>
+    </div>
   </div>
 </form>
+<p class="a01-footnote">借贷差额与页内合计按两位小数精确计算，仅供参考，提交时由服务端校验；本案例按教学简化口径处理，暂不考虑税额及期末结转。</p>
+<script>{% include "basic_accounting/voucher_workspace.js" %}</script>
 {% endblock %}

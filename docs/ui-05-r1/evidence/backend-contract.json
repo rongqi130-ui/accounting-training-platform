@@ -1,0 +1,200 @@
+[
+ {
+  "raw": "",
+  "valid": true,
+  "value": null,
+  "errors": []
+ },
+ {
+  "raw": " ",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "输入一个数字。"
+  ]
+ },
+ {
+  "raw": "600",
+  "valid": true,
+  "value": "600",
+  "errors": []
+ },
+ {
+  "raw": "600.25",
+  "valid": true,
+  "value": "600.25",
+  "errors": []
+ },
+ {
+  "raw": "0.10",
+  "valid": true,
+  "value": "0.10",
+  "errors": []
+ },
+ {
+  "raw": "0.20",
+  "valid": true,
+  "value": "0.20",
+  "errors": []
+ },
+ {
+  "raw": "0",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "请输入大于 0 的金额。"
+  ]
+ },
+ {
+  "raw": "0.00",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "请输入大于 0 的金额。"
+  ]
+ },
+ {
+  "raw": "-600",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "请输入大于 0 的金额。"
+  ]
+ },
+ {
+  "raw": "abc",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "输入一个数字。"
+  ]
+ },
+ {
+  "raw": "600.255",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "确认小数不超过 2 位."
+  ]
+ },
+ {
+  "raw": "600.250",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "确认小数不超过 2 位."
+  ]
+ },
+ {
+  "raw": "1e3",
+  "valid": true,
+  "value": "1000",
+  "errors": []
+ },
+ {
+  "raw": "1.5e2",
+  "valid": true,
+  "value": "150",
+  "errors": []
+ },
+ {
+  "raw": "1e-2",
+  "valid": true,
+  "value": "0.01",
+  "errors": []
+ },
+ {
+  "raw": "1e15",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "确认总共不超过 10 个数字."
+  ]
+ },
+ {
+  "raw": "1,234.50",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "输入一个数字。"
+  ]
+ },
+ {
+  "raw": " 600 ",
+  "valid": true,
+  "value": "600",
+  "errors": []
+ },
+ {
+  "raw": "99999999.99",
+  "valid": true,
+  "value": "99999999.99",
+  "errors": []
+ },
+ {
+  "raw": "100000000",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "确认小数点前不超过 8 位。"
+  ]
+ },
+ {
+  "raw": "1_000",
+  "valid": true,
+  "value": "1000",
+  "errors": []
+ },
+ {
+  "raw": "+600",
+  "valid": true,
+  "value": "600",
+  "errors": []
+ },
+ {
+  "raw": "６００",
+  "valid": true,
+  "value": "600",
+  "errors": []
+ },
+ {
+  "raw": "600.",
+  "valid": true,
+  "value": "600",
+  "errors": []
+ },
+ {
+  "raw": ".5",
+  "valid": true,
+  "value": "0.5",
+  "errors": []
+ },
+ {
+  "raw": "6 00",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "输入一个数字。"
+  ]
+ },
+ {
+  "raw": "0.005",
+  "valid": false,
+  "value": null,
+  "errors": [
+   "确认小数不超过 2 位."
+  ]
+ },
+ {
+  "raw": "12.3",
+  "valid": true,
+  "value": "12.3",
+  "errors": []
+ },
+ {
+  "raw": "0.01",
+  "valid": true,
+  "value": "0.01",
+  "errors": []
+ }
+]

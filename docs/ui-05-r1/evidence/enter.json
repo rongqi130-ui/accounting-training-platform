@@ -1,0 +1,660 @@
+{
+ "trees": {
+  "baseline": {
+   "tree": "baseline",
+   "port": 8020,
+   "entries": {
+    "practice": {
+     "path": "/practice/8/edit/",
+     "user": "demo_student03",
+     "order": {
+      "dom": [
+       "action=submit",
+       "action=save"
+      ],
+      "visual": [
+       "action=submit",
+       "action=save"
+      ],
+      "primary": [],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 16,
+     "shot": "enter-baseline-practice-1366x768.png"
+    },
+    "task": {
+     "path": "/tasks/1/vouchers/",
+     "user": "demo_student01",
+     "order": {
+      "dom": [
+       "action=submit",
+       "action=save"
+      ],
+      "visual": [
+       "action=submit",
+       "action=save"
+      ],
+      "primary": [],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 15,
+     "shot": "enter-baseline-task-1366x768.png"
+    }
+   }
+  },
+  "defect": {
+   "tree": "defect",
+   "port": 8021,
+   "entries": {
+    "practice": {
+     "path": "/practice/8/edit/",
+     "user": "demo_student03",
+     "order": {
+      "dom": [
+       "action=save",
+       "action=submit"
+      ],
+      "visual": [
+       "action=save",
+       "action=submit"
+      ],
+      "primary": [
+       "action=submit"
+      ],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 16,
+     "shot": "enter-defect-practice-1366x768.png"
+    },
+    "task": {
+     "path": "/tasks/1/vouchers/",
+     "user": "demo_student01",
+     "order": {
+      "dom": [
+       "action=save",
+       "action=submit"
+      ],
+      "visual": [
+       "action=save",
+       "action=submit"
+      ],
+      "primary": [
+       "action=submit"
+      ],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 15,
+     "shot": "enter-defect-task-1366x768.png"
+    }
+   }
+  },
+  "fix": {
+   "tree": "fix",
+   "port": 8022,
+   "entries": {
+    "practice": {
+     "path": "/practice/8/edit/",
+     "user": "demo_student03",
+     "order": {
+      "dom": [
+       "action=submit",
+       "action=save"
+      ],
+      "visual": [
+       "action=submit",
+       "action=save"
+      ],
+      "primary": [
+       "action=submit"
+      ],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存进度并返回"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交并评分"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 16,
+     "shot": "enter-fix-practice-1366x768.png"
+    },
+    "task": {
+     "path": "/tasks/1/vouchers/",
+     "user": "demo_student01",
+     "order": {
+      "dom": [
+       "action=submit",
+       "action=save"
+      ],
+      "visual": [
+       "action=submit",
+       "action=save"
+      ],
+      "primary": [
+       "action=submit"
+      ],
+      "count": 2
+     },
+     "enter-memo": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "enter-debit-amount": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "enter-save-button": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "enter-submit-button": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "click-save": [
+      {
+       "submitter": "action=save",
+       "text": "保存草稿"
+      }
+     ],
+     "click-submit": [
+      {
+       "submitter": "action=submit",
+       "text": "提交凭证并生成报表"
+      }
+     ],
+     "tab-order": [
+      {
+       "tag": "INPUT",
+       "name": "A01-01-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-debit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-01-credit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-01-credit_amount",
+       "value": null,
+       "text": "",
+       "type": "number"
+      },
+      {
+       "tag": "INPUT",
+       "name": "A01-02-memo",
+       "value": null,
+       "text": "",
+       "type": "text"
+      },
+      {
+       "tag": "SELECT",
+       "name": "A01-02-debit_account",
+       "value": null,
+       "text": "请选择\n\n  库存现金\n",
+       "type": "select-one"
+      }
+     ],
+     "field-count": 15,
+     "shot": "enter-fix-task-1366x768.png"
+    }
+   }
+  }
+ }
+}

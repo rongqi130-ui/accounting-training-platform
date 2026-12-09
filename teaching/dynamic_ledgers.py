@@ -1,0 +1,432 @@
+"""Bounded, consistency-checked reads for the dynamic ledger (3B-2A-I1).
+
+This module deliberately stops at the raw ledger source: it validates the
+book snapshot, resolves the account and date range, then returns every ready
+voucher up to the query end date from one LEFT JOIN statement. Balances,
+totals and warnings are I2/I3 work; `read_ledger_source` must not be exposed
+as a finished ledger API.
+"""
+
+import re
+from datetime import date
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import F
+
+from .case_design import (
+    ACCOUNT_CODE_PATTERN, ACCOUNT_TYPES, DIRECTIONS, MAX_ENTRY_ROWS, decimal_value, read_date,
+)
+from .dynamic_vouchers import ready_books
+from .models import CaseContent, DynamicVoucher
+
+# Provisional I1 limits; I3 confirms them against response size and latency.
+MAX_LEDGER_VOUCHERS = 2_000
+MAX_LEDGER_LINES = 20_000
+MAX_LEDGER_ENTRIES = 5_000
+MAX_LEDGER_RESPONSE_BYTES = 8 * 1024 * 1024
+
+VOUCHER_FIELDS = ("id", "number", "date", "revision", "created_at", "memo", "business_id")
+_DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_CAPACITY_LABELS = {"lines": "分录行", "vouchers": "凭证", "entries": "明细行"}
+
+
+def error(field, message, code, params=None):
+    """Build a field-scoped ValidationError that keeps its code and params.
+
+    A dict message alone does not carry `code`/`params` on the outer instance,
+    so the inner error must be a ValidationError instance.
+    """
+    return ValidationError({field: ValidationError(message, code=code, params=params)})
+
+
+def load_book(actor, book_id):
+    """Authorize and return the teacher-owned ready book.
+
+    `ready_books` already runs the teacher check through `owned_books`, so the
+    ledger must not call `is_teacher` again: doing so would add a duplicate
+    group query to every request.
+    """
+    book = ready_books(actor, book_id).first()
+    if book is None:
+        raise PermissionDenied("无法访问该动态账套。")
+    return book
+
+
+def load_snapshot(book):
+    try:
+        return book.content_snapshot
+    except CaseContent.DoesNotExist as missing:
+        raise error("book", "该账套缺少录入所需的内容快照。", "book_snapshot_missing") from missing
+
+
+def ledger_period(snapshot):
+    company = snapshot.company
+    if not isinstance(company, dict):
+        raise _damaged("企业资料不是对象。")
+    start = read_date(company.get("period_start"))
+    end = read_date(company.get("period_end"))
+    if start is None or end is None or start > end:
+        raise _damaged("会计期间无效或缺失。")
+    return start, end
+
+
+def ledger_chart(snapshot):
+    """Return `(accounts_by_code, parent_codes)` after structural validation."""
+    rows = snapshot.accounts
+    if not isinstance(rows, list):
+        raise _damaged("科目表不是列表。")
+    accounts, canonical = {}, {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _damaged("科目行不是对象。")
+        code = row.get("code")
+        if not isinstance(code, str) or not re.fullmatch(ACCOUNT_CODE_PATTERN, code):
+            raise _damaged(f"科目编码无效：{code!r}。")
+        if code.upper() in canonical:
+            raise _damaged(f"科目编码重复：{code}。")
+        name, kind, side = row.get("name"), row.get("kind"), row.get("normal_side")
+        if not isinstance(name, str) or not name.strip():
+            raise _damaged(f"科目 {code} 缺少名称。")
+        if kind not in ACCOUNT_TYPES:
+            raise _damaged(f"科目 {code} 的类型无效。")
+        if side not in DIRECTIONS:
+            raise _damaged(f"科目 {code} 的余额方向无效。")
+        canonical[code.upper()] = code
+        accounts[code] = {"code": code, "name": name, "kind": kind, "normal_side": side, "parent": None}
+
+    parents = set()
+    for row in rows:
+        code, parent = row["code"], row.get("parent_code")
+        if parent in (None, ""):
+            continue
+        if not isinstance(parent, str) or not re.fullmatch(ACCOUNT_CODE_PATTERN, parent):
+            raise _damaged(f"科目 {code} 的父级编码无效。")
+        target = canonical.get(parent.upper())
+        if target is None:
+            raise _damaged(f"科目 {code} 的父级科目 {parent} 不存在。")
+        if target == code:
+            raise _damaged(f"科目 {code} 不能引用自身作为父级。")
+        accounts[code]["parent"] = target
+        parents.add(target)
+
+    for code in accounts:
+        path = []
+        current = code
+        while current is not None and current not in path:
+            path.append(current)
+            current = accounts[current]["parent"]
+        if current is not None:
+            raise _damaged(f"科目 {code} 的父级链形成循环。")
+    return accounts, parents
+
+
+def ledger_openings(snapshot, accounts):
+    """Validate every opening row and return `({account: (debit, credit)}, debit_total, credit_total)`."""
+    rows = snapshot.opening_balances
+    if not isinstance(rows, list):
+        raise _damaged("期初余额表不是列表。")
+    values, seen = {}, set()
+    debit_total = credit_total = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _damaged("期初余额行不是对象。")
+        code = row.get("account")
+        if not isinstance(code, str) or code not in accounts:
+            raise _damaged(f"期初余额引用了不存在的科目 {code or '（空）'}。")
+        if code.upper() in seen:
+            raise _damaged(f"期初余额科目重复：{code}。")
+        seen.add(code.upper())
+        debit = _opening_cents(row.get("debit"), code)
+        credit = _opening_cents(row.get("credit"), code)
+        if debit and credit:
+            raise _damaged(f"科目 {code} 的期初余额须只填一方。")
+        values[code] = (debit, credit)
+        debit_total += debit
+        credit_total += credit
+    if debit_total != credit_total:
+        raise _damaged("期初余额不平衡。")
+    return values, debit_total, credit_total
+
+
+def ledger_range(period, start_date=None, end_date=None):
+    """Resolve the inclusive date range; `defaulted` means at least one side used the period."""
+    period_start, period_end = period
+    start = _option_date(start_date, "start_date")
+    end = _option_date(end_date, "end_date")
+    resolved_start = period_start if start is None else start
+    resolved_end = period_end if end is None else end
+    if resolved_start < period_start:
+        raise error("start_date", "查询开始日期不能早于账套会计期间。", "date_out_of_period",
+                    {"start_date": resolved_start.isoformat(), "period_start": period_start.isoformat()})
+    if resolved_end > period_end:
+        raise error("end_date", "查询结束日期不能晚于账套会计期间。", "date_out_of_period",
+                    {"end_date": resolved_end.isoformat(), "period_end": period_end.isoformat()})
+    if resolved_start > resolved_end:
+        raise error("end_date", "查询开始日期不能晚于结束日期。", "date_range_invalid",
+                    {"start_date": resolved_start.isoformat(), "end_date": resolved_end.isoformat()})
+    return {"start": resolved_start, "end": resolved_end, "defaulted": start is None or end is None}
+
+
+def ledger_account(chart, account_code):
+    accounts, parents = chart
+    if not isinstance(account_code, str) or not account_code:
+        raise error("account_code", "请提供账套内的科目编码。", "account_code_invalid")
+    account = accounts.get(account_code)
+    if account is None:
+        raise error("account_code", "该账套内不存在此科目编码。", "account_not_found")
+    if account_code in parents:
+        raise error("account_code", "父级科目的汇总核算将在 3B-2B 提供，请选择末级科目。",
+                    "account_not_postable")
+    return account
+
+
+def fetch_ledger_rows(book, end_date):
+    """Read header and lines in one bounded LEFT OUTER JOIN statement.
+
+    The extra row is a sentinel: more than `MAX_LEDGER_LINES` rows means the
+    read was truncated, so the caller must reject instead of computing on a
+    partial voucher.
+    """
+    rows = (
+        book.vouchers
+        .filter(status=DynamicVoucher.Status.READY, date__lte=end_date)
+        .order_by("date", "id", "lines__position")
+        .values(
+            *VOUCHER_FIELDS,
+            line_id=F("lines__id"),
+            position=F("lines__position"),
+            account_code=F("lines__account_code"),
+            debit=F("lines__debit"),
+            credit=F("lines__credit"),
+        )[: MAX_LEDGER_LINES + 1]
+    )
+    return list(rows)
+
+
+def check_ledger_capacity(rows, resolved_range, account_code):
+    """Reject the whole query when any observed volume exceeds its limit."""
+    if len(rows) > MAX_LEDGER_LINES:
+        raise _capacity("lines", MAX_LEDGER_LINES, len(rows), resolved_range["end"], truncated=True)
+    vouchers = {row["id"] for row in rows}
+    if len(vouchers) > MAX_LEDGER_VOUCHERS:
+        raise _capacity("vouchers", MAX_LEDGER_VOUCHERS, len(vouchers), resolved_range["end"])
+    entries = sum(
+        1 for row in rows
+        if row["line_id"] is not None and row["account_code"] == account_code
+        and resolved_range["start"] <= row["date"] <= resolved_range["end"]
+    )
+    if entries > MAX_LEDGER_ENTRIES:
+        raise _capacity("entries", MAX_LEDGER_ENTRIES, entries, resolved_range["end"])
+    lines = sum(1 for row in rows if row["line_id"] is not None)
+    return {"vouchers": len(vouchers), "lines": lines, "entries": entries}
+
+
+def group_vouchers(rows):
+    """Group joined rows by voucher, keeping zero-line vouchers visible."""
+    vouchers, index = [], {}
+    for row in rows:
+        voucher = index.get(row["id"])
+        if voucher is None:
+            voucher = {field: row[field] for field in VOUCHER_FIELDS}
+            voucher["lines"] = []
+            index[row["id"]] = voucher
+            vouchers.append(voucher)
+        if row["line_id"] is not None:
+            voucher["lines"].append({
+                "id": row["line_id"],
+                "position": row["position"],
+                "account_code": row["account_code"],
+                "debit": row["debit"],
+                "credit": row["credit"],
+            })
+    return vouchers
+
+
+def check_vouchers(vouchers, chart, period_start):
+    """Validate every included voucher end to end; convert amounts to integer cents."""
+    accounts, parents = chart
+    for voucher in vouchers:
+        check_voucher(voucher, accounts, parents, period_start)
+    return vouchers
+
+
+def check_voucher(voucher, accounts, parents, period_start):
+    label = voucher["number"] or "（无编号）"
+    if voucher["date"] is None:
+        raise _damaged_voucher(voucher, "缺少凭证日期。")
+    if voucher["date"] < period_start:
+        raise _damaged_voucher(voucher, "凭证日期早于账套会计期间。")
+    if not voucher["number"] or not voucher["memo"] or voucher["business_id"] is None:
+        raise _damaged_voucher(voucher, "表头缺少编号、摘要或经济业务。")
+    lines = sorted(voucher["lines"], key=lambda row: row["position"])
+    if len(lines) < 2:
+        raise _damaged_voucher(voucher, "有效凭证至少需要两行分录。")
+    if len(lines) > MAX_ENTRY_ROWS:
+        raise _damaged_voucher(voucher, f"分录行数超过 {MAX_ENTRY_ROWS} 行上限。",
+                               {"limit": MAX_ENTRY_ROWS, "actual": len(lines)})
+    positions = [line["position"] for line in lines]
+    if len(set(positions)) != len(positions) or min(positions) < 1:
+        raise _damaged_voucher(voucher, "分录位置重复或无效。")
+
+    debit_total = credit_total = 0
+    for line in lines:
+        code = line["account_code"]
+        if not code or code not in accounts:
+            raise _damaged_voucher(voucher, f"分录引用了未知科目 {code or '（空）'}。",
+                                   {"position": line["position"]})
+        if code in parents:
+            raise _damaged_voucher(voucher, f"分录记入了父级科目 {code}。", {"position": line["position"]})
+        debit = _line_cents(line["debit"], voucher, line)
+        credit = _line_cents(line["credit"], voucher, line)
+        if (debit is None) == (credit is None):
+            raise _damaged_voucher(voucher, "每行必须且只能在借方或贷方填一笔正金额。",
+                                   {"position": line["position"]})
+        line["debit_cents"], line["credit_cents"] = debit or 0, credit or 0
+        debit_total += line["debit_cents"]
+        credit_total += line["credit_cents"]
+    if debit_total != credit_total:
+        difference = debit_total - credit_total
+        raise error(
+            "book",
+            f"凭证 {label}（{voucher['id']}）借贷不平衡：借方 {money(debit_total)}，"
+            f"贷方 {money(credit_total)}，差额 {money(difference)}。",
+            "ledger_unbalanced_voucher",
+            {"voucher": str(voucher["id"]), "debit": money(debit_total),
+             "credit": money(credit_total), "difference": money(difference)},
+        )
+    voucher["lines"] = lines
+
+
+def money(cents):
+    sign = "-" if cents < 0 else ""
+    units, remainder = divmod(abs(cents), 100)
+    return f"{sign}{units}.{remainder:02d}"
+
+
+def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_date=None):
+    """Return the validated, bounded ledger source for one postable account.
+
+    I1 only; the returned mapping has no balances, totals, closing amounts or
+    warnings. I2 derives those from this structure without new queries.
+    """
+    book = load_book(actor, book_id)
+    snapshot = load_snapshot(book)
+    period_start, period_end = ledger_period(snapshot)
+    chart = ledger_chart(snapshot)
+    openings, _, _ = ledger_openings(snapshot, chart[0])
+    resolved = ledger_range((period_start, period_end), start_date, end_date)
+    account = ledger_account(chart, account_code)
+    rows = fetch_ledger_rows(book, resolved["end"])
+    counts = check_ledger_capacity(rows, resolved, account_code)
+    vouchers = check_vouchers(group_vouchers(rows), chart, period_start)
+
+    debit, credit = openings.get(account_code, (0, 0))
+    parent_openings = sorted(
+        (
+            {"code": code, "debit_cents": values[0], "credit_cents": values[1]}
+            for code, values in openings.items()
+            if code in chart[1] and (values[0] or values[1])
+        ),
+        key=lambda row: row["code"],
+    )
+    return {
+        "book": {"id": str(book.pk), "period": {"start": period_start, "end": period_end}},
+        "account": {**{key: account[key] for key in ("code", "name", "kind", "normal_side")},
+                    "postable": True},
+        "range": resolved,
+        "opening": {"debit_cents": debit, "credit_cents": credit},
+        "parent_openings": parent_openings,
+        "vouchers": [
+            {
+                "id": str(voucher["id"]),
+                "number": voucher["number"],
+                "date": voucher["date"],
+                "revision": voucher["revision"],
+                "created_at": voucher["created_at"],
+                "memo": voucher["memo"],
+                "business_id": str(voucher["business_id"]),
+                "lines": [
+                    {
+                        "id": str(line["id"]),
+                        "position": line["position"],
+                        "account_code": line["account_code"],
+                        "debit_cents": line["debit_cents"],
+                        "credit_cents": line["credit_cents"],
+                    }
+                    for line in voucher["lines"]
+                ],
+            }
+            for voucher in vouchers
+        ],
+        "counts": counts,
+    }
+
+
+def _damaged(reason):
+    return error("book", f"账套内容快照损坏：{reason}", "ledger_snapshot_damaged", {"reason": reason})
+
+
+def _damaged_voucher(voucher, reason, params=None):
+    label = voucher["number"] or "（无编号）"
+    details = {"voucher": str(voucher["id"]), "reason": reason}
+    if params:
+        details.update(params)
+    return error("book", f"凭证 {label}（{voucher['id']}）数据损坏：{reason}",
+                 "ledger_damaged_voucher", details)
+
+
+def _capacity(scope, limit, actual, end_date, *, truncated=False):
+    params = {
+        "scope": scope, "limit": limit, "actual": actual, "end": end_date.isoformat(),
+        "truncated": truncated, "label": _CAPACITY_LABELS[scope],
+    }
+    prefix = "至少 " if truncated else ""
+    return error(
+        "book",
+        f"本次查询涉及 {prefix}%(actual)s 条%(label)s，超过上限 %(limit)s 条（end=%(end)s）。",
+        "ledger_capacity_exceeded",
+        params,
+    )
+
+
+def _option_date(value, field):
+    if value is None or value == "":
+        return None
+    if type(value) is date:
+        return value
+    if isinstance(value, str) and _DAY_PATTERN.fullmatch(value):
+        parsed = read_date(value)
+        if parsed is not None:
+            return parsed
+    raise error(field, "请提供 YYYY-MM-DD 格式的日期。", "date_invalid", {"field": field})
+
+
+def _cents(value):
+    """Exact integer cents, or None when the value is not a finite 2-decimal amount."""
+    if not isinstance(value, Decimal) or not value.is_finite():
+        return None
+    scaled = value.scaleb(2)
+    if scaled != scaled.to_integral_value():
+        return None
+    return int(scaled)
+
+
+def _opening_cents(value, code):
+    amount = decimal_value(value)
+    if amount is None:
+        raise _damaged(f"科目 {code} 的期初金额格式无效。")
+    cents = _cents(amount)
+    if cents is None or cents < 0:
+        raise _damaged(f"科目 {code} 的期初金额精度无效。")
+    return cents
+
+
+def _line_cents(value, voucher, line):
+    if value is None:
+        return None
+    cents = _cents(value)
+    if cents is None or cents <= 0:
+        raise _damaged_voucher(voucher, "分录金额不是有效的正两位小数。",
+                               {"position": line["position"]})
+    return cents

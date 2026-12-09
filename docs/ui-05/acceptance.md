@@ -5,7 +5,11 @@
 - 接手基线：`ed79e4bfa602a86ad820b63ad078a908b7a9ab45`（第三次双线整合合并提交，树 `8b4255a`），接手时 HEAD `e123c4e`
 - 自动化基线：162 项（第三次整合报告记录值）
 - Gogs 工单：#26「后续 UI 改造任务」下的 UI-05 专项工单（见第 9 节）
-- 交付状态：待独立验收与人工视觉确认
+- 交付状态：已独立验收、已人工视觉确认、已发布至 `feature/v0.3.0-ui`（原记录为「待独立验收与人工视觉确认」，于 2026-12-09 发布收尾时更正）
+  - UI-05 独立验收：2026-12-09 通过，验收基线 `ebf0cb9`（树 `7139fab`），报告 `E:/software/kuaiji/audit-ui-05-ebf0cb9/UI-05-independent-acceptance.md`
+  - UI-05-R1 专项修复：`b4d4deb`（树 `f4b756b`），2026-12-09 独立复验通过，报告 `E:/software/kuaiji/audit-ui-05-r1-b4d4deb/UI-05-R1-independent-acceptance.md`
+  - 人工视觉确认：用户已确认 UI-05-R1 截图通过
+  - 最终源码基线与发布记录：`07e4d3b`，见 `docs/ui-05-r1/release.md`
 
 ## 1. 接手检查
 

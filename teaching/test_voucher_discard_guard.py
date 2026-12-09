@@ -4,11 +4,12 @@
 
 - D1 已放弃的创建请求可以复活：放弃后请求键随凭证消失，旧创建请求再次到达会
   重建一份等价草稿。
-- D2 `update_voucher(ready=False)` 默认允许把已校验凭证退回草稿。
+- D2 `update_voucher(ready=False)` 默认允许把已校验凭证退回草稿；兼容参数已在
+  3B-2A-P0 移除，普通更新始终拒绝降级。
 
 覆盖：同键同内容/不同内容重放、编号复用、重复放弃、墓碑写入失败回滚、放弃与旧
 请求并发、多线程与独立进程重放、进程重启后重放、跨账套与跨用户隔离、降级拒绝、
-显式退回、陈旧退回、单语句读取一致性以及分录完整性。
+显式退回、陈旧退回、越权退回、退回后编辑与再次提交、单语句读取一致性以及分录完整性。
 """
 
 import json
@@ -18,6 +19,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from inspect import signature
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -184,6 +186,8 @@ class VoucherDowngradeGuardTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.teacher = teacher("r1_downgrade_teacher")
+        cls.other = teacher("r1_downgrade_other")
+        cls.student = get_user_model().objects.create_user("r1_downgrade_student", is_staff=True)
         cls.resource, cls.source = source_case(cls.teacher, "R1-DOWN")
         cls.book = new_book(cls.teacher, cls.resource)
         cls.session = uuid4()
@@ -201,12 +205,55 @@ class VoucherDowngradeGuardTests(TestCase):
         self.assertEqual(read_voucher(self.teacher, self.book.pk, voucher["id"]), voucher)
         self.assertEqual(DynamicVoucher.objects.get(pk=voucher["id"]).revision, 0)
 
-    def test_explicit_flag_still_allows_a_deliberate_downgrade(self):
-        # 兼容面：仓库内无调用方使用；业务入口应走 reopen_voucher。
+    def test_update_voucher_signature_no_longer_accepts_allow_downgrade(self):
+        self.assertNotIn("allow_downgrade", signature(update_voucher).parameters)
         voucher = self.ready_voucher()
-        downgraded = update_voucher(self.teacher, self.book.pk, voucher["id"], 0,
-                                    draft_payload(memo="显式降级"), allow_downgrade=True)
-        self.assertEqual((downgraded["status"], downgraded["revision"]), ("draft", 1))
+        with self.assertRaises(TypeError):
+            update_voucher(self.teacher, self.book.pk, voucher["id"], 0, draft_payload(),
+                           allow_downgrade=True)
+        self.assertEqual(read_voucher(self.teacher, self.book.pk, voucher["id"]), voucher)
+
+    def test_draft_promotes_and_rejected_downgrade_preserves_header_revision_and_lines(self):
+        draft = save_draft(self.teacher, self.book.pk, payload_for(self.source), request_key=uuid4())
+        self.assertEqual((draft["status"], draft["revision"]), ("draft", 0))
+        ready = update_voucher(self.teacher, self.book.pk, draft["id"], 0,
+                               payload_for(self.source, memo="正式凭证"), ready=True)
+        self.assertEqual((ready["status"], ready["revision"]), ("ready", 1))
+
+        before_lines = list(DynamicVoucherLine.objects.filter(voucher_id=draft["id"])
+                            .order_by("position").values_list("position", "account_code", "debit", "credit"))
+        with self.assertRaises(VoucherLocked):
+            update_voucher(self.teacher, self.book.pk, draft["id"], 1, draft_payload(memo="非法降级"))
+        self.assertEqual(read_voucher(self.teacher, self.book.pk, draft["id"]), ready)
+        stored = DynamicVoucher.objects.get(pk=draft["id"])
+        self.assertEqual((stored.status, stored.revision), ("ready", 1))
+        after_lines = list(DynamicVoucherLine.objects.filter(voucher_id=draft["id"])
+                           .order_by("position").values_list("position", "account_code", "debit", "credit"))
+        self.assertEqual(after_lines, before_lines)
+
+    def test_reopen_rejects_other_teachers_and_students(self):
+        voucher = self.ready_voucher()
+        for actor in (self.other, self.student):
+            with self.assertRaises(PermissionDenied):
+                reopen_voucher(actor, self.book.pk, voucher["id"], 0)
+        self.assertEqual(read_voucher(self.teacher, self.book.pk, voucher["id"]), voucher)
+
+    def test_reopen_then_edit_then_promote_again(self):
+        voucher = self.ready_voucher()
+        reopened = reopen_voucher(self.teacher, self.book.pk, voucher["id"], 0)
+        self.assertEqual((reopened["status"], reopened["revision"]), ("draft", 1))
+        saved = save_draft(self.teacher, self.book.pk, draft_payload(memo="退回后编辑"),
+                           voucher_id=voucher["id"], expected_revision=1)
+        self.assertEqual((saved["status"], saved["revision"], saved["memo"]), ("draft", 2, "退回后编辑"))
+        promoted = update_voucher(self.teacher, self.book.pk, voucher["id"], 2,
+                                  payload_for(self.source, memo="再次有效"), ready=True)
+        self.assertEqual((promoted["status"], promoted["revision"], promoted["memo"]),
+                         ("ready", 3, "再次有效"))
+        self.assertEqual([(line["account"], line["debit"], line["credit"]) for line in promoted["lines"]],
+                         [(self.source.accounts[0]["code"], "0.10", None),
+                          (self.source.accounts[0]["code"], "0.20", None),
+                          (self.source.accounts[1]["code"], None, "0.01"),
+                          (self.source.accounts[1]["code"], None, "0.29")])
 
     def test_explicit_reopen_keeps_every_field_and_is_idempotent(self):
         voucher = self.ready_voucher()

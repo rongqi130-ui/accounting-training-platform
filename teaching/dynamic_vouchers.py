@@ -357,14 +357,14 @@ def matches_saved(voucher, header, lines):
 
 
 def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
-                   ready=False, session_id=None, replay=False, allow_downgrade=False):
+                   ready=False, session_id=None, replay=False):
     """按修订号保存凭证。
 
     `replay=True` 时，若服务器已接受同一份内容（修订号恰好多 1 且内容一致），
     返回该结果而不是冲突，用于响应丢失后的重试。
 
-    `allow_downgrade` 默认 `False`：普通修改不能把已校验凭证退回未完成，显式退回
-    只走 `reopen_voucher`。保留该参数仅供既有显式调用，业务入口不应传 `True`。
+    普通修改不能把已校验凭证退回未完成：`ready=False` 命中 `ready` 凭证时抛
+    `VoucherLocked`；显式退回只走 `reopen_voucher`。
     """
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
@@ -380,7 +380,7 @@ def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                 if matches_saved(voucher, header, lines):
                     return voucher_result(book.vouchers, voucher.pk)
             raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
-        if not allow_downgrade and not ready and voucher.status == DynamicVoucher.Status.READY:
+        if not ready and voucher.status == DynamicVoucher.Status.READY:
             raise VoucherLocked(current=voucher_result(book.vouchers, voucher.pk))
         header, lines = clean_input(snapshot, payload, ready)
         ensure_number_available(book, header["number"], voucher.pk)
@@ -474,4 +474,4 @@ def save_draft(actor, book_id, payload, *, voucher_id=None, request_key=None,
     if voucher_id is None:
         return create_voucher(actor, book_id, request_key, payload, ready=False, session_id=session_id)
     return update_voucher(actor, book_id, voucher_id, expected_revision, payload, ready=False,
-                          session_id=session_id, replay=replay, allow_downgrade=False)
+                          session_id=session_id, replay=replay)

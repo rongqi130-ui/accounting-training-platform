@@ -117,6 +117,27 @@ class LedgerReadTests(TestCase):
                 read_ledger_source(self.owner, "not-a-uuid", "1002")
         self.assertEqual(len(queries.captured_queries), 2)
 
+    def test_validation_failures_before_the_voucher_read_use_three_selects(self):
+        with CaptureQueriesContext(connection) as queries:
+            with self.assertRaises(ValidationError):
+                self.read(start_date=date(2026, 11, 30))
+        self.assertEqual(len(queries.captured_queries), 3)
+
+        with CaptureQueriesContext(connection) as queries:
+            with self.assertRaises(ValidationError):
+                self.read("9999")
+        self.assertEqual(len(queries.captured_queries), 3)
+
+        original = CaseContent.objects.filter(book=self.book).values_list("accounts", flat=True).get()
+        try:
+            CaseContent.objects.filter(book=self.book).update(accounts=[])
+            with CaptureQueriesContext(connection) as queries:
+                with self.assertRaises(ValidationError):
+                    self.read()
+            self.assertEqual(len(queries.captured_queries), 3)
+        finally:
+            CaseContent.objects.filter(book=self.book).update(accounts=original)
+
     def test_missing_snapshot_reports_book_snapshot_missing(self):
         snapshot = CaseContent.objects.get(book=self.book)
         snapshot.document_attachments.all().delete()

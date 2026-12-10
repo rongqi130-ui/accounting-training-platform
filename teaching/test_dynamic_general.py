@@ -31,7 +31,7 @@ from .dynamic_ledgers import (
     _direct_book_state, _general_ledger_accounts, _read_direct_balances,
     _verify_aggregate_closure, _verify_direct_closure, fetch_validated_vouchers,
     ledger_range, load_book_context, money, read_account_ledger, read_general_ledger,
-    serialize_cents, strict_response_body,
+    read_trial_balance, serialize_cents, strict_response_body,
 )
 from .models import (
     Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource,
@@ -1435,3 +1435,399 @@ class GeneralLedgerConcurrencyTests(TransactionTestCase):
             seen = reading.result()
         assert seen, "并发读取未产生结果"
         assert set(seen) <= {C("100.00"), C("150.00")}, seen
+
+
+class TrialBalanceMainCaseTests(TestCase):
+    """F08 手算：主案例全期间/部分范围、案例 X/Y/Z、空账套。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_main_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "TBMAIN")
+
+    def test_full_period_hand_calculation(self):
+        result = read_trial_balance(self.owner, self.book.pk)
+        assert [row["code"] for row in result["rows"]] == [
+            "1000", "1001", "1002", "2202", "4001"]
+        assert result["totals"] == {
+            "opening_debit": "160.00", "opening_credit": "160.00",
+            "period_debit": "120.00", "period_credit": "120.00",
+            "closing_debit": "260.00", "closing_credit": "260.00"}
+        assert result["counts"] == {
+            "total_accounts": 7, "listed_accounts": 5, "omitted_empty_accounts": 2,
+            "vouchers": 2, "lines": 4}
+        assert result["balance"] == {
+            "opening": {"balanced": True, "difference": "0.00"},
+            "period": {"balanced": True, "difference": "0.00"},
+            "closing": {"balanced": True, "difference": "0.00"}}
+        rows = {row["code"]: row for row in result["rows"]}
+        assert rows["1002"] == {
+            "code": "1002", "name": "银行存款",
+            "opening_debit": "10.00", "opening_credit": "0.00",
+            "period_debit": "100.00", "period_credit": "20.00",
+            "closing_debit": "90.00", "closing_credit": "0.00"}
+        assert rows["4001"]["closing_credit"] == "260.00"
+
+    def test_partial_range_uses_range_opening(self):
+        result = read_trial_balance(self.owner, self.book.pk, start_date="2026-12-10")
+        assert result["totals"]["opening_debit"] == "260.00"
+        assert result["totals"]["opening_credit"] == "260.00"
+        assert result["totals"]["period_debit"] == "20.00"
+        assert result["totals"]["period_credit"] == "20.00"
+        rows = {row["code"]: row for row in result["rows"]}
+        # 原始期初 10.00 仍在总账 direct.opening；试算平衡列是范围期初 110.00。
+        assert rows["1002"]["opening_debit"] == "110.00"
+        whole = read_general_ledger(self.owner, self.book.pk, start_date="2026-12-10")
+        assert {row["code"]: row for row in whole["accounts"]}["1002"][
+            "direct"]["opening"]["net"] == "10.00"
+
+    def test_case_x_zero_opening_nonzero_range_opening(self):
+        book = chart_case(self.owner, "TB-X", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        make_voucher(book, "DZ-X", 5, [("1002", "30.00", None), ("4001", None, "30.00")])
+        result = read_trial_balance(self.owner, book.pk, start_date="2026-12-10")
+        assert result["totals"]["opening_debit"] == "30.00"
+        assert result["totals"]["period_debit"] == "0.00"
+        assert result["counts"]["listed_accounts"] == 2
+
+    def test_case_y_opening_fully_offset_before_range_is_omitted(self):
+        book = chart_case(self.owner, "TB-Y", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "1002", "debit": "10.00"}, {"account": "4001", "credit": "10.00"}])
+        make_voucher(book, "DZ-Y", 5, [("4001", "10.00", None), ("1002", None, "10.00")])
+        result = read_trial_balance(self.owner, book.pk, start_date="2026-12-10")
+        assert result["rows"] == []
+        assert result["totals"] == {column: "0.00" for column in (
+            "opening_debit", "opening_credit", "period_debit", "period_credit",
+            "closing_debit", "closing_credit")}
+        assert result["counts"]["omitted_empty_accounts"] == 2
+
+    def test_case_z_uses_direct_balances_not_root_aggregate(self):
+        book = chart_case(self.owner, "TB-Z", [
+            {"code": "A", "name": "总分类资产", "kind": "asset", "normal_side": "debit"},
+            {"code": "L1", "name": "末级一", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "L2", "name": "末级二", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "R2", "name": "另一根", "kind": "liability", "normal_side": "credit"},
+        ], [{"account": "L1", "debit": "100.00"}, {"account": "L2", "credit": "40.00"},
+            {"account": "R2", "credit": "60.00"}])
+        result = read_trial_balance(self.owner, book.pk)
+        # 直接口径借贷各 100.00；根汇总 60.00 不进试算平衡。
+        assert result["totals"]["opening_debit"] == "100.00"
+        assert result["totals"]["opening_credit"] == "100.00"
+        assert [row["code"] for row in result["rows"]] == ["L1", "L2", "R2"]
+        whole = read_general_ledger(self.owner, book.pk)
+        roots = {row["code"]: row for row in whole["accounts"]}
+        assert roots["A"]["aggregate"]["opening"]["debit"] == "60.00"
+
+    def test_empty_book(self):
+        book = chart_case(self.owner, "TB-EMPTY", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        result = read_trial_balance(self.owner, book.pk)
+        assert result["rows"] == []
+        assert result["totals"]["closing_debit"] == "0.00"
+        assert result["counts"] == {"total_accounts": 2, "listed_accounts": 0,
+                                    "omitted_empty_accounts": 2, "vouchers": 0, "lines": 0}
+        assert all(block["balanced"] for block in result["balance"].values())
+
+
+class TrialBalanceOmissionTests(TestCase):
+    """F04 省略规则五种情形与合计不变量。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_omit_teacher")
+
+    def test_period_only_row_is_kept(self):
+        book = chart_case(self.owner, "TB-O1", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        make_voucher(book, "DZ-O1", 10, [("1002", "5.00", None), ("4001", None, "5.00")])
+        make_voucher(book, "DZ-O2", 20, [("4001", "5.00", None), ("1002", None, "5.00")])
+        result = read_trial_balance(self.owner, book.pk)
+        # 期初期末均为零，但本期借贷各 5.00，必须保留。
+        rows = {row["code"]: row for row in result["rows"]}
+        assert set(rows) == {"1002", "4001"}
+        assert rows["1002"]["opening_debit"] == rows["1002"]["closing_debit"] == "0.00"
+        assert rows["1002"]["period_debit"] == rows["1002"]["period_credit"] == "5.00"
+
+    def test_zero_parent_with_nonzero_child_is_omitted(self):
+        book = chart_case(self.owner, "TB-O2", [
+            {"code": "P", "name": "父级", "kind": "asset", "normal_side": "debit"},
+            {"code": "L", "name": "末级", "kind": "asset", "normal_side": "debit",
+             "parent_code": "P"},
+            {"code": "R", "name": "另一根", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "L", "debit": "80.00"}, {"account": "R", "credit": "80.00"}])
+        result = read_trial_balance(self.owner, book.pk)
+        # 父级按自身直接值判断，不因后代汇总非零而保留。
+        assert [row["code"] for row in result["rows"]] == ["L", "R"]
+        assert result["counts"] == {"total_accounts": 3, "listed_accounts": 2,
+                                    "omitted_empty_accounts": 1, "vouchers": 0, "lines": 0}
+
+    def test_parent_with_direct_opening_is_listed(self):
+        book = chart_case(self.owner, "TB-O3", [
+            {"code": "P", "name": "父级", "kind": "asset", "normal_side": "debit"},
+            {"code": "L", "name": "末级", "kind": "asset", "normal_side": "debit",
+             "parent_code": "P"},
+            {"code": "R", "name": "另一根", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "P", "debit": "30.00"}, {"account": "R", "credit": "30.00"}])
+        result = read_trial_balance(self.owner, book.pk)
+        rows = {row["code"]: row for row in result["rows"]}
+        assert rows["P"]["opening_debit"] == "30.00"
+        assert "L" not in rows
+
+    def test_totals_ignore_omitted_rows(self):
+        book = main_book_with_vouchers(self.owner, "TB-O4")
+        result = read_trial_balance(self.owner, book.pk)
+        whole = read_general_ledger(self.owner, book.pk)
+        opening_debit = sum(max(row["direct"]["range_opening"]["net"] and C(
+            row["direct"]["range_opening"]["net"]), 0) for row in whole["accounts"])
+        assert C(result["totals"]["opening_debit"]) == opening_debit
+        assert result["counts"]["listed_accounts"] + \
+            result["counts"]["omitted_empty_accounts"] == result["counts"]["total_accounts"]
+
+
+class TrialBalanceContractTests(TestCase):
+    """F05 响应契约、排序、严格序列化、SQL 与只读。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_contract_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "TBC")
+
+    def test_top_level_and_row_contract(self):
+        result = read_trial_balance(self.owner, self.book.pk)
+        assert list(result) == ["book", "range", "rows", "warnings", "totals",
+                                "balance", "counts"]
+        assert list(result["book"]) == ["id", "period"]
+        assert list(result["range"]) == ["start", "end", "defaulted"]
+        assert list(result["balance"]) == ["opening", "period", "closing"]
+        for block in result["balance"].values():
+            assert list(block) == ["balanced", "difference"]
+            assert isinstance(block["balanced"], bool)
+        assert list(result["counts"]) == ["total_accounts", "listed_accounts",
+                                          "omitted_empty_accounts", "vouchers", "lines"]
+        assert list(result["totals"]) == ["opening_debit", "opening_credit",
+                                          "period_debit", "period_credit",
+                                          "closing_debit", "closing_credit"]
+        expected_row = ["code", "name", "opening_debit", "opening_credit",
+                        "period_debit", "period_credit", "closing_debit", "closing_credit"]
+        for row in result["rows"]:
+            assert list(row) == expected_row
+            for column in expected_row[2:]:
+                assert isinstance(row[column], str) and row[column].count(".") == 1
+        codes = [row["code"] for row in result["rows"]]
+        assert codes == sorted(codes)
+        assert result["warnings"] == []
+        assert isinstance(result["book"]["id"], str)
+        assert result["range"]["start"] == "2026-12-01"
+
+    def test_strict_serialization_and_repeatability(self):
+        first = read_trial_balance(self.owner, self.book.pk)
+        second = read_trial_balance(self.owner, self.book.pk)
+        assert first == second
+        text = strict_response_body(first).decode("utf-8")
+        assert json.loads(text) == first
+        with self.assertRaises(TypeError):
+            strict_response_body({"value": date(2026, 12, 1)})
+
+    def test_four_selects_and_no_writes(self):
+        with CaptureQueriesContext(connection) as ctx:
+            read_trial_balance(self.owner, self.book.pk)
+        statements = [query["sql"].strip().upper() for query in ctx.captured_queries]
+        selects = [sql for sql in statements if sql.startswith("SELECT")]
+        writes = [sql for sql in statements if sql.split()[0] in ("INSERT", "UPDATE", "DELETE")]
+        assert len(selects) == 4, [sql[:80] for sql in selects]
+        assert writes == []
+
+    def test_general_ledger_capacity_does_not_reject_trial_balance(self):
+        whole = read_general_ledger(self.owner, self.book.pk)
+        limit = len(strict_response_body(whole)) - 1
+        with patch("teaching.dynamic_ledgers.MAX_GL_RESPONSE_BYTES", limit):
+            with self.assertRaises(ValidationError):
+                read_general_ledger(self.owner, self.book.pk)
+            result = read_trial_balance(self.owner, self.book.pk)
+        assert result["rows"]
+
+
+class TrialBalanceBalanceTests(TestCase):
+    """F06 三项平衡、逐科目恒等式与整次拒绝。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_balance_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "TBB")
+
+    def test_three_balances_and_row_identity(self):
+        result = read_trial_balance(self.owner, self.book.pk, start_date="2026-12-10")
+        for row in result["rows"]:
+            assert (C(row["opening_debit"]) - C(row["opening_credit"])
+                    + C(row["period_debit"]) - C(row["period_credit"])
+                    == C(row["closing_debit"]) - C(row["closing_credit"]))
+        for block in result["balance"].values():
+            assert block["balanced"] is True and block["difference"] == "0.00"
+
+    def test_tampered_per_account_breaks_whole_request(self):
+        real = dynamic_ledgers._calculate_direct_accounts
+
+        def tampered(context, resolved, vouchers):
+            direct, consumed = real(context, resolved, vouchers)
+            direct = copy.deepcopy(direct)
+            # 等额互换两个科目的本期借方：全账套总额不变，逐科目错误。
+            direct["1002"]["period_debit"], direct["2202"]["period_debit"] = (
+                direct["2202"]["period_debit"], direct["1002"]["period_debit"])
+            for code in ("1002", "2202"):
+                direct[code]["closing_net"] = (direct[code]["range_opening_net"]
+                                               + direct[code]["period_debit"]
+                                               - direct[code]["period_credit"])
+            return direct, consumed
+
+        with patch("teaching.dynamic_ledgers._calculate_direct_accounts", side_effect=tampered):
+            with self.assertRaises(ValidationError) as caught:
+                read_trial_balance(self.owner, self.book.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_internal_inconsistency"
+        assert params["scope"] == "direct_accounting"
+        assert "source_identity" in params["failed_checks"]
+
+    def test_total_overflow_rejected_even_when_rows_fit(self):
+        book = chart_case(self.owner, "TB-OVF", [
+            {"code": "A", "name": "甲", "kind": "asset", "normal_side": "debit"},
+            {"code": "B", "name": "乙", "kind": "asset", "normal_side": "debit"},
+            {"code": "C", "name": "丙", "kind": "equity", "normal_side": "credit"},
+            {"code": "D", "name": "丁", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "A", "debit": "150.00"}, {"account": "B", "debit": "150.00"},
+            {"account": "C", "credit": "150.00"}, {"account": "D", "credit": "150.00"}])
+        with patch("teaching.dynamic_ledgers.MAX_LEDGER_CENTS", 20000):
+            with self.assertRaises(ValidationError) as caught:
+                read_trial_balance(self.owner, book.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_overflow"
+        assert params["actual"] == 30000
+
+    def test_response_capacity_equal_and_one_byte_over(self):
+        result = read_trial_balance(self.owner, self.book.pk)
+        actual = len(strict_response_body(result))
+        with patch("teaching.dynamic_ledgers.MAX_GL_RESPONSE_BYTES", actual):
+            assert read_trial_balance(self.owner, self.book.pk) == result
+        with patch("teaching.dynamic_ledgers.MAX_GL_RESPONSE_BYTES", actual - 1):
+            with self.assertRaises(ValidationError) as caught:
+                read_trial_balance(self.owner, self.book.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_capacity_exceeded"
+        assert params["scope"] == "response" and params["limit"] == actual - 1
+        assert params["actual"] == actual and params["truncated"] is False
+
+
+class TrialBalancePermissionTests(TestCase):
+    """F13 权限与生命周期最小验证。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_perm_teacher")
+        cls.other = teacher("tb_perm_other")
+
+    def setUp(self):
+        self.resource, self.source = source_case(self.owner, "TB-PERM")
+        self.book = new_book(self.owner, self.resource)
+
+    def test_permissions(self):
+        for actor in (self.other, AnonymousUser()):
+            with self.assertRaises(PermissionDenied):
+                read_trial_balance(actor, self.book.pk)
+        with self.assertRaises(PermissionDenied):
+            read_trial_balance(self.owner, uuid4())
+
+    def test_ready_reopen_resubmit_and_discard(self):
+        debit = self.source.accounts[0]["code"]
+        credit = self.source.accounts[1]["code"]
+        created = create_voucher(self.owner, self.book.pk, uuid4(),
+                                 payload_for(self.source), ready=True)
+        result = read_trial_balance(self.owner, self.book.pk)
+        rows = {row["code"]: row for row in result["rows"]}
+        assert rows[debit]["period_debit"] == "0.30"
+        reopened = reopen_voucher(self.owner, self.book.pk, created["id"],
+                                  created["revision"])
+        result = read_trial_balance(self.owner, self.book.pk)
+        assert result["counts"]["vouchers"] == 0
+        assert {row["code"]: row for row in result["rows"]}.get(
+            debit, {}).get("period_debit", "0.00") == "0.00"
+        update_voucher(self.owner, self.book.pk, created["id"], reopened["revision"],
+                       payload_for(self.source), ready=True)
+        result = read_trial_balance(self.owner, self.book.pk)
+        rows = {row["code"]: row for row in result["rows"]}
+        assert rows[credit]["period_credit"] == "0.30"
+
+
+class SourceIdentityGuardTests(TestCase):
+    """F01-C 反证：等数量、等金额下的凭证/分录身份替换必须被发现。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("tb_identity_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "TBID")
+        self.context = load_book_context(self.owner, self.book.pk,
+                                         account_cap=MAX_GL_ACCOUNTS,
+                                         depth_cap=MAX_ACCOUNT_DEPTH)
+        self.resolved = ledger_range(self.context.period, None, None)
+        self.rows, self.counts, self.vouchers = fetch_validated_vouchers(
+            self.context, self.resolved)
+        self.direct, self.consumed = _calculate_direct_accounts(
+            self.context, self.resolved, self.vouchers)
+
+    def assert_identity_failure(self, vouchers, expected):
+        with self.assertRaises(ValidationError) as caught:
+            _verify_direct_closure(self.context, self.resolved, vouchers,
+                                   self.direct, self.consumed, self.counts, self.rows)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_internal_inconsistency"
+        assert expected in params["failed_checks"], params["failed_checks"]
+
+    def test_voucher_replaced_by_another_valid_voucher(self):
+        vouchers = copy.deepcopy(self.vouchers)
+        vouchers[0]["number"] = "DZ-REPLACED"
+        self.assert_identity_failure(vouchers, "voucher_source_identity")
+
+    def test_line_identity_replaced_with_same_count(self):
+        vouchers = copy.deepcopy(self.vouchers)
+        vouchers[0]["lines"][0]["id"] = uuid4()
+        self.assert_identity_failure(vouchers, "line_source_identity")
+
+    def test_same_amount_lines_swap_accounts(self):
+        book = chart_case(self.owner, "TB-SWAP", [
+            {"code": "A", "name": "甲", "kind": "asset", "normal_side": "debit"},
+            {"code": "B", "name": "乙", "kind": "asset", "normal_side": "debit"},
+            {"code": "C", "name": "丙", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        make_voucher(book, "DZ-SW", 10, [("A", "50.00", None), ("B", "50.00", None),
+                                         ("C", None, "100.00")])
+        context = load_book_context(self.owner, book.pk, account_cap=MAX_GL_ACCOUNTS,
+                                    depth_cap=MAX_ACCOUNT_DEPTH)
+        resolved = ledger_range(context.period, None, None)
+        rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
+        direct, consumed = _calculate_direct_accounts(context, resolved, vouchers)
+        tampered = copy.deepcopy(vouchers)
+        lines = tampered[0]["lines"]
+        lines[0]["account_code"], lines[1]["account_code"] = (
+            lines[1]["account_code"], lines[0]["account_code"])
+        with self.assertRaises(ValidationError) as caught:
+            _verify_direct_closure(context, resolved, tampered, direct, consumed,
+                                   counts, rows)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_internal_inconsistency"
+        assert "line_source_identity" in params["failed_checks"]

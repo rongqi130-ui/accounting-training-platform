@@ -784,7 +784,16 @@ def _calculate_direct_accounts(context, resolved_range, vouchers):
     return result, consumed
 
 
-def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, counts=None):
+def _raw_cents(value):
+    """Raw JOIN amount as integer cents; a non-amount becomes an opaque token."""
+    if value is None:
+        return 0
+    cents = _cents(value)
+    return cents if cents is not None else f"invalid:{value!r}"
+
+
+def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, counts=None,
+                           rows=None):
     """Twelve internal closure checks for direct accounting (D1-R1 §11.2 + F06/F01-A).
 
     Integer cents throughout; error params carry raw cent integers so
@@ -797,8 +806,12 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, 
     component is re-parsed from the raw snapshot rows rather than from
     `context.openings`, and the voucher list must reconcile with the
     JOIN-derived counts, so a misassigned opening or a whole voucher that was
-    dropped or counted twice cannot agree with its own second pass. Whole-book
-    root aggregation and its closure belong to I2 and are deliberately absent.
+    dropped or counted twice cannot agree with its own second pass. When the
+    raw JOIN rows are supplied, the grouped vouchers are also compared back to
+    them by identity (header, line id, position, account, amount), so an equal
+    count and equal total cannot hide a swapped voucher or a re-pointed line.
+    Whole-book root aggregation and its closure belong to I2 and are
+    deliberately absent.
     """
     accounts, parents = context.chart
     start = resolved_range["start"]
@@ -829,6 +842,33 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, 
     if distinct_vouchers != len(vouchers):
         fail("voucher_identity", expected=distinct_vouchers, actual=len(vouchers),
              difference=len(vouchers) - distinct_vouchers)
+    # F01-C. Grouped vouchers must still be the same objects the JOIN returned:
+    # equal counts and equal totals cannot detect a voucher replaced by another
+    # valid voucher, a line id re-pointed, or two same-amount lines exchanging
+    # accounts. Compare the raw rows back to the grouped structure by identity.
+    if rows is not None:
+        raw_headers = {(row["id"], row["number"], row["date"], row["revision"])
+                       for row in rows}
+        grouped_headers = {(voucher["id"], voucher["number"], voucher["date"],
+                            voucher["revision"]) for voucher in vouchers}
+        if raw_headers != grouped_headers:
+            fail("voucher_source_identity", expected=len(raw_headers),
+                 actual=len(grouped_headers),
+                 difference=len(grouped_headers) - len(raw_headers))
+        raw_lines = {
+            (row["id"], row["line_id"], row["position"], row["account_code"],
+             _raw_cents(row["debit"]), _raw_cents(row["credit"]))
+            for row in rows if row["line_id"] is not None
+        }
+        grouped_lines = {
+            (voucher["id"], line["id"], line["position"], line["account_code"],
+             line["debit_cents"], line["credit_cents"])
+            for voucher in vouchers for line in voucher["lines"]
+        }
+        if raw_lines != grouped_lines:
+            fail("line_source_identity", expected=len(raw_lines),
+                 actual=len(grouped_lines),
+                 difference=len(grouped_lines) - len(raw_lines))
 
     sums = {"opening_debit": 0, "opening_credit": 0, "range_opening_debit": 0,
             "range_opening_credit": 0, "period_debit": 0, "period_credit": 0,
@@ -992,9 +1032,9 @@ def _direct_book_state(actor, book_id, *, start_date=None, end_date=None):
                                 account_cap=MAX_GL_ACCOUNTS,
                                 depth_cap=MAX_ACCOUNT_DEPTH)
     resolved = ledger_range(context.period, start_date, end_date)
-    _rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
+    rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
     direct, consumed = _calculate_direct_accounts(context, resolved, vouchers)
-    _verify_direct_closure(context, resolved, vouchers, direct, consumed, counts)
+    _verify_direct_closure(context, resolved, vouchers, direct, consumed, counts, rows)
     return context, resolved, counts, direct, consumed
 
 
@@ -1331,6 +1371,126 @@ def read_general_ledger(actor, book_id, *, start_date=None, end_date=None):
                    "lines": counts["lines"], "rows": counts["rows"]},
     }
     _check_gl_response_size(result, resolved["end"])
+    return result
+
+
+_TRIAL_BALANCE_COLUMNS = ("opening_debit", "opening_credit", "period_debit",
+                          "period_credit", "closing_debit", "closing_credit")
+
+
+def _trial_balance_cells(entry):
+    """Six display amounts for one account, all from the range-start balance.
+
+    `opening_*` is the query range opening (D1-R1 R02), never the original
+    book opening, which stays in the general ledger's `direct.opening`. The
+    actual balance side is derived from the net, never from `normal_side`.
+    """
+    opening = entry["range_opening_net"]
+    closing = entry["closing_net"]
+    return {
+        "opening_debit": max(opening, 0),
+        "opening_credit": max(-opening, 0),
+        "period_debit": entry["period_debit"],
+        "period_credit": entry["period_credit"],
+        "closing_debit": max(closing, 0),
+        "closing_credit": max(-closing, 0),
+    }
+
+
+def _trial_balance_rows(context, direct):
+    """Listed rows, six column totals and the omission rule (D1-R1 §7.3 + F04).
+
+    Totals accumulate every chart account before the omission test, so an
+    omitted all-zero row can never change a total. A parent is judged on its
+    own direct values only: a non-zero descendant aggregate does not keep a
+    zero parent in the table.
+    """
+    accounts = context.chart[0]
+    rows = []
+    totals = {column: 0 for column in _TRIAL_BALANCE_COLUMNS}
+    for code in sorted(accounts):
+        cells = _trial_balance_cells(direct[code])
+        for column in _TRIAL_BALANCE_COLUMNS:
+            totals[column] += cells[column]
+        if not any(cells.values()):
+            continue
+        row = {"code": code, "name": accounts[code]["name"]}
+        row.update({column: serialize_cents(cells[column])
+                    for column in _TRIAL_BALANCE_COLUMNS})
+        rows.append(row)
+    return rows, totals
+
+
+def _trial_balance_balance(totals):
+    """Three independent balance blocks; `difference` is debit minus credit."""
+    blocks = {}
+    for name, debit_key, credit_key in (
+        ("opening", "opening_debit", "opening_credit"),
+        ("period", "period_debit", "period_credit"),
+        ("closing", "closing_debit", "closing_credit"),
+    ):
+        difference = totals[debit_key] - totals[credit_key]
+        blocks[name] = {"balanced": difference == 0,
+                        "difference": serialize_cents(difference)}
+    return blocks
+
+
+def _check_tb_response_size(result, end_date):
+    """Reject the assembled trial balance when its strict UTF-8 size exceeds the limit."""
+    actual = len(strict_response_body(result))
+    if actual > MAX_GL_RESPONSE_BYTES:
+        params = {
+            "scope": "response", "limit": MAX_GL_RESPONSE_BYTES, "actual": actual,
+            "end": end_date.isoformat(), "truncated": False, "label": "响应体",
+        }
+        raise error(
+            "book",
+            f"响应体 {actual} 字节超过上限 {MAX_GL_RESPONSE_BYTES} 字节"
+            f"（end={end_date.isoformat()}）。",
+            "ledger_capacity_exceeded",
+            params,
+        )
+    return actual
+
+
+def read_trial_balance(actor, book_id, *, start_date=None, end_date=None):
+    """Return the complete whole-book trial balance (3B-2B-I3, D1-R1 §7).
+
+    Same authorized read as the general ledger: one `_direct_book_state` call
+    yields context, range, counts, direct values and the consumed line count,
+    so the six columns are built from integer cents without re-reading the
+    snapshot, without calling the public general ledger and without parsing
+    its amount strings. Aggregation and hierarchy closure run in memory on the
+    same source and direct values, which supplies the root closure check; the
+    public general-ledger response is never assembled, so its response ceiling
+    cannot reject a trial balance that fits its own.
+    """
+    context, resolved, counts, direct, _consumed = _direct_book_state(
+        actor, book_id, start_date=start_date, end_date=end_date)
+    aggregate, processed, depths, contributions = _calculate_aggregate_accounts(context, direct)
+    _verify_aggregate_closure(context, direct, aggregate, processed, contributions, depths)
+    rows, totals = _trial_balance_rows(context, direct)
+    total_accounts = len(context.chart[0])
+    result = {
+        "book": {
+            "id": str(context.book.pk),
+            "period": {"start": context.period[0].isoformat(),
+                       "end": context.period[1].isoformat()},
+        },
+        "range": {"start": resolved["start"].isoformat(),
+                  "end": resolved["end"].isoformat(),
+                  "defaulted": resolved["defaulted"]},
+        "rows": rows,
+        "warnings": [],
+        "totals": {column: serialize_cents(totals[column])
+                   for column in _TRIAL_BALANCE_COLUMNS},
+        "balance": _trial_balance_balance(totals),
+        "counts": {"total_accounts": total_accounts,
+                   "listed_accounts": len(rows),
+                   "omitted_empty_accounts": total_accounts - len(rows),
+                   "vouchers": counts["vouchers"], "lines": counts["lines"]},
+    }
+    _check_tb_response_size(result, resolved["end"])
     return result
 
 

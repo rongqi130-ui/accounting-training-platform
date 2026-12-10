@@ -1,4 +1,4 @@
-"""Bounded, consistency-checked reads and the dynamic ledger service (3B-2A-I1–I3).
+"""Bounded, consistency-checked reads and the dynamic ledger service (3B-2A-I1–I3, 3B-2B-I1).
 
 `read_ledger_source` validates the book snapshot, resolves the account and date
 range, then returns every ready voucher up to the query end date from one
@@ -8,8 +8,15 @@ without touching the database or mutating the source. `read_account_ledger` is
 the finished service-layer entry: it adds structured warnings and the
 response-size guard without a second database read. No HTTP view or route is
 part of this module.
+
+3B-2B-I1 adds the shared two-phase whole-book read (`load_book_context` phase
+A, `fetch_validated_vouchers` phase B) and the pure whole-book direct
+accounting (`_calculate_direct_accounts` plus the closure guard
+`_verify_direct_closure`). The account-ledger public contract is unchanged;
+the whole-book public services (general ledger, trial balance) land in I2/I3.
 """
 
+import dataclasses
 import json
 import re
 from datetime import date
@@ -34,6 +41,11 @@ MAX_LEDGER_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_JOIN_ROWS = MAX_LEDGER_LINES + MAX_LEDGER_VOUCHERS
 # Serialization ceiling from D1-R2 §4.2: 19 integer digits of cents.
 MAX_LEDGER_CENTS = 10 ** 19 - 1
+# Provisional whole-book limits (3B-2B-I1, D1-R1 §14); final values are
+# confirmed at the I3 performance review. They apply only to the whole-book
+# path and never to the published account ledger.
+MAX_GL_ACCOUNTS = 2_000
+MAX_ACCOUNT_DEPTH = 64
 
 VOUCHER_FIELDS = ("id", "number", "date", "revision", "created_at", "memo", "business_id")
 _DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -214,20 +226,27 @@ def fetch_ledger_rows(book, end_date):
     return list(rows)
 
 
-def check_ledger_capacity(rows, resolved_range, account_code):
+def check_ledger_capacity(rows, resolved_range, account_code=None):
     """Reject the whole query when any observed volume exceeds its limit.
 
     Counts are kept separate: joined rows include placeholder rows for
     zero-line vouchers, while `lines` only counts real `line_id` rows.
+    `account_code=None` marks the whole-book path (3B-2B-I1): the per-account
+    entry count and its limit do not apply and are not fabricated, so the
+    `entries` key is omitted from `counts` (F01-E). The account-ledger path
+    keeps its historical `counts` structure and semantics byte for byte.
     """
     lines = sum(1 for row in rows if row["line_id"] is not None)
     vouchers = len({row["id"] for row in rows})
-    entries = sum(
-        1 for row in rows
-        if row["line_id"] is not None and row["account_code"] == account_code
-        and resolved_range["start"] <= row["date"] <= resolved_range["end"]
-    )
-    counts = {"rows": len(rows), "vouchers": vouchers, "lines": lines, "entries": entries}
+    counts = {"rows": len(rows), "vouchers": vouchers, "lines": lines}
+    entries = None
+    if account_code is not None:
+        entries = sum(
+            1 for row in rows
+            if row["line_id"] is not None and row["account_code"] == account_code
+            and resolved_range["start"] <= row["date"] <= resolved_range["end"]
+        )
+        counts["entries"] = entries
 
     if len(rows) > MAX_JOIN_ROWS:
         # A truncated join cannot be used. Because MAX_JOIN_ROWS is the sum of
@@ -241,7 +260,7 @@ def check_ledger_capacity(rows, resolved_range, account_code):
         raise _capacity("lines", MAX_LEDGER_LINES, lines, resolved_range["end"])
     if vouchers > MAX_LEDGER_VOUCHERS:
         raise _capacity("vouchers", MAX_LEDGER_VOUCHERS, vouchers, resolved_range["end"])
-    if entries > MAX_LEDGER_ENTRIES:
+    if entries is not None and entries > MAX_LEDGER_ENTRIES:
         raise _capacity("entries", MAX_LEDGER_ENTRIES, entries, resolved_range["end"])
     return counts
 
@@ -328,22 +347,112 @@ def money(cents):
     return f"{sign}{units}.{remainder:02d}"
 
 
+@dataclasses.dataclass(frozen=True)
+class BookContext:
+    """One authorized whole-book read (3B-2B-I1, D1-R1 §3.3).
+
+    Frozen only prevents rebinding the fields; the inner dicts and model
+    instances stay mutable, so the accounting helpers must remain read-only
+    (F01-E). This is not a database-enforced immutable snapshot.
+    """
+
+    book: object
+    snapshot: object
+    period: tuple
+    chart: tuple
+    openings: dict
+    opening_totals: tuple
+
+
+def _chart_depth(accounts):
+    """Iterative maximum chart depth (root = 0); never recurses (F01-D).
+
+    `ledger_chart` has already rejected cycles and unknown parents, so the
+    parent walk terminates at a root or a memoized node. The bounded walk is
+    a defensive backstop only.
+    """
+    depth = {}
+    for code in accounts:
+        path = []
+        current = code
+        while current is not None and current not in depth and len(path) <= len(accounts):
+            path.append(current)
+            current = accounts[current]["parent"]
+        if current is not None and current not in depth:
+            raise _damaged(f"科目 {code} 的父级链形成循环。")
+        # Root depth is 0: the virtual parent of a root sits at depth −1.
+        base = -1 if current is None else depth[current]
+        for offset, node in enumerate(reversed(path), start=1):
+            depth[node] = base + offset
+    return max(depth.values()) if depth else 0
+
+
+def load_book_context(actor, book_id, *, account_cap=None, depth_cap=None):
+    """Phase A of the shared whole-book read (3B-2B-I1, D1-R1 §3.1 + F01-A).
+
+    Fixed order: authorize → snapshot → company/period → account container
+    type → account count → chart validation → depth → openings. The container
+    type check precedes any `len` on the raw JSON list. `account_cap` and
+    `depth_cap` apply only to the whole-book services; the account-ledger
+    path passes neither and keeps its historical behavior and priorities.
+    Capacity errors raised here happen before user date parsing and use the
+    book period end in `params.end` (F01-B).
+    """
+    book = load_book(actor, book_id)
+    snapshot = load_snapshot(book)
+    period = ledger_period(snapshot)
+    rows = snapshot.accounts
+    if not isinstance(rows, list):
+        raise _damaged("科目表不是列表。")
+    if account_cap is not None and len(rows) > account_cap:
+        raise _capacity_count("accounts", account_cap, len(rows), period[1], noun="科目数量")
+    chart = ledger_chart(snapshot)
+    if depth_cap is not None:
+        depth = _chart_depth(chart[0])
+        if depth > depth_cap:
+            raise _capacity_count("depth", depth_cap, depth, period[1], noun="科目层级")
+    openings, opening_debit_total, opening_credit_total = ledger_openings(snapshot, chart[0])
+    return BookContext(book=book, snapshot=snapshot, period=period, chart=chart,
+                       openings=openings,
+                       opening_totals=(opening_debit_total, opening_credit_total))
+
+
+def fetch_validated_vouchers(context, resolved_range, *, entries_account=None):
+    """Phase B of the shared whole-book read (3B-2B-I1, D1-R1 §3.1).
+
+    One bounded LEFT OUTER JOIN read (`LIMIT MAX_JOIN_ROWS + 1` sentinel)
+    feeds grouping and whole-set validation. `entries_account=None` marks
+    the whole-book path: the per-account entry count does not apply and is
+    omitted from `counts` rather than fabricated (F01-E). No voucher is ever
+    re-read per account (no N+1).
+    """
+    rows = fetch_ledger_rows(context.book, resolved_range["end"])
+    counts = check_ledger_capacity(rows, resolved_range, entries_account)
+    vouchers = check_vouchers(group_vouchers(rows), context.chart, context.period[0])
+    return rows, counts, vouchers
+
+
 def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_date=None):
     """Return the validated, bounded ledger source for one postable account.
 
     I1 only; the returned mapping has no balances, totals, closing amounts or
     warnings. I2 derives those from this structure without new queries.
+
+    3B-2B-I1 refactor: phase A → date range → target account validation →
+    phase B → target-account selection. The public contract (fields, types,
+    amounts, ordering, date semantics, parent-opening warning, exception
+    fields, codes, params, messages, capacity semantics, query count and
+    read-only behavior) is unchanged.
     """
-    book = load_book(actor, book_id)
-    snapshot = load_snapshot(book)
-    period_start, period_end = ledger_period(snapshot)
-    chart = ledger_chart(snapshot)
-    openings, _, _ = ledger_openings(snapshot, chart[0])
-    resolved = ledger_range((period_start, period_end), start_date, end_date)
-    account = ledger_account(chart, account_code)
-    rows = fetch_ledger_rows(book, resolved["end"])
-    counts = check_ledger_capacity(rows, resolved, account_code)
-    vouchers = check_vouchers(group_vouchers(rows), chart, period_start)
+    context = load_book_context(actor, book_id)
+    period_start, period_end = context.period
+    resolved = ledger_range(context.period, start_date, end_date)
+    account = ledger_account(context.chart, account_code)
+    rows, counts, vouchers = fetch_validated_vouchers(context, resolved,
+                                                      entries_account=account_code)
+    openings = context.openings
+    chart = context.chart
+    book = context.book
 
     debit, credit = openings.get(account_code, (0, 0))
     parent_openings = sorted(
@@ -590,6 +699,229 @@ def read_account_ledger(actor, book_id, account_code, *, start_date=None, end_da
     result["warnings"] = ledger_warnings(source)
     check_response_size(result, source["range"]["end"])
     return result
+
+
+def _capacity_count(scope, limit, actual, end_date, *, noun):
+    """Structured whole-book capacity error (3B-2B-I1, D1-R1 §13.3).
+
+    Same code and params shape as `_capacity`; the message fits count-type
+    scopes. `params.end` is the book period end because these checks run
+    before user date parsing (F01-B).
+    """
+    params = {
+        "scope": scope, "limit": limit, "actual": actual,
+        "end": end_date.isoformat(), "truncated": False, "label": noun,
+    }
+    return error(
+        "book",
+        f"{noun} {actual} 超过上限 {limit}（end={end_date.isoformat()}）。",
+        "ledger_capacity_exceeded",
+        params,
+    )
+
+
+def _calculate_direct_accounts(context, resolved_range, vouchers):
+    """Pure whole-book direct accounting (3B-2B-I1, D1-R1 §4 + F05).
+
+    One pass over the validated lines accumulates integer cents per account;
+    accounts are never re-scanned per voucher. No queries, no floats, no
+    writes, no mutation of `context` or `vouchers`. Every chart account
+    appears in the result, including accounts without openings or activity.
+    Parent accounts never carry voucher lines (`check_voucher` rejects them),
+    so their period amounts are structurally zero and their direct openings
+    are preserved verbatim — never allocated to descendants.
+    """
+    accounts, _parents = context.chart
+    start, end = resolved_range["start"], resolved_range["end"]
+    direct = {}
+    for code in accounts:
+        debit, credit = context.openings.get(code, (0, 0))
+        direct[code] = {
+            "opening_debit": debit,
+            "opening_credit": credit,
+            "opening_net": debit - credit,
+            "pre_start_net": 0,
+            "period_debit": 0,
+            "period_credit": 0,
+        }
+    consumed = 0
+    for voucher in vouchers:
+        for line in voucher["lines"]:
+            consumed += 1
+            entry = direct[line["account_code"]]
+            debit, credit = line["debit_cents"], line["credit_cents"]
+            if voucher["date"] < start:
+                entry["pre_start_net"] += debit - credit
+            else:
+                # Query end already bounds every included voucher date.
+                entry["period_debit"] += debit
+                entry["period_credit"] += credit
+    result = {}
+    for code, entry in direct.items():
+        range_opening = entry["opening_net"] + entry["pre_start_net"]
+        closing = range_opening + entry["period_debit"] - entry["period_credit"]
+        result[code] = {
+            **entry,
+            "range_opening_net": range_opening,
+            "closing_net": closing,
+            "side": ledger_direction(closing),
+            "closing_debit": closing if closing > 0 else 0,
+            "closing_credit": -closing if closing < 0 else 0,
+        }
+    return result, consumed
+
+
+def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
+    """Twelve internal closure checks for direct accounting (D1-R1 §11.2 + F06).
+
+    Integer cents throughout; error params carry raw cent integers so
+    formatting cannot mask a real closure failure. Checks 10–11 re-aggregate
+    independently from the source voucher lines — the accumulated result is
+    never used as its own verification. Whole-book root aggregation and its
+    closure belong to I2 and are deliberately absent here.
+    """
+    accounts, parents = context.chart
+    start = resolved_range["start"]
+    failures = []
+
+    def fail(check, **detail):
+        failures.append({"check": check, **detail})
+
+    # 12. consumption completeness: every line counted once, every account present.
+    total_lines = sum(len(voucher["lines"]) for voucher in vouchers)
+    if consumed != total_lines:
+        fail("consumption", expected=total_lines, actual=consumed,
+             difference=total_lines - consumed)
+    if set(direct) != set(accounts):
+        fail("account_coverage", expected=len(accounts), actual=len(direct))
+
+    sums = {"opening_debit": 0, "opening_credit": 0, "range_opening_debit": 0,
+            "range_opening_credit": 0, "period_debit": 0, "period_credit": 0,
+            "closing_debit": 0, "closing_credit": 0, "leaf_closing_net": 0,
+            "parent_opening_net": 0}
+    # 10–11. independent re-aggregation from source lines (second pass).
+    indep = {"pre_start_net": 0, "in_range_debit": 0, "in_range_credit": 0}
+    for voucher in vouchers:
+        for line in voucher["lines"]:
+            debit, credit = line["debit_cents"], line["credit_cents"]
+            if voucher["date"] < start:
+                indep["pre_start_net"] += debit - credit
+            else:
+                indep["in_range_debit"] += debit
+                indep["in_range_credit"] += credit
+
+    for code in accounts:
+        entry = direct.get(code)
+        if entry is None:
+            continue
+        # 1. opening debit − credit == opening net.
+        if entry["opening_debit"] - entry["opening_credit"] != entry["opening_net"]:
+            fail("opening_net_identity", account=code,
+                 expected=entry["opening_net"],
+                 actual=entry["opening_debit"] - entry["opening_credit"])
+        # 2. opening net + pre-start net == range-opening net.
+        if entry["opening_net"] + entry["pre_start_net"] != entry["range_opening_net"]:
+            fail("range_opening_identity", account=code,
+                 expected=entry["range_opening_net"],
+                 actual=entry["opening_net"] + entry["pre_start_net"])
+        # 3. range-opening + period debit − credit == closing net.
+        if (entry["range_opening_net"] + entry["period_debit"] - entry["period_credit"]
+                != entry["closing_net"]):
+            fail("closing_identity", account=code, expected=entry["closing_net"],
+                 actual=(entry["range_opening_net"] + entry["period_debit"]
+                         - entry["period_credit"]))
+        # 4. side and split agree with the closing net.
+        net = entry["closing_net"]
+        expected_side = "debit" if net > 0 else ("credit" if net < 0 else "balanced")
+        if (entry["side"] != expected_side
+                or entry["closing_debit"] != max(net, 0)
+                or entry["closing_credit"] != max(-net, 0)):
+            fail("closing_split_identity", account=code, expected=expected_side,
+                 actual=entry["side"])
+        sums["opening_debit"] += entry["opening_debit"]
+        sums["opening_credit"] += entry["opening_credit"]
+        ro = entry["range_opening_net"]
+        sums["range_opening_debit"] += ro if ro > 0 else 0
+        sums["range_opening_credit"] += -ro if ro < 0 else 0
+        sums["period_debit"] += entry["period_debit"]
+        sums["period_credit"] += entry["period_credit"]
+        sums["closing_debit"] += entry["closing_debit"]
+        sums["closing_credit"] += entry["closing_credit"]
+        if code in parents:
+            sums["parent_opening_net"] += entry["opening_net"]
+        else:
+            sums["leaf_closing_net"] += entry["closing_net"]
+
+    # 5–8. whole-book debit/credit balance on each basis.
+    for check, debit_key, credit_key in (
+        ("opening_balance", "opening_debit", "opening_credit"),
+        ("range_opening_balance", "range_opening_debit", "range_opening_credit"),
+        ("period_balance", "period_debit", "period_credit"),
+        ("closing_balance", "closing_debit", "closing_credit"),
+    ):
+        if sums[debit_key] != sums[credit_key]:
+            fail(check, expected=sums[debit_key], actual=sums[credit_key],
+                 difference=sums[debit_key] - sums[credit_key])
+    # 9. leaf closing nets + parent direct opening nets == 0.
+    if sums["leaf_closing_net"] + sums["parent_opening_net"] != 0:
+        fail("leaf_parent_closure", expected=0,
+             actual=sums["leaf_closing_net"] + sums["parent_opening_net"],
+             difference=sums["leaf_closing_net"] + sums["parent_opening_net"])
+    # 10. direct period amounts equal the independent source aggregation.
+    if sums["period_debit"] != indep["in_range_debit"]:
+        fail("period_debit_independent", expected=indep["in_range_debit"],
+             actual=sums["period_debit"],
+             difference=sums["period_debit"] - indep["in_range_debit"])
+    if sums["period_credit"] != indep["in_range_credit"]:
+        fail("period_credit_independent", expected=indep["in_range_credit"],
+             actual=sums["period_credit"],
+             difference=sums["period_credit"] - indep["in_range_credit"])
+    # 11. pre-start amounts equal the independent source aggregation.
+    pre_total = sum(entry["pre_start_net"] for entry in direct.values())
+    if pre_total != indep["pre_start_net"]:
+        fail("pre_start_independent", expected=indep["pre_start_net"],
+             actual=pre_total, difference=pre_total - indep["pre_start_net"])
+
+    if failures:
+        first = failures[0]
+        params = {
+            "scope": "direct_accounting",
+            "check": first["check"],
+            "failed_checks": [item["check"] for item in failures],
+        }
+        for key in ("account", "expected", "actual", "difference"):
+            if key in first:
+                params[key] = first[key]
+        raise error(
+            "book",
+            f"全账套直接核算内部闭合检查失败：{first['check']}。",
+            "ledger_internal_inconsistency",
+            params,
+        )
+
+
+def _read_direct_balances(actor, book_id, *, start_date=None, end_date=None):
+    """Internal whole-book direct-accounting entry (3B-2B-I1).
+
+    Phase A (with the provisional whole-book caps) → date range → phase B →
+    pure direct accounting → closure guard. Internal only: the public
+    `read_general_ledger` / `read_trial_balance` services land in I2/I3.
+    Values stay integer cents; no serialization happens in this stage.
+    """
+    context = load_book_context(actor, book_id,
+                                account_cap=MAX_GL_ACCOUNTS,
+                                depth_cap=MAX_ACCOUNT_DEPTH)
+    resolved = ledger_range(context.period, start_date, end_date)
+    rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
+    direct, consumed = _calculate_direct_accounts(context, resolved, vouchers)
+    _verify_direct_closure(context, resolved, vouchers, direct, consumed)
+    return {
+        "book": {"id": str(context.book.pk),
+                 "period": {"start": context.period[0], "end": context.period[1]}},
+        "range": resolved,
+        "counts": counts,
+        "direct": direct,
+    }
 
 
 def _damaged(reason):

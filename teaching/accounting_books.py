@@ -10,12 +10,26 @@ from .case_design import (
     ACCOUNT_CODE_PATTERN, BUSINESS_FIELDS, BUSINESS_NUMBER_PATTERN, COMPANY_FIELDS, DOCUMENT_FIELDS,
     DOCUMENT_TYPES, completeness_issues, decimal_value, document_fields,
 )
+from .ledger_guards import (
+    account_name_problem, check_snapshot_storage, storage_capacity_error,
+)
 from .models import AccountingBook, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
 from .scoring_rules import bind_rules, default_rules, scoring_issues
 from .services import is_teacher, retry_sqlite_write
 
 
 BOOK_FIELDS = ("company", "accounts", "opening_balances", "transactions", "source_documents")
+
+# Same ceilings the whole-book read path applies, enforced before anything is
+# persisted so a new book can never be created that the ledger cannot read
+# (3B-2H-I1, F04). `MAX_GL_ACCOUNTS` and `MAX_ACCOUNT_DEPTH` are imported lazily
+# inside `_check_new_book_capacity` because `dynamic_ledgers` imports this module.
+LEDGER_NAME_REASONS = {
+    "blank": "名称为空",
+    "invalid_unicode": "名称包含无法存储的字符",
+    "too_many_chars": "名称超过 120 个字符",
+    "too_many_bytes": "名称超过 480 字节",
+}
 
 
 def require_teacher(actor):
@@ -90,6 +104,46 @@ def snapshot_accounts(rows):
             current = parents[current]
         checked.update(path)
     return accounts
+
+
+def _check_ledger_name(accounts):
+    """Reject a new book whose account names the ledger guard would refuse.
+
+    The 120-character form limit already covers the editor, but a draft copied
+    from historical data or written by a direct service call can carry a longer
+    name. Historical snapshots are never rewritten; only the creation of a *new*
+    book or version is refused (3B-2H-I1, F03).
+    """
+    problem = account_name_problem(accounts)
+    if problem is None:
+        return
+    code, reason = problem
+    label = f"科目 {code} " if code else "会计科目"
+    raise invalid(f"{label}的{LEDGER_NAME_REASONS.get(reason, '名称无效')}，请修正后再初始化账套。")
+
+
+def _check_new_book_capacity(snapshot):
+    """Apply the ledger read ceilings before the new book is persisted (F04).
+
+    Accounts are tested first so a payload over both ceilings always reports the
+    accounts ceiling, matching the read path. `MAX_GL_ACCOUNTS` and
+    `MAX_ACCOUNT_DEPTH` live in `dynamic_ledgers`, which imports this module, so
+    they are imported here to avoid a cycle.
+    """
+    from . import dynamic_ledgers as ledgers
+
+    accounts = snapshot.accounts
+    _check_ledger_name(accounts)
+    if len(accounts) > ledgers.MAX_GL_ACCOUNTS:
+        raise invalid(f"会计科目 {len(accounts)} 个，超过上限 {ledgers.MAX_GL_ACCOUNTS} 个。")
+    depth = ledgers._chart_depth(ledgers.ledger_chart(snapshot)[0])
+    if depth > ledgers.MAX_ACCOUNT_DEPTH:
+        raise invalid(f"科目层级 {depth} 层，超过上限 {ledgers.MAX_ACCOUNT_DEPTH} 层。")
+    exceeded = check_snapshot_storage({field: getattr(snapshot, field)
+                                       for field in BOOK_FIELDS})
+    if exceeded is not None:
+        scope, limit, actual = exceeded
+        raise storage_capacity_error(scope, limit, actual)
 
 
 def source_payload(source):
@@ -256,6 +310,9 @@ def _initialize_book(actor, resource_id, request_key, draft_revision, version_id
         answers, rules = validated_assessment(source, snapshot)
         normalize_money(snapshot)
         attachments = validated_attachments(source, snapshot)
+        # Refuse before any row is written: a rejected book leaves no book, no
+        # snapshot, no assessment and no request key behind (F04).
+        _check_new_book_capacity(snapshot)
 
         book, created = AccountingBook.objects.get_or_create(
             created_by=actor, request_key=request_key,

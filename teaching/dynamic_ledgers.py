@@ -413,17 +413,36 @@ def load_book_context(actor, book_id, *, account_cap=None, depth_cap=None):
     """
     book = load_book(actor, book_id)
     snapshot = load_snapshot(book)
+    return build_context(
+        book, snapshot,
+        account_cap=account_cap,
+        depth_cap=depth_cap,
+        capacity_end=ledger_period(snapshot)[1],
+    )
+
+
+def build_context(book, snapshot, *, account_cap=None, depth_cap=None, capacity_end=None):
+    """Build the `BookContext` from an already authorized book and snapshot.
+
+    3B-2H-I1 (F06) extracts the body of `load_book_context` so the HTTP safety
+    path can supply a snapshot it read under a storage guard instead of letting
+    `load_snapshot` query the row again. The order and the raised errors are
+    identical to `load_book_context`: container type → account count → chart →
+    depth → openings. `capacity_end` is the date used in capacity error params;
+    callers that did not need the period pass the book period end.
+    """
     period = ledger_period(snapshot)
     rows = snapshot.accounts
     if not isinstance(rows, list):
         raise _damaged("科目表不是列表。")
+    end = capacity_end if capacity_end is not None else period[1]
     if account_cap is not None and len(rows) > account_cap:
-        raise _capacity_count("accounts", account_cap, len(rows), period[1], noun="科目数量")
+        raise _capacity_count("accounts", account_cap, len(rows), end, noun="科目数量")
     chart = ledger_chart(snapshot)
     if depth_cap is not None:
         depth = _chart_depth(chart[0])
         if depth > depth_cap:
-            raise _capacity_count("depth", depth_cap, depth, period[1], noun="科目层级")
+            raise _capacity_count("depth", depth_cap, depth, end, noun="科目层级")
     openings, opening_debit_total, opening_credit_total = ledger_openings(snapshot, chart[0])
     return BookContext(book=book, snapshot=snapshot, period=period, chart=chart,
                        openings=openings,
@@ -445,7 +464,8 @@ def fetch_validated_vouchers(context, resolved_range, *, entries_account=None):
     return rows, counts, vouchers
 
 
-def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_date=None):
+def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_date=None,
+                       context=None):
     """Return the validated, bounded ledger source for one postable account.
 
     I1 only; the returned mapping has no balances, totals, closing amounts or
@@ -456,8 +476,14 @@ def read_ledger_source(actor, book_id, account_code, *, start_date=None, end_dat
     amounts, ordering, date semantics, parent-opening warning, exception
     fields, codes, params, messages, capacity semantics, query count and
     read-only behavior) is unchanged.
+
+    3B-2H-I1: `context` is an internal keyword used only by the HTTP safety
+    path, which passes a `BookContext` it already built from a storage-guarded
+    snapshot so the snapshot is not queried twice. When it is omitted, the
+    signature, query order and every raised error are unchanged.
     """
-    context = load_book_context(actor, book_id)
+    if context is None:
+        context = load_book_context(actor, book_id)
     period_start, period_end = context.period
     resolved = ledger_range(context.period, start_date, end_date)
     account = ledger_account(context.chart, account_code)
@@ -1019,7 +1045,7 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, 
         )
 
 
-def _direct_book_state(actor, book_id, *, start_date=None, end_date=None):
+def _direct_book_state(actor, book_id, *, start_date=None, end_date=None, context=None):
     """One authorized whole-book read through the direct-accounting guard (F01-B).
 
     Phase A (with the provisional caps) → date range → phase B → pure direct
@@ -1027,15 +1053,53 @@ def _direct_book_state(actor, book_id, *, start_date=None, end_date=None):
     validated amounts so I2 aggregation reads the chart, attributes, depth and
     direct values from the same authorized read instead of querying the
     snapshot again. No serialization happens here; values stay integer cents.
+
+    3B-2H-I1: `context` lets the HTTP safety path supply a `BookContext` built
+    from a storage-guarded snapshot, so authorization, the snapshot query and
+    the credential JOIN each run exactly once. Omitting it changes nothing.
     """
-    context = load_book_context(actor, book_id,
-                                account_cap=MAX_GL_ACCOUNTS,
-                                depth_cap=MAX_ACCOUNT_DEPTH)
+    if context is None:
+        context = load_book_context(actor, book_id,
+                                    account_cap=MAX_GL_ACCOUNTS,
+                                    depth_cap=MAX_ACCOUNT_DEPTH)
     resolved = ledger_range(context.period, start_date, end_date)
     rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
     direct, consumed = _calculate_direct_accounts(context, resolved, vouchers)
     _verify_direct_closure(context, resolved, vouchers, direct, consumed, counts, rows)
     return context, resolved, counts, direct, consumed
+
+
+def ledger_from_context(kind, context, *, account_code=None, start_date=None,
+                        end_date=None):
+    """Internal entry point that renders one ledger from a prepared context.
+
+    3B-2H-I1 (F06): the HTTP safety path authorizes once, reads the snapshot
+    under a storage guard, builds the `BookContext` and then calls this to reuse
+    the published accounting, aggregation, closure and response assembly. The
+    three public services keep their own signatures and are not re-implemented;
+    this function only reorders the same helpers around a context the caller
+    already owns.
+
+    `kind` is `"account"`, `"general"` or `"trial"`. The returned mapping is
+    exactly what the matching public service returns, without the response-size
+    check, which the caller applies to the bytes it will actually send.
+    """
+    if kind == "account":
+        source = read_ledger_source(context.book.created_by_id, context.book.pk,
+                                    account_code, start_date=start_date,
+                                    end_date=end_date, context=context)
+        result = _calculate_account_ledger(source)
+        result["warnings"] = ledger_warnings(source)
+        return result
+    state = _direct_book_state(context.book.created_by_id, context.book.pk,
+                               start_date=start_date, end_date=end_date,
+                               context=context)
+    _state_context, resolved, counts, direct, _consumed = state
+    if kind == "general":
+        return _general_ledger_result(_state_context, resolved, counts, direct)
+    if kind == "trial":
+        return _trial_balance_result(_state_context, resolved, counts, direct)
+    raise ValueError(f"未知账簿类型：{kind!r}")
 
 
 def _read_direct_balances(actor, book_id, *, start_date=None, end_date=None):
@@ -1345,10 +1409,21 @@ def read_general_ledger(actor, book_id, *, start_date=None, end_date=None):
     """
     context, resolved, counts, direct, _consumed = _direct_book_state(
         actor, book_id, start_date=start_date, end_date=end_date)
+    result = _general_ledger_result(context, resolved, counts, direct)
+    _check_gl_response_size(result, resolved["end"])
+    return result
+
+
+def _general_ledger_result(context, resolved, counts, direct):
+    """Assemble the general-ledger response body; no queries, no size check.
+
+    3B-2H-I1 (F06) splits assembly from the response ceiling so the HTTP safety
+    path can reuse both without re-deriving the accounting.
+    """
     aggregate, processed, depths, contributions = _calculate_aggregate_accounts(context, direct)
     closure = _verify_aggregate_closure(context, direct, aggregate, processed,
                                         contributions, depths)
-    result = {
+    return {
         "book": {
             "id": str(context.book.pk),
             "period": {"start": context.period[0].isoformat(),
@@ -1370,8 +1445,6 @@ def read_general_ledger(actor, book_id, *, start_date=None, end_date=None):
         "counts": {"accounts": len(context.chart[0]), "vouchers": counts["vouchers"],
                    "lines": counts["lines"], "rows": counts["rows"]},
     }
-    _check_gl_response_size(result, resolved["end"])
-    return result
 
 
 _TRIAL_BALANCE_COLUMNS = ("opening_debit", "opening_credit", "period_debit",
@@ -1467,11 +1540,22 @@ def read_trial_balance(actor, book_id, *, start_date=None, end_date=None):
     """
     context, resolved, counts, direct, _consumed = _direct_book_state(
         actor, book_id, start_date=start_date, end_date=end_date)
+    result = _trial_balance_result(context, resolved, counts, direct)
+    _check_tb_response_size(result, resolved["end"])
+    return result
+
+
+def _trial_balance_result(context, resolved, counts, direct):
+    """Assemble the trial-balance response body; no queries, no size check.
+
+    3B-2H-I1 (F06) splits assembly from the response ceiling, mirroring
+    `_general_ledger_result`.
+    """
     aggregate, processed, depths, contributions = _calculate_aggregate_accounts(context, direct)
     _verify_aggregate_closure(context, direct, aggregate, processed, contributions, depths)
     rows, totals = _trial_balance_rows(context, direct)
     total_accounts = len(context.chart[0])
-    result = {
+    return {
         "book": {
             "id": str(context.book.pk),
             "period": {"start": context.period[0].isoformat(),
@@ -1490,8 +1574,6 @@ def read_trial_balance(actor, book_id, *, start_date=None, end_date=None):
                    "omitted_empty_accounts": total_accounts - len(rows),
                    "vouchers": counts["vouchers"], "lines": counts["lines"]},
     }
-    _check_tb_response_size(result, resolved["end"])
-    return result
 
 
 def _damaged(reason):

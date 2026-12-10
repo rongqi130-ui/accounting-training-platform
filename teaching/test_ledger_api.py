@@ -1,0 +1,552 @@
+"""HTTP safety layer tests (3B-2H-I1, F07–F13).
+
+Request guards and error rendering are exercised through `RequestFactory`; the
+race scenarios use a real file-backed SQLite database with two independent
+connections and `threading.Event` handshakes, driving the product function
+`read_snapshot_guarded` rather than a re-implemented reader.
+"""
+import json
+import sqlite3
+import tempfile
+import threading
+import time
+from pathlib import Path
+from uuid import uuid4
+
+from django.core.exceptions import ValidationError
+from django.http import HttpResponse
+from django.test import RequestFactory, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
+
+from . import dynamic_ledgers as ledgers
+from . import ledger_api as api
+from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES
+from .models import CaseContent
+from .test_accounting_books import teacher
+from .test_dynamic_general import chart_case
+
+FIELDS = ("company", "accounts", "opening_balances", "transactions", "source_documents")
+ACCOUNT_LIMIT = MAX_ACCOUNTS_STORAGE_BYTES
+SNAPSHOT_LIMIT = MAX_SNAPSHOT_STORAGE_BYTES
+
+TWO_ACCOUNTS = [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+]
+OPENINGS = [{"account": "1002", "debit": "1000.00"},
+            {"account": "4001", "credit": "1000.00"}]
+
+
+def body_of(response):
+    return json.loads(response.content.decode("utf-8"))
+
+
+class QueryGuardTests(TransactionTestCase):
+    """F07: resource-independent guards, no database access."""
+
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    def _guards(self, query_string, method="get", kind="general"):
+        request = getattr(self.factory, method)("/ledgers/x/?" + query_string) \
+            if query_string else getattr(self.factory, method)("/ledgers/x/")
+        return api.check_query_guards(request, kind)
+
+    def test_query_string_ceiling_precedes_parsing(self):
+        with self.assertRaises(api.LedgerApiError) as caught:
+            self._guards("foo=1&" * 1000)
+        assert caught.exception.status == 400
+        assert caught.exception.code == "invalid_parameters"
+
+    def test_duplicate_known_parameter(self):
+        for query in ("start_date=2026-12-01&start_date=2026-12-02",
+                      "end_date=2026-12-01&end_date=2026-12-02"):
+            with self.assertRaises(api.LedgerApiError) as caught:
+                self._guards(query)
+            assert caught.exception.status == 400
+            fields = caught.exception.fields
+            assert len(fields) == 1
+            (name, detail), = fields.items()
+            assert name in ("start_date", "end_date")
+            assert detail["code"] == "duplicate_parameter"
+            assert "2026-12-02" not in detail["message"]
+
+    def test_value_ceiling(self):
+        with self.assertRaises(api.LedgerApiError) as caught:
+            self._guards("account_code=" + "A" * 300, kind="account")
+        assert caught.exception.fields["account_code"]["code"] == "value_too_long"
+        assert "A" * 50 not in json.dumps(caught.exception.fields, ensure_ascii=False)
+
+    def test_unknown_parameters_ignored_but_counted(self):
+        values = self._guards("account_code=1002&foo=1&bar=" + "x" * 200, kind="account")
+        assert values["account_code"] == "1002"
+        assert "foo" not in values and "bar" not in values
+        # 未知参数仍计入查询串容量：加长到超过上限即被拒绝
+        with self.assertRaises(api.LedgerApiError):
+            self._guards("unknown=" + "x" * 4200, kind="account")
+
+    def test_guards_are_book_independent(self):
+        """The guard signature cannot see a book, so its verdict cannot probe existence."""
+        import inspect
+
+        parameters = list(inspect.signature(api.check_query_guards).parameters)
+        assert parameters == ["request", "kind"]
+        for query in ("", "start_date=2026-12-01", "account_code=" + "A" * 300,
+                      "start_date=a&start_date=b"):
+            outcomes = []
+            for _ in range(2):
+                try:
+                    outcomes.append(("ok", self._guards(query, kind="account")))
+                except api.LedgerApiError as error:
+                    outcomes.append(("error", error.status, error.code))
+            assert outcomes[0] == outcomes[1]
+
+    def test_blank_and_missing_dates(self):
+        assert api.request_arguments("general", {"start_date": "", "end_date": None}) == {
+            "start_date": None, "end_date": None}
+        assert api.request_arguments("account", {"account_code": ""})["account_code"] == ""
+
+    def test_forbidden_methods(self):
+        for method in ("post", "put", "delete"):
+            with self.assertRaises(api.LedgerApiError) as caught:
+                self._guards("", method=method)
+            assert caught.exception.status == 405
+            assert caught.exception.headers["Allow"] == "GET"
+
+
+class ErrorContractTests(TransactionTestCase):
+    """F08: status mapping, fixed copy and sanitised params."""
+
+    def test_status_mapping(self):
+        assert api.ERROR_STATUS["account_not_found"] == (400, "account_not_found")
+        assert api.ERROR_STATUS["account_not_postable"] == (422, "account_not_postable")
+        for scope_code in ("ledger_capacity_exceeded",):
+            assert api.ERROR_STATUS[scope_code][0] == 422
+        assert api.ERROR_STATUS["ledger_snapshot_damaged"][0] == 500
+        assert 500 not in [status for status, _code in api.ERROR_STATUS.values()
+                           if _code == "internal_error"]
+        assert api.MESSAGES["internal_error"]
+
+    def test_all_capacity_scopes_map_to_422(self):
+        expected = {"snapshot_accounts", "snapshot_total", "response", "accounts",
+                    "depth", "vouchers", "lines", "entries"}
+        assert set(api.SCOPE_LIMITS) == expected
+        for scope in expected:
+            params = api.sanitize_params("ledger_capacity_exceeded", {
+                "scope": scope, "limit": api.SCOPE_LIMITS[scope], "actual": 1,
+                "end": None, "truncated": False, "label": api.SCOPE_LABELS[scope]})
+            assert params["scope"] == scope
+            assert params["label"] == api.SCOPE_LABELS[scope]
+
+    def test_params_whitelist_rejects_unknown_keys(self):
+        params = api.sanitize_params("ledger_capacity_exceeded", {
+            "scope": "accounts", "limit": 2000, "actual": 2001,
+            "path": "/etc/passwd", "sql": "SELECT 1", "traceback": "..."})
+        assert "path" not in params and "sql" not in params and "traceback" not in params
+
+    def test_bool_is_not_an_int(self):
+        assert api.sanitize_params("ledger_capacity_exceeded", {"limit": True}) is None
+        assert api.sanitize_params("ledger_overflow", {"limit": True}) is None
+        assert api.sanitize_params("ledger_overflow", {"limit": 10}) == {"limit": 10}
+
+    def test_scope_and_limit_must_agree(self):
+        params = api.sanitize_params("ledger_capacity_exceeded", {
+            "scope": "accounts", "limit": 8388608, "label": "响应体"})
+        assert params == {"scope": "accounts"}
+
+    def test_invalid_scope_and_label_dropped(self):
+        assert api.sanitize_params("ledger_capacity_exceeded", {"scope": "root"}) is None
+        assert api.sanitize_params("ledger_capacity_exceeded",
+                                   {"label": "<script>x</script>"}) is None
+
+    def test_dates_must_be_iso_or_null(self):
+        assert api.sanitize_params("date_out_of_period", {
+            "start_date": "2026-12-01", "period_start": "2026-12-01",
+            "period_end": "2026-12-31"})["start_date"] == "2026-12-01"
+        assert api.sanitize_params("date_out_of_period", {
+            "start_date": "2026-13-01"}) is None
+        assert api.sanitize_params("date_out_of_period", {
+            "start_date": "../../etc"}) is None
+
+    def test_reason_code_mapping(self):
+        assert api.public_reason_code("科目表不是列表。") == "not_a_list"
+        assert api.public_reason_code("快照在读取期间被替换（replaced_between_reads）。") \
+            == "replaced_between_reads"
+        assert api.public_reason_code("/srv/app/teaching/models.py") is None
+        assert api.public_reason_code("SELECT * FROM teaching_casecontent") is None
+
+    def test_unknown_internal_reason_omits_reason_code(self):
+        error = api.from_validation_error(ValidationError(
+            {"book": ValidationError("/secret/path/x.py", code="ledger_snapshot_damaged",
+                                     params={"reason": "/secret/path/x.py"})}))
+        assert error.status == 500
+        assert error.code == "ledger_snapshot_damaged"
+        assert error.params is None
+        assert "/secret" not in json.dumps(error.as_body(), ensure_ascii=False)
+
+    def test_messages_are_fixed(self):
+        for code, message in api.MESSAGES.items():
+            assert message and "{" not in message
+        error = api.LedgerApiError(500, "internal_error")
+        assert body_of(api.error_response(error))["error"]["message"] == \
+            api.MESSAGES["internal_error"]
+
+    def test_error_body_ceiling(self):
+        oversized = api.LedgerApiError(
+            422, "ledger_capacity_exceeded", field="book",
+            params={"scope": "lines", "limit": 20000, "actual": 22001,
+                    "end": "2026-12-31", "truncated": True, "label": "分录行"})
+        response = api.error_response(oversized)
+        assert len(response.content) <= api.MAX_ERROR_BODY_BYTES
+        assert response.status_code == 422
+
+    def test_headers(self):
+        response = api.error_response(api.LedgerApiError(404, "book_not_found"))
+        assert response["Cache-Control"] == "private, no-store"
+        assert "Cookie" in response["Vary"]
+        assert "ETag" not in response
+        assert "Last-Modified" not in response
+        assert response["Content-Type"] == "application/json; charset=utf-8"
+
+    def test_existing_vary_is_preserved(self):
+        response = HttpResponse("{}")
+        response["Vary"] = "Accept-Encoding"
+        api._apply_common_headers(response)
+        assert "Accept-Encoding" in response["Vary"]
+        assert "Cookie" in response["Vary"]
+
+
+class ResponseByteTests(TransactionTestCase):
+    """F09: exact response ceiling and no truncated ledger."""
+
+    def setUp(self):
+        self.owner = teacher("api_bytes")
+        self.book = chart_case(self.owner, "API-BYTES", TWO_ACCOUNTS, OPENINGS)
+
+    def _read(self, kind="general"):
+        book = ledgers.load_book(self.owner, self.book.pk)
+        context = api.authorized_context(book)
+        arguments = {} if kind != "account" else {"account_code": "1002"}
+        return ledgers.ledger_from_context(kind, context, **arguments)
+
+    def test_success_bytes_match_service_serializer(self):
+        for kind in ("general", "trial", "account"):
+            result = self._read(kind)
+            response = api.success_response(kind, result)
+            assert response.status_code == 200
+            expected = (ledgers.ledger_response_body(result) if kind == "account"
+                        else ledgers.strict_response_body(result))
+            assert response.content == expected
+
+    def test_exact_ceiling_accepted_and_one_byte_over_rejected(self):
+        result = self._read("general")
+        base = len(ledgers.strict_response_body(result))
+        result["_pad"] = ""
+        filler = ledgers.MAX_GL_RESPONSE_BYTES - base
+        for _ in range(12):
+            result["_pad"] = "a" * max(filler, 0)
+            delta = ledgers.MAX_GL_RESPONSE_BYTES - len(ledgers.strict_response_body(result))
+            if delta == 0:
+                break
+            filler += delta
+        assert len(ledgers.strict_response_body(result)) == ledgers.MAX_GL_RESPONSE_BYTES
+        response = api.success_response("general", result)
+        assert response.status_code == 200
+        result["_pad"] += "a"
+        over = api.success_response("general", result)
+        assert over.status_code == 422
+        payload = body_of(over)
+        assert payload["error"]["code"] == "ledger_capacity_exceeded"
+        assert payload["error"]["params"]["scope"] == "response"
+        assert payload["error"]["params"]["actual"] == ledgers.MAX_GL_RESPONSE_BYTES + 1
+
+    def test_account_ledger_keeps_default_str(self):
+        result = self._read("account")
+        body = ledgers.ledger_response_body(result)
+        assert b"warnings" in body
+
+
+class SafetyPathTests(TransactionTestCase):
+    """F06/F10: product-level path, query budget and read-only behavior."""
+
+    def setUp(self):
+        self.owner = teacher("api_path")
+        self.book = chart_case(self.owner, "API-PATH", TWO_ACCOUNTS, OPENINGS)
+        from .dynamic_vouchers import create_voucher
+        from .test_dynamic_vouchers import payload_for
+
+        create_voucher(self.owner, self.book.pk, uuid4(), payload_for(
+            self.book.content_snapshot,
+            lines=[{"account": "1002", "debit": "200.00"},
+                   {"account": "4001", "credit": "200.00"}]), ready=True)
+
+    def _sql(self, kind="general", **arguments):
+        with CaptureQueriesContext(connection) as ctx:
+            book = ledgers.load_book(self.owner, self.book.pk)
+            context = api.authorized_context(book)
+            result = ledgers.ledger_from_context(kind, context, **arguments)
+            api.success_response(kind, result)
+        return [q["sql"] for q in ctx.captured_queries]
+
+    def test_http_path_uses_five_business_selects(self):
+        sql = self._sql("general")
+        selects = [statement for statement in sql
+                   if statement.strip().upper().startswith("SELECT")]
+        assert len(selects) == 5, selects
+        assert "LEFT OUTER JOIN" in " ".join(selects).upper()
+        assert any("length(CAST(accounts AS BLOB))" in statement for statement in selects)
+
+    def test_http_path_matches_public_service_data(self):
+        public = ledgers.read_general_ledger(self.owner, self.book.pk)
+        book = ledgers.load_book(self.owner, self.book.pk)
+        context = api.authorized_context(book)
+        internal = ledgers.ledger_from_context("general", context)
+        assert internal == public
+
+    def test_trial_and_account_match_public(self):
+        book = ledgers.load_book(self.owner, self.book.pk)
+        context = api.authorized_context(book)
+        assert ledgers.ledger_from_context("trial", context) == \
+            ledgers.read_trial_balance(self.owner, self.book.pk)
+        book = ledgers.load_book(self.owner, self.book.pk)
+        context = api.authorized_context(book)
+        assert ledgers.ledger_from_context("account", context, account_code="1002") == \
+            ledgers.read_account_ledger(self.owner, self.book.pk, "1002")
+
+    def test_no_write_statements(self):
+        sql = self._sql("trial")
+        joined = " ".join(sql).upper()
+        for verb in ("INSERT", "UPDATE", "DELETE"):
+            assert verb not in joined
+
+    def test_snapshot_read_once(self):
+        sql = self._sql("general")
+        loads = [statement for statement in sql
+                 if "FROM teaching_casecontent" in statement and "SELECT " in statement]
+        assert len(loads) == 2, loads
+
+
+class RaceTests(TransactionTestCase):
+    """F10: real two-connection races against the product function."""
+
+    def setUp(self):
+        self.owner = teacher("api_race")
+        self.failure = None
+
+    def _book(self, code, accounts=None):
+        return chart_case(self.owner, code, accounts or TWO_ACCOUNTS, OPENINGS)
+
+    def _direct_update(self, snapshot_id, **values):
+        encoder = {field: CaseContent._meta.get_field(field).encoder for field in FIELDS}
+        assignments = ", ".join(f"{field} = %s" for field in values)
+        params = [json.dumps(value, cls=encoder[field]) if not isinstance(value, str)
+                  else value for field, value in values.items()]
+        with connection.cursor() as cursor:
+            cursor.execute(f"UPDATE teaching_casecontent SET {assignments} WHERE id = %s",
+                           params + [snapshot_id])
+
+    def _race(self, book, mutate):
+        """Probe, then write on a second connection, then the guarded load."""
+        probed = threading.Event()
+        committed = threading.Event()
+        captured = {}
+
+        def reader():
+            snapshot = api.read_snapshot_guarded(book)
+            captured["first"] = {
+                "accounts": len(snapshot.accounts),
+                "opening_bytes": len(json.dumps(snapshot.opening_balances)),
+            }
+            probed.set()
+            committed.wait(20)
+
+        thread = threading.Thread(target=reader)
+        thread.start()
+        assert probed.wait(20), "first probe did not complete"
+        mutate()
+        committed.set()
+        thread.join(20)
+        assert not thread.is_alive()
+        return captured.get("first")
+
+    def test_a_accounts_over_after_probe(self):
+        book = self._book("API-RA")
+        big = [{"code": f"C{i:04d}", "name": "备" * 6000, "kind": "asset",
+                "normal_side": "debit"} for i in range(300)]
+        first = self._race(book, lambda: self._direct_update(book.content_snapshot.pk,
+                                                            accounts=big))
+        assert first is not None
+        with self.assertRaises(ValidationError) as caught:
+            api.read_snapshot_guarded(book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == "ledger_capacity_exceeded"
+        assert inner.params["scope"] == "snapshot_accounts"
+
+    def test_b_total_over_after_probe(self):
+        book = self._book("API-RB")
+        filler = [{"id": str(uuid4()), "number": f"YW-{i:05d}", "date": "2026-12-05",
+                   "kind": "receipt", "description": "说明" * 200, "amount": "1.00"}
+                  for i in range(6000)]
+        self._race(book, lambda: self._direct_update(book.content_snapshot.pk,
+                                                     transactions=filler))
+        with self.assertRaises(ValidationError) as caught:
+            api.read_snapshot_guarded(book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == "ledger_capacity_exceeded"
+        assert inner.params["scope"] == "snapshot_total"
+
+    def test_c_deleted_after_probe(self):
+        book = self._book("API-RC")
+
+        def delete():
+            # 快照被 CaseAssessment / 附件以 PROTECT 引用，真删会被外键拒绝；
+            # 解除与账套的关联即可让受保护读取看不到该行（缺失语义）。
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA ignore_check_constraints = ON")
+                cursor.execute("UPDATE teaching_casecontent SET book_id = NULL "
+                               "WHERE id = %s", [book.content_snapshot.pk])
+
+        self._race(book, delete)
+        with self.assertRaises(ValidationError) as caught:
+            api.read_snapshot_guarded(book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == "book_snapshot_missing"
+
+    def test_d_replaced_with_legal_content(self):
+        book = self._book("API-RD")
+        replacement = [{"code": f"C{i:04d}", "name": "A" * 40, "kind": "asset",
+                        "normal_side": "debit"} for i in range(30)]
+        self._race(book, lambda: self._direct_update(book.content_snapshot.pk,
+                                                     accounts=replacement))
+        snapshot = api.read_snapshot_guarded(book)
+        assert len(snapshot.accounts) == 30
+
+    def test_e_other_teacher_over_limit(self):
+        from .ledger_api import LedgerApiError
+
+        stranger = teacher("api_race_stranger")
+        book = self._book("API-RE", TWO_ACCOUNTS)
+        from django.core.exceptions import PermissionDenied
+
+        with self.assertRaises(PermissionDenied):
+            ledgers.load_book(stranger, book.pk)
+
+    def test_f_unknown_book(self):
+        from django.core.exceptions import PermissionDenied
+
+        with self.assertRaises(PermissionDenied):
+            ledgers.load_book(self.owner, uuid4())
+
+    def test_g_both_over_after_probe(self):
+        book = self._book("API-RG")
+        big = [{"code": f"C{i:04d}", "name": "备" * 6000, "kind": "asset",
+                "normal_side": "debit"} for i in range(300)]
+        filler = [{"id": str(uuid4()), "number": f"YW-{i:05d}", "date": "2026-12-05",
+                   "kind": "receipt", "description": "说明" * 200, "amount": "1.00"}
+                  for i in range(6000)]
+        self._race(book, lambda: self._direct_update(book.content_snapshot.pk,
+                                                     accounts=big, transactions=filler))
+        with self.assertRaises(ValidationError) as caught:
+            api.read_snapshot_guarded(book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.params["scope"] == "snapshot_accounts"
+
+    def test_h_both_over_at_probe(self):
+        big = [{"code": f"C{i:04d}", "name": "备" * 6000, "kind": "asset",
+                "normal_side": "debit"} for i in range(300)]
+        book = self._book("API-RH")
+        content = book.content_snapshot
+        filler = [{"id": str(uuid4()), "number": f"YW-{i:05d}", "date": "2026-12-05",
+                   "kind": "receipt", "description": "说明" * 200, "amount": "1.00"}
+                  for i in range(6000)]
+        self._direct_update(content.pk, accounts=big, transactions=filler)
+        with self.assertRaises(ValidationError) as caught:
+            api.read_snapshot_guarded(book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.params["scope"] == "snapshot_accounts"
+
+    def test_i_snapshot_id_belongs_to_another_book(self):
+        """The load binds book_id too, so a swapped id cannot cross books."""
+        first = self._book("API-RI1")
+        second = self._book("API-RI2")
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM teaching_casecontent WHERE book_id = %s",
+                           [second.pk.hex])
+            foreign_id = cursor.fetchone()[0]
+        with connection.cursor() as cursor:
+            cursor.execute(api.LOAD_SQL,
+                           [foreign_id, first.pk.hex, ACCOUNT_LIMIT, SNAPSHOT_LIMIT])
+            assert cursor.fetchone() is None
+        assert api.LOAD_SQL.count("%s") == 4
+
+
+class InitializationCapacityTests(TransactionTestCase):
+    """F04: the write path refuses what the read path would refuse."""
+
+    def setUp(self):
+        self.owner = teacher("api_init")
+
+    def _chart(self, count, name_len=4, filler="科"):
+        rows = [{"code": "C0000", "name": "根", "kind": "asset",
+                 "normal_side": "debit"}]
+        rows += [{"code": f"C{i:04d}", "name": filler * name_len, "kind": "asset",
+                  "normal_side": "debit", "parent_code": "C0000"}
+                 for i in range(1, count)]
+        return rows
+
+    def test_rejects_overlong_name(self):
+        book_code = "INIT-NAME"
+        with self.assertRaises(ValidationError) as caught:
+            chart_case(self.owner, book_code, [
+                {"code": "1002", "name": "科" * 121, "kind": "asset",
+                 "normal_side": "debit"},
+                {"code": "4001", "name": "资本", "kind": "equity",
+                 "normal_side": "credit"},
+            ], [])
+        assert "名称" in " ".join(caught.exception.messages)
+
+    def test_rejects_too_many_accounts(self):
+        with self.assertRaises(ValidationError) as caught:
+            chart_case(self.owner, "INIT-COUNT", self._chart(2001), [])
+        assert "2001" in " ".join(caught.exception.messages)
+
+    def test_accepts_boundary(self):
+        book = chart_case(self.owner, "INIT-OK", self._chart(2000), [])
+        assert len(book.content_snapshot.accounts) == 2000
+
+    def test_rejection_leaves_no_rows(self):
+        """No book, no book snapshot, no assessment, no request key survives."""
+        from .models import AccountingBook, CaseAssessment, CaseContent as Content
+
+        before_book = AccountingBook.objects.count()
+        before_book_content = Content.objects.filter(book__isnull=False).count()
+        # 草稿侧的 CaseAssessment 由 chart_case 在初始化前创建，只统计绑定到账套的
+        before_assessment = CaseAssessment.objects.filter(
+            content__book__isnull=False).count()
+        with self.assertRaises(ValidationError):
+            chart_case(self.owner, "INIT-ATOMIC", self._chart(2001), [])
+        assert AccountingBook.objects.count() == before_book, (
+            AccountingBook.objects.count(), before_book)
+        assert Content.objects.filter(book__isnull=False).count() == before_book_content, (
+            Content.objects.filter(book__isnull=False).count(), before_book_content)
+        assert CaseAssessment.objects.filter(
+            content__book__isnull=False).count() == before_assessment
+
+    def test_replay_of_existing_key_is_not_rechecked(self):
+        """An existing book replays without re-running the new capacity check."""
+        from .accounting_books import initialize_book
+        from .models import CaseResource, Case
+
+        book = chart_case(self.owner, "INIT-REPLAY", self._chart(20), [])
+        resource = CaseResource.objects.get(code="INIT-REPLAY")
+        # Raising the stored payload above the ceiling must not break replay.
+        content = book.content_snapshot
+        big = self._chart(200, 3000)
+        encoder = Content_encoder = CaseContent._meta.get_field("accounts").encoder
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_casecontent SET accounts = %s WHERE id = %s",
+                           [json.dumps(big, cls=encoder), content.pk])
+        again = initialize_book(self.owner, resource.pk, book.request_key,
+                                draft_revision=resource.revision)
+        assert again.pk == book.pk

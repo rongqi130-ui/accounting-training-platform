@@ -44,6 +44,20 @@ from .dynamic_vouchers import create_voucher, reopen_voucher, update_voucher
 
 C = lambda s: int(round(float(s) * 100))  # 元字符串 → 整数分
 
+# 3B-2H-I1 (F04): 初始化阶段会拒绝超限科目表，读取侧样本改由「合法账套 + 直改库」构造。
+SAFE_ACCOUNTS = [
+    {"code": "1000", "name": "资产", "kind": "asset", "normal_side": "debit"},
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit",
+     "parent_code": "1000"},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+]
+
+
+def self_safe_accounts(_target):
+    """初始化用的合法科目表；目标科目表在初始化后直接写入数据库。"""
+    return SAFE_ACCOUNTS
+
+
 
 def chart_case(owner, code, accounts, openings, *, period=("2026-12-01", "2026-12-31")):
     """按自定义科目表与期初构建教师账套（复用项目夹具模式）。"""
@@ -508,9 +522,32 @@ class CapacityTests(TestCase):
                              "normal_side": side, "parent_code": "W0000"})
         return accounts
 
+    @staticmethod
+    def book_with_accounts(owner, code, accounts):
+        """构造读取侧要拒绝的超限账套。
+
+        3B-2H-I1 (F04) 起，新账套初始化会拒绝超过 2000 科目或 64 层的科目表，
+        因此无法再经由服务层造出读取侧的超限样本。这里先初始化一个合法账套，
+        再把科目表直接写入数据库，等价于「历史遗留的超限账套」，用于验证读取侧
+        的拒绝与异常优先级——被测行为本身未变。
+        """
+        book = chart_case(owner, code, self_safe_accounts(accounts), [])
+        content = book.content_snapshot
+        from django.db import connection as _connection
+
+        from .models import CaseContent as _Content
+
+        encoder = _Content._meta.get_field("accounts").encoder
+        with _connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_casecontent SET accounts = %s WHERE id = %s",
+                           [json.dumps(accounts, cls=encoder), content.pk])
+        book.refresh_from_db()
+        return book
+
     def test_account_count_boundaries(self):
         for count, accepted in ((1999, True), (2000, True), (2001, False)):
-            book = chart_case(self.owner, f"GL-N{count}", self.wide_accounts(count), [])
+            book = self.book_with_accounts(self.owner, f"GL-N{count}",
+                                           self.wide_accounts(count))
             if accepted:
                 result = _read_direct_balances(self.owner, book.pk)
                 assert len(result["direct"]) == count
@@ -528,7 +565,8 @@ class CapacityTests(TestCase):
 
     def test_depth_boundaries(self):
         for depth, accepted in ((0, True), (1, True), (63, True), (64, True), (65, False)):
-            book = chart_case(self.owner, f"GL-P{depth}", self.chain_accounts(depth), [])
+            book = self.book_with_accounts(self.owner, f"GL-P{depth}",
+                                           self.chain_accounts(depth))
             assert _chart_depth({a["code"]: {"parent": a.get("parent_code")} for a in
                                  self.chain_accounts(depth)}) == depth
             if accepted:
@@ -590,7 +628,7 @@ class CapacityTests(TestCase):
 
     def test_period_damage_beats_account_capacity(self):
         """期间损坏（快照结构）先于科目数量检查（F01-A 顺序）。"""
-        book = chart_case(self.owner, "GL-PRIO1", self.wide_accounts(2001), [])
+        book = self.book_with_accounts(self.owner, "GL-PRIO1", self.wide_accounts(2001))
         snapshot = book.content_snapshot
         snapshot.company = {"name": "坏期间"}   # 期间缺失
         snapshot.save()
@@ -603,7 +641,7 @@ class CapacityTests(TestCase):
         """科目数量检查先于科目树深层校验（F01-A 顺序）。"""
         accounts = self.wide_accounts(2001)
         accounts[5]["parent_code"] = "MISSING"
-        book = chart_case(self.owner, "GL-PRIO2", self.wide_accounts(2001), [])
+        book = self.book_with_accounts(self.owner, "GL-PRIO2", self.wide_accounts(2001))
         snapshot = book.content_snapshot
         snapshot.accounts = accounts
         snapshot.save()
@@ -614,7 +652,7 @@ class CapacityTests(TestCase):
 
     def test_depth_capacity_beats_opening_damage(self):
         """深度检查（序 5）先于期初校验（序 6）。"""
-        book = chart_case(self.owner, "GL-PRIO3", self.chain_accounts(65), [])
+        book = self.book_with_accounts(self.owner, "GL-PRIO3", self.chain_accounts(65))
         snapshot = book.content_snapshot
         snapshot.opening_balances = [{"account": "C0000", "debit": "10.00"}]  # 不平衡期初
         snapshot.save()
@@ -625,14 +663,14 @@ class CapacityTests(TestCase):
 
     def test_new_caps_do_not_affect_account_ledger(self):
         """同一超限账套：全账套拒绝，明细账仍按原契约处理。"""
-        book = chart_case(self.owner, "GL-CAPS", self.wide_accounts(2001), [])
+        book = self.book_with_accounts(self.owner, "GL-CAPS", self.wide_accounts(2001))
         with self.assertRaises(ValidationError):
             _read_direct_balances(self.owner, book.pk)
         # 明细账不传容量参数：2001 科目的账套仍可读取末级科目
         result = read_account_ledger(self.owner, book.pk, "W0001")
         assert result["account"]["code"] == "W0001"
         # 深度超限账套同理
-        deep = chart_case(self.owner, "GL-CAPS2", self.chain_accounts(65), [])
+        deep = self.book_with_accounts(self.owner, "GL-CAPS2", self.chain_accounts(65))
         with self.assertRaises(ValidationError):
             _read_direct_balances(self.owner, deep.pk)
         assert read_account_ledger(self.owner, deep.pk, "C0065")["account"]["code"] == "C0065"
@@ -1021,11 +1059,13 @@ class HierarchyStructureTests(TestCase):
         assert rows["R2"]["aggregate"]["opening"]["net"] == "-20.00"
 
     def test_depth_64_accepted_and_65_rejected(self):
-        accepted = chart_case(self.owner, "GL-D64", CapacityTests.chain_accounts(64), [])
+        accepted = CapacityTests.book_with_accounts(
+            self.owner, "GL-D64", CapacityTests.chain_accounts(64))
         result = read_general_ledger(self.owner, accepted.pk)
         assert result["counts"]["accounts"] == 65
         assert max(row["depth"] for row in result["accounts"]) == 64
-        rejected = chart_case(self.owner, "GL-D65", CapacityTests.chain_accounts(65), [])
+        rejected = CapacityTests.book_with_accounts(
+            self.owner, "GL-D65", CapacityTests.chain_accounts(65))
         with self.assertRaises(ValidationError) as caught:
             read_general_ledger(self.owner, rejected.pk)
         _, code, params = error_of(caught.exception)

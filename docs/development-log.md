@@ -195,3 +195,14 @@
 - 发布前补充核查 7 个覆盖缺口：竞争 5 轮均单赢家且最终修订号 1，胜方状态与分录一致；省略 `expected_revision` 抛 `ValidationError` 且无副作用；废弃键 `ready=True` 重放被拒且不创建凭证；幂等重放保留最后写入会话；六类失败操作前后计数与快照不变。
 - 归档：[发布记录](3B-2A-P0-release.md)、[证据清单副本](3B-2A-P0-evidence-manifest.sha256)、[开发报告](3B-2A-P0-development-report.md)。发布提交仅包含文档，产品源码、迁移与测试的 Blob 与 `84404b7` 保持一致；最终发布 SHA、Gogs 远端与工单状态以实际回读为准。
 - 遗留：明细账需先定稿实时派生或持久化过账、已过账凭证能否退回、冲销与审计轨迹；科目为 JSON、分录无外键、单账套单期间、仅 SQLite 验证等边界仍然存在。
+
+## 2026-12-10 · 3B-2A 动态明细账正式发布
+
+- 基线与范围：第四次双线共同基线 `f5354ed`，已验收代码提交 `fae5f52`（树 `56fb61b`），当前 HEAD `3d3658f`（树 `14f22c9`）。I1、I2、I3 三阶段完整实现动态明细账服务层，未接入 HTTP 或页面，未开发总账、试算平衡或财务报表。
+- 服务入口：`teaching.dynamic_ledgers.read_account_ledger`，仅授权教师读取自有账套，仅纳入当前 `ready` 凭证，实时派生不持久化过账，整数分精确计算。成功路径 4 条业务 SELECT，父级直接期初通过结构化 warnings 提示，超限或损坏数据整次拒绝。
+- 容量常量：`MAX_LEDGER_VOUCHERS=2000`、`MAX_LEDGER_LINES=20000`、`MAX_LEDGER_ENTRIES=5000`、`MAX_LEDGER_RESPONSE_BYTES=8388608`（8 MiB）、`MAX_JOIN_ROWS=22000`。实际联合查询最多读取 22001 行（含哨兵）。
+- 独立验收：外部目录 `E:/software/kuaiji/audit-3b2a-fae5f52/`，29 份证据路径唯一、无缺失、SHA-256 全部一致；338 项全量自动化测试、134 项明细账专项测试、247 项独立探针断言通过。历史证据 I1 原始 6 份、I1 最终 7 份、I2 9 份、I3 12 份，合计 34 份；加独立验收 29 份共 63 条清单记录全部校验通过。
+- 发布前补充核查：SQLite 金额精度边界（0.005/100.001/100.005/100.009）ORM 读取无精度损失；8 MiB 容量边界精确验证（8388608 通过、8388609 拒绝）；`default=str` 登记为后续 HTTP 接入阶段技术债。
+- 归档：[独立验收报告](3B-2A-independent-acceptance.md)、[证据清单副本](3B-2A-evidence-manifest.sha256)、[发布记录](3B-2A-release.md)。产品源码 Blob 与 `fae5f52` 保持一致，`dynamic_ledgers.py` Blob `1962e82`，`test_dynamic_ledgers.py` Blob `7c1243d`。
+- 遗留风险：8 MiB 严格理论上界尚未证明；`default=str` 防御性类型检查；SQLite 之外的数据库兼容性；SQLite 原始存储精度异常检测边界；HTTP 实际响应字节及权限接线；长期并发及正式部署验证；持久化过账、冲销、结账与历史快照。
+- 后续：3B-2B 总账及试算平衡待启动；HTTP 与页面尚未接入；UI-06 待规划；第五次双线整合待启动。工单 #21 保持开放。

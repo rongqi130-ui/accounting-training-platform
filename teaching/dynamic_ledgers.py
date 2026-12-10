@@ -1,4 +1,4 @@
-"""Bounded, consistency-checked reads and the dynamic ledger service (3B-2A-I1–I3, 3B-2B-I1).
+"""Bounded, consistency-checked reads and the dynamic ledger service (3B-2A-I1–I3, 3B-2B-I1/I2).
 
 `read_ledger_source` validates the book snapshot, resolves the account and date
 range, then returns every ready voucher up to the query end date from one
@@ -12,10 +12,14 @@ part of this module.
 3B-2B-I1 adds the shared two-phase whole-book read (`load_book_context` phase
 A, `fetch_validated_vouchers` phase B) and the pure whole-book direct
 accounting (`_calculate_direct_accounts` plus the closure guard
-`_verify_direct_closure`). The account-ledger public contract is unchanged;
-the whole-book public services (general ledger, trial balance) land in I2/I3.
+`_verify_direct_closure`). 3B-2B-I2 adds the topological hierarchy aggregation
+(`_calculate_aggregate_accounts` plus `_verify_aggregate_closure`) and the
+public whole-book general ledger `read_general_ledger`, which uses the strict
+serialization contract. The account-ledger public contract is unchanged; the
+trial balance (`read_trial_balance`) remains I3.
 """
 
+import collections
 import dataclasses
 import json
 import re
@@ -46,6 +50,9 @@ MAX_LEDGER_CENTS = 10 ** 19 - 1
 # path and never to the published account ledger.
 MAX_GL_ACCOUNTS = 2_000
 MAX_ACCOUNT_DEPTH = 64
+# Provisional strict-serialization ceiling for the whole-book general ledger
+# (3B-2B-I2, D1-R1 §14); I3 confirms it against real response sizes.
+MAX_GL_RESPONSE_BYTES = 8 * 1024 * 1024
 
 VOUCHER_FIELDS = ("id", "number", "date", "revision", "created_at", "memo", "business_id")
 _DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -364,12 +371,12 @@ class BookContext:
     opening_totals: tuple
 
 
-def _chart_depth(accounts):
-    """Iterative maximum chart depth (root = 0); never recurses (F01-D).
+def _chart_depths(accounts):
+    """Iterative per-account depth (root = 0); never recurses (F01-D).
 
     `ledger_chart` has already rejected cycles and unknown parents, so the
     parent walk terminates at a root or a memoized node. The bounded walk is
-    a defensive backstop only.
+    a defensive backstop only. One pass over the chart, O(A).
     """
     depth = {}
     for code in accounts:
@@ -384,7 +391,13 @@ def _chart_depth(accounts):
         base = -1 if current is None else depth[current]
         for offset, node in enumerate(reversed(path), start=1):
             depth[node] = base + offset
-    return max(depth.values()) if depth else 0
+    return depth
+
+
+def _chart_depth(accounts):
+    """Maximum iterative chart depth (root = 0); see `_chart_depths`."""
+    depths = _chart_depths(accounts)
+    return max(depths.values()) if depths else 0
 
 
 def load_book_context(actor, book_id, *, account_cap=None, depth_cap=None):
@@ -771,14 +784,21 @@ def _calculate_direct_accounts(context, resolved_range, vouchers):
     return result, consumed
 
 
-def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
-    """Twelve internal closure checks for direct accounting (D1-R1 §11.2 + F06).
+def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed, counts=None):
+    """Twelve internal closure checks for direct accounting (D1-R1 §11.2 + F06/F01-A).
 
     Integer cents throughout; error params carry raw cent integers so
     formatting cannot mask a real closure failure. Checks 10–11 re-aggregate
     independently from the source voucher lines — the accumulated result is
-    never used as its own verification. Whole-book root aggregation and its
-    closure belong to I2 and are deliberately absent here.
+    never used as its own verification. F01-A extends that second pass to
+    every account's five base quantities (original opening debit/credit,
+    pre-start net, period debit/credit), so total-only agreement cannot hide
+    exchanged, omitted, duplicated or misassigned amounts. The opening
+    component is re-parsed from the raw snapshot rows rather than from
+    `context.openings`, and the voucher list must reconcile with the
+    JOIN-derived counts, so a misassigned opening or a whole voucher that was
+    dropped or counted twice cannot agree with its own second pass. Whole-book
+    root aggregation and its closure belong to I2 and are deliberately absent.
     """
     accounts, parents = context.chart
     start = resolved_range["start"]
@@ -794,21 +814,63 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
              difference=total_lines - consumed)
     if set(direct) != set(accounts):
         fail("account_coverage", expected=len(accounts), actual=len(direct))
+    # F01-A. The voucher list must reconcile with the JOIN-derived counts and
+    # carry no repeated identity: otherwise a whole voucher dropped from or
+    # duplicated inside `vouchers` would also be dropped or duplicated by the
+    # second pass, and `consumed == total_lines` would still hold.
+    if counts is not None:
+        if len(vouchers) != counts["vouchers"]:
+            fail("voucher_count", expected=counts["vouchers"], actual=len(vouchers),
+                 difference=len(vouchers) - counts["vouchers"])
+        if total_lines != counts["lines"]:
+            fail("line_count", expected=counts["lines"], actual=total_lines,
+                 difference=total_lines - counts["lines"])
+    distinct_vouchers = len({voucher["id"] for voucher in vouchers})
+    if distinct_vouchers != len(vouchers):
+        fail("voucher_identity", expected=distinct_vouchers, actual=len(vouchers),
+             difference=len(vouchers) - distinct_vouchers)
 
     sums = {"opening_debit": 0, "opening_credit": 0, "range_opening_debit": 0,
             "range_opening_credit": 0, "period_debit": 0, "period_credit": 0,
             "closing_debit": 0, "closing_credit": 0, "leaf_closing_net": 0,
             "parent_opening_net": 0}
-    # 10–11. independent re-aggregation from source lines (second pass).
-    indep = {"pre_start_net": 0, "in_range_debit": 0, "in_range_credit": 0}
+    # 10–11 + F01-A. Independent per-account recomputation from the snapshot
+    # openings and the source lines (second pass). Account identity, not only
+    # whole-book totals: exchanged amounts, a whole voucher omitted or counted
+    # twice, a same-amount line booked to the wrong account, a missed
+    # pre-start entry and a misassigned original opening all stay invisible to
+    # total-only checks, so every account's five base quantities are compared.
+    # The opening component is re-parsed from the raw rows: comparing against
+    # `context.openings` alone would let two accounts swapped with equal
+    # totals agree with themselves. `ledger_openings` already validated the
+    # list in phase A, so this re-parse raises no new damage error in practice.
+    raw_openings = {}
+    for row in context.snapshot.opening_balances:
+        code = row["account"]
+        raw_openings[code] = (_opening_cents(row.get("debit"), code),
+                              _opening_cents(row.get("credit"), code))
+    indep = {}
+    for code in accounts:
+        debit, credit = raw_openings.get(code, (0, 0))
+        indep[code] = {"opening_debit": debit, "opening_credit": credit,
+                       "pre_start_net": 0, "period_debit": 0, "period_credit": 0}
     for voucher in vouchers:
         for line in voucher["lines"]:
+            account = indep.get(line["account_code"])
+            if account is None:
+                fail("source_account_unknown", account=line["account_code"])
+                continue
             debit, credit = line["debit_cents"], line["credit_cents"]
             if voucher["date"] < start:
-                indep["pre_start_net"] += debit - credit
+                account["pre_start_net"] += debit - credit
             else:
-                indep["in_range_debit"] += debit
-                indep["in_range_credit"] += credit
+                account["period_debit"] += debit
+                account["period_credit"] += credit
+    indep_sums = {
+        "pre_start_net": sum(entry["pre_start_net"] for entry in indep.values()),
+        "in_range_debit": sum(entry["period_debit"] for entry in indep.values()),
+        "in_range_credit": sum(entry["period_credit"] for entry in indep.values()),
+    }
 
     for code in accounts:
         entry = direct.get(code)
@@ -852,6 +914,23 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
         else:
             sums["leaf_closing_net"] += entry["closing_net"]
 
+    # F01-A. Per-account comparison against the independent recomputation.
+    for code in accounts:
+        entry = direct.get(code)
+        if entry is None:
+            continue
+        expected = indep[code]
+        for field in ("opening_debit", "opening_credit"):
+            if entry[field] != expected[field]:
+                fail("opening_source", account=code, field=field,
+                     expected=expected[field], actual=entry[field],
+                     difference=entry[field] - expected[field])
+        for field in ("pre_start_net", "period_debit", "period_credit"):
+            if entry[field] != expected[field]:
+                fail("source_identity", account=code, field=field,
+                     expected=expected[field], actual=entry[field],
+                     difference=entry[field] - expected[field])
+
     # 5–8. whole-book debit/credit balance on each basis.
     for check, debit_key, credit_key in (
         ("opening_balance", "opening_debit", "opening_credit"),
@@ -868,19 +947,19 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
              actual=sums["leaf_closing_net"] + sums["parent_opening_net"],
              difference=sums["leaf_closing_net"] + sums["parent_opening_net"])
     # 10. direct period amounts equal the independent source aggregation.
-    if sums["period_debit"] != indep["in_range_debit"]:
-        fail("period_debit_independent", expected=indep["in_range_debit"],
+    if sums["period_debit"] != indep_sums["in_range_debit"]:
+        fail("period_debit_independent", expected=indep_sums["in_range_debit"],
              actual=sums["period_debit"],
-             difference=sums["period_debit"] - indep["in_range_debit"])
-    if sums["period_credit"] != indep["in_range_credit"]:
-        fail("period_credit_independent", expected=indep["in_range_credit"],
+             difference=sums["period_debit"] - indep_sums["in_range_debit"])
+    if sums["period_credit"] != indep_sums["in_range_credit"]:
+        fail("period_credit_independent", expected=indep_sums["in_range_credit"],
              actual=sums["period_credit"],
-             difference=sums["period_credit"] - indep["in_range_credit"])
+             difference=sums["period_credit"] - indep_sums["in_range_credit"])
     # 11. pre-start amounts equal the independent source aggregation.
     pre_total = sum(entry["pre_start_net"] for entry in direct.values())
-    if pre_total != indep["pre_start_net"]:
-        fail("pre_start_independent", expected=indep["pre_start_net"],
-             actual=pre_total, difference=pre_total - indep["pre_start_net"])
+    if pre_total != indep_sums["pre_start_net"]:
+        fail("pre_start_independent", expected=indep_sums["pre_start_net"],
+             actual=pre_total, difference=pre_total - indep_sums["pre_start_net"])
 
     if failures:
         first = failures[0]
@@ -900,21 +979,33 @@ def _verify_direct_closure(context, resolved_range, vouchers, direct, consumed):
         )
 
 
-def _read_direct_balances(actor, book_id, *, start_date=None, end_date=None):
-    """Internal whole-book direct-accounting entry (3B-2B-I1).
+def _direct_book_state(actor, book_id, *, start_date=None, end_date=None):
+    """One authorized whole-book read through the direct-accounting guard (F01-B).
 
-    Phase A (with the provisional whole-book caps) → date range → phase B →
-    pure direct accounting → closure guard. Internal only: the public
-    `read_general_ledger` / `read_trial_balance` services land in I2/I3.
-    Values stay integer cents; no serialization happens in this stage.
+    Phase A (with the provisional caps) → date range → phase B → pure direct
+    accounting → closure guard. The single `BookContext` is returned with the
+    validated amounts so I2 aggregation reads the chart, attributes, depth and
+    direct values from the same authorized read instead of querying the
+    snapshot again. No serialization happens here; values stay integer cents.
     """
     context = load_book_context(actor, book_id,
                                 account_cap=MAX_GL_ACCOUNTS,
                                 depth_cap=MAX_ACCOUNT_DEPTH)
     resolved = ledger_range(context.period, start_date, end_date)
-    rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
+    _rows, counts, vouchers = fetch_validated_vouchers(context, resolved)
     direct, consumed = _calculate_direct_accounts(context, resolved, vouchers)
-    _verify_direct_closure(context, resolved, vouchers, direct, consumed)
+    _verify_direct_closure(context, resolved, vouchers, direct, consumed, counts)
+    return context, resolved, counts, direct, consumed
+
+
+def _read_direct_balances(actor, book_id, *, start_date=None, end_date=None):
+    """Internal whole-book direct-accounting entry (3B-2B-I1).
+
+    Thin projection of `_direct_book_state`; the public services are
+    `read_general_ledger` (I2) and the I3 trial balance.
+    """
+    context, resolved, counts, direct, _consumed = _direct_book_state(
+        actor, book_id, start_date=start_date, end_date=end_date)
     return {
         "book": {"id": str(context.book.pk),
                  "period": {"start": context.period[0], "end": context.period[1]}},
@@ -922,6 +1013,325 @@ def _read_direct_balances(actor, book_id, *, start_date=None, end_date=None):
         "counts": counts,
         "direct": direct,
     }
+
+
+_AGGREGATE_FIELDS = ("opening_net", "range_opening_net", "period_debit",
+                     "period_credit", "closing_net")
+
+
+def _calculate_aggregate_accounts(context, direct):
+    """Topological hierarchy aggregation (3B-2B-I2, D1-R1 §5.2 + F02/F03).
+
+    Iterative only: children index → child counts (indeg) → depth → queue of
+    childless nodes. A node finishes when it leaves the queue; it then adds
+    its five accumulated quantities to its direct parent exactly once and
+    decrements that parent's remaining count. Roots end up holding their
+    subtree totals. No Python recursion on any depth; sibling order never
+    affects the result; response ordering is a separate deterministic sort.
+
+    Five base quantities stay integer cents and are accumulated separately:
+    original opening net, range-opening net, period debit, period credit and
+    closing net. A parent's own direct opening joins its own accumulator and
+    is never allocated to descendants; closing nets are split into debit and
+    credit only after accumulation. Returns `(aggregate, processed, depths,
+    contributions)` so the closure guard can prove single consumption.
+    """
+    accounts, _parents = context.chart
+    children = {code: [] for code in accounts}
+    for code, account in accounts.items():
+        parent = account["parent"]
+        if parent is not None:
+            children[parent].append(code)
+    depths = _chart_depths(accounts)
+    aggregate = {
+        code: {field: direct[code][field] for field in _AGGREGATE_FIELDS}
+        for code in accounts
+    }
+    indeg = {code: len(kids) for code, kids in children.items()}
+    contributions = {}
+    queue = collections.deque(code for code in accounts if indeg[code] == 0)
+    processed = 0
+    while queue:
+        code = queue.popleft()
+        processed += 1
+        parent = accounts[code]["parent"]
+        if parent is None:
+            continue
+        target, source = aggregate[parent], aggregate[code]
+        for field in _AGGREGATE_FIELDS:
+            target[field] += source[field]
+        contributions[parent] = contributions.get(parent, 0) + 1
+        indeg[parent] -= 1
+        if indeg[parent] == 0:
+            queue.append(parent)
+    return aggregate, processed, depths, contributions
+
+
+def _verify_aggregate_closure(context, direct, aggregate, processed, contributions, depths):
+    """Twelve hierarchy closure checks (3B-2B-I2, D1-R1 §11.2 + F04).
+
+    Integer cents, raw ints in params. Check 1 recomputes every node from its
+    own direct values plus its direct children's aggregates; checks 2–3 verify
+    the per-node identity and the split/direction; 4–5 prove every node was
+    processed and every non-root contributed exactly once; 6–11 close the
+    roots against the direct totals; 12 requires leaf closing nets plus parent
+    direct opening nets to be zero. Nothing is adjusted to make a check pass.
+    Returns the verified closure summary used by the response.
+    """
+    accounts, parents = context.chart
+    children = {code: [] for code in accounts}
+    roots = []
+    for code, account in accounts.items():
+        parent = account["parent"]
+        if parent is None:
+            roots.append(code)
+        else:
+            children[parent].append(code)
+    failures = []
+
+    def fail(check, **detail):
+        failures.append({"check": check, **detail})
+
+    # 1. aggregate == own direct + every direct child's aggregate.
+    for code in sorted(accounts, key=lambda item: depths[item], reverse=True):
+        expected = {field: direct[code][field] for field in _AGGREGATE_FIELDS}
+        for child in children[code]:
+            for field in _AGGREGATE_FIELDS:
+                expected[field] += aggregate[child][field]
+        actual = aggregate[code]
+        for field in _AGGREGATE_FIELDS:
+            if actual[field] != expected[field]:
+                fail("node_aggregate", account=code, field=field,
+                     expected=expected[field], actual=actual[field],
+                     difference=actual[field] - expected[field])
+    # 2–3. per-node identity and actual direction of every split.
+    for code in accounts:
+        node = aggregate[code]
+        if (node["range_opening_net"] + node["period_debit"] - node["period_credit"]
+                != node["closing_net"]):
+            fail("node_identity", account=code,
+                 expected=(node["range_opening_net"] + node["period_debit"]
+                           - node["period_credit"]),
+                 actual=node["closing_net"],
+                 difference=(node["range_opening_net"] + node["period_debit"]
+                             - node["period_credit"] - node["closing_net"]))
+        for field in ("opening_net", "range_opening_net", "closing_net"):
+            net = node[field]
+            debit, credit = max(net, 0), max(-net, 0)
+            if debit - credit != net or debit < 0 or credit < 0 or (debit and credit):
+                fail("node_split", account=code, field=field, expected=net,
+                     actual=debit - credit, difference=debit - credit - net)
+    # 4–5. all nodes processed; every non-root contributes exactly once.
+    if processed != len(accounts):
+        fail("node_processing", expected=len(accounts), actual=processed,
+             difference=processed - len(accounts))
+    for parent, kids in children.items():
+        if contributions.get(parent, 0) != len(kids):
+            fail("single_contribution", account=parent, expected=len(kids),
+                 actual=contributions.get(parent, 0),
+                 difference=contributions.get(parent, 0) - len(kids))
+    non_roots = len(accounts) - len(roots)
+    if sum(contributions.values()) != non_roots:
+        fail("contribution_total", expected=non_roots,
+             actual=sum(contributions.values()),
+             difference=sum(contributions.values()) - non_roots)
+    # 6–11. root closure against the direct totals.
+    root_opening = sum(aggregate[code]["opening_net"] for code in roots)
+    root_range = sum(aggregate[code]["range_opening_net"] for code in roots)
+    root_closing = sum(aggregate[code]["closing_net"] for code in roots)
+    direct_opening = sum(direct[code]["opening_net"] for code in accounts)
+    direct_range = sum(direct[code]["range_opening_net"] for code in accounts)
+    direct_closing = sum(direct[code]["closing_net"] for code in accounts)
+    for check, value in (("root_opening_balance", root_opening),
+                         ("root_range_opening_balance", root_range),
+                         ("root_closing_balance", root_closing)):
+        if value != 0:
+            fail(check, expected=0, actual=value, difference=value)
+    root_period_debit = sum(aggregate[code]["period_debit"] for code in roots)
+    root_period_credit = sum(aggregate[code]["period_credit"] for code in roots)
+    total_period_debit = sum(direct[code]["period_debit"] for code in accounts)
+    total_period_credit = sum(direct[code]["period_credit"] for code in accounts)
+    if root_period_debit != total_period_debit:
+        fail("root_period_debit", expected=total_period_debit, actual=root_period_debit,
+             difference=root_period_debit - total_period_debit)
+    if root_period_credit != total_period_credit:
+        fail("root_period_credit", expected=total_period_credit, actual=root_period_credit,
+             difference=root_period_credit - total_period_credit)
+    if (root_opening, root_range, root_closing) != (direct_opening, direct_range, direct_closing):
+        fail("root_net_equivalence",
+             expected=(direct_opening, direct_range, direct_closing),
+             actual=(root_opening, root_range, root_closing))
+    # 12. leaf closing nets + parent direct opening nets == 0.
+    leaf_closing = sum(aggregate[code]["closing_net"] for code in accounts
+                       if code not in parents)
+    parent_openings = sum(direct[code]["opening_net"] for code in accounts
+                          if code in parents)
+    leaf_parent = leaf_closing + parent_openings
+    if leaf_parent != 0:
+        fail("leaf_parent_openings", expected=0, actual=leaf_parent, difference=leaf_parent)
+
+    opening_debit = sum(max(direct[code]["range_opening_net"], 0) for code in accounts)
+    opening_credit = sum(max(-direct[code]["range_opening_net"], 0) for code in accounts)
+    closing_debit = sum(direct[code]["closing_debit"] for code in accounts)
+    closing_credit = sum(direct[code]["closing_credit"] for code in accounts)
+    closure = {
+        "opening_balanced": opening_debit == opening_credit,
+        "period_balanced": total_period_debit == total_period_credit,
+        "closing_balanced": closing_debit == closing_credit,
+        "leaf_plus_parent_openings_net": leaf_parent,
+        "root_aggregate_net_sum": root_closing,
+    }
+    for check, difference in (
+        ("opening_balanced", opening_debit - opening_credit),
+        ("period_balanced", total_period_debit - total_period_credit),
+        ("closing_balanced", closing_debit - closing_credit),
+    ):
+        if not closure[check]:
+            fail(check, expected=0, actual=difference, difference=difference)
+
+    if failures:
+        first = failures[0]
+        params = {
+            "scope": "aggregation",
+            "check": first["check"],
+            "failed_checks": [item["check"] for item in failures],
+        }
+        for key in ("account", "field", "expected", "actual", "difference"):
+            if key in first:
+                params[key] = first[key]
+        raise error(
+            "book",
+            f"总账层级汇总内部闭合检查失败：{first['check']}。",
+            "ledger_internal_inconsistency",
+            params,
+        )
+    return closure
+
+
+def _opening_block(debit, credit):
+    """Opening side: original split (direct) or accumulated net split (aggregate)."""
+    net = debit - credit
+    return {"debit": serialize_cents(debit), "credit": serialize_cents(credit),
+            "net": serialize_cents(net), "side": ledger_direction(net)}
+
+
+def _period_block(debit, credit):
+    return {"debit": serialize_cents(debit), "credit": serialize_cents(credit)}
+
+
+def _closing_block(net):
+    return {"net": serialize_cents(net), "side": ledger_direction(net),
+            "debit": serialize_cents(max(net, 0)), "credit": serialize_cents(max(-net, 0))}
+
+
+def _direct_block(entry):
+    return {
+        "opening": _opening_block(entry["opening_debit"], entry["opening_credit"]),
+        "range_opening": ledger_balance(entry["range_opening_net"]),
+        "period": _period_block(entry["period_debit"], entry["period_credit"]),
+        "closing": _closing_block(entry["closing_net"]),
+    }
+
+
+def _aggregate_block(entry):
+    opening = entry["opening_net"]
+    return {
+        "opening": _opening_block(max(opening, 0), max(-opening, 0)),
+        "range_opening": ledger_balance(entry["range_opening_net"]),
+        "period": _period_block(entry["period_debit"], entry["period_credit"]),
+        "closing": _closing_block(entry["closing_net"]),
+    }
+
+
+def _general_ledger_accounts(context, direct, aggregate, depths):
+    """Every chart account in code-point order with direct and aggregate blocks."""
+    accounts, parents = context.chart
+    rows = []
+    for code in sorted(accounts):
+        account = accounts[code]
+        rows.append({
+            "code": code,
+            "name": account["name"],
+            "kind": account["kind"],
+            "kind_label": ACCOUNT_TYPES[account["kind"]],
+            "normal_side": account["normal_side"],
+            "normal_side_label": DIRECTIONS[account["normal_side"]],
+            "parent_code": account["parent"],
+            "depth": depths[code],
+            "postable": code not in parents,
+            "direct": _direct_block(direct[code]),
+            "aggregate": _aggregate_block(aggregate[code]),
+        })
+    return rows
+
+
+def strict_response_body(result):
+    """Strict JSON-native serialization for the whole-book services (R05).
+
+    No `default=str`: every value must already be a JSON-native type, so an
+    accidental date, UUID or Decimal fails loudly instead of being coerced.
+    """
+    return json.dumps(result, ensure_ascii=False, allow_nan=False,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def _check_gl_response_size(result, end_date):
+    """Reject the assembled general ledger when its strict UTF-8 size exceeds the limit."""
+    actual = len(strict_response_body(result))
+    if actual > MAX_GL_RESPONSE_BYTES:
+        params = {
+            "scope": "response", "limit": MAX_GL_RESPONSE_BYTES, "actual": actual,
+            "end": end_date.isoformat(), "truncated": False, "label": "响应体",
+        }
+        raise error(
+            "book",
+            f"响应体 {actual} 字节超过上限 {MAX_GL_RESPONSE_BYTES} 字节"
+            f"（end={end_date.isoformat()}）。",
+            "ledger_capacity_exceeded",
+            params,
+        )
+    return actual
+
+
+def read_general_ledger(actor, book_id, *, start_date=None, end_date=None):
+    """Return the complete whole-book general ledger (3B-2B-I2, D1-R1 §6).
+
+    Fixed order: one authorized whole-book read → direct accounting → direct
+    closure → topological aggregation → hierarchy closure → response assembly
+    → strict serialization and response-size check. Four business SELECTs on
+    the success path; calculation, aggregation, closure, assembly and
+    serialization add none. Amounts are two-decimal strings, dates and ids are
+    strings, `warnings` is `[]`, and every chart account appears.
+    """
+    context, resolved, counts, direct, _consumed = _direct_book_state(
+        actor, book_id, start_date=start_date, end_date=end_date)
+    aggregate, processed, depths, contributions = _calculate_aggregate_accounts(context, direct)
+    closure = _verify_aggregate_closure(context, direct, aggregate, processed,
+                                        contributions, depths)
+    result = {
+        "book": {
+            "id": str(context.book.pk),
+            "period": {"start": context.period[0].isoformat(),
+                       "end": context.period[1].isoformat()},
+        },
+        "range": {"start": resolved["start"].isoformat(),
+                  "end": resolved["end"].isoformat(),
+                  "defaulted": resolved["defaulted"]},
+        "accounts": _general_ledger_accounts(context, direct, aggregate, depths),
+        "warnings": [],
+        "closure": {
+            "opening_balanced": closure["opening_balanced"],
+            "period_balanced": closure["period_balanced"],
+            "closing_balanced": closure["closing_balanced"],
+            "leaf_plus_parent_openings_net":
+                serialize_cents(closure["leaf_plus_parent_openings_net"]),
+            "root_aggregate_net_sum": serialize_cents(closure["root_aggregate_net_sum"]),
+        },
+        "counts": {"accounts": len(context.chart[0]), "vouchers": counts["vouchers"],
+                   "lines": counts["lines"], "rows": counts["rows"]},
+    }
+    _check_gl_response_size(result, resolved["end"])
+    return result
 
 
 def _damaged(reason):

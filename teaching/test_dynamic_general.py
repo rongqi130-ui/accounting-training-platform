@@ -1,26 +1,37 @@
-"""3B-2B-I1 全账套共用读取层与全科目直接核算专项测试。
+"""3B-2B 全账套共用读取层、直接核算与动态总分类账专项测试。
 
-覆盖 D1-R1 设计与 F04/F05/F06/F08 要求：两阶段读取、科目数与深度容量、
-直接核算恒等式、闭合保护、SQL 数量、输入不可变及与原明细账的同批交叉核对。
-不公开 read_general_ledger / read_trial_balance（留待 I2/I3）。
+I1 覆盖：两阶段读取、科目数与深度容量、直接核算恒等式、闭合保护、SQL 数量、
+输入不可变及与原明细账的同批交叉核对。
+I2 覆盖：拓扑层级汇总、汇总金额契约、层级闭合、`read_general_ledger` 完整响应、
+严格序列化与响应容量、手算案例独立复算、权限与凭证生命周期、真实并发读取。
+不公开 `read_trial_balance`（留待 I3）。
 """
 import copy
+import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
+from threading import Barrier
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from django.core.exceptions import ValidationError
-from django.db import connection
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import OperationalError, close_old_connections, connection
+from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 
 from .accounting_books import initialize_book
 from .attachment_test_data import PDF
+from . import dynamic_ledgers
 from .dynamic_ledgers import (
-    MAX_ACCOUNT_DEPTH, MAX_GL_ACCOUNTS, _calculate_direct_accounts,
-    _chart_depth, _read_direct_balances, _verify_direct_closure,
-    fetch_validated_vouchers, ledger_range, load_book_context, money,
-    read_account_ledger,
+    MAX_ACCOUNT_DEPTH, MAX_GL_ACCOUNTS, MAX_GL_RESPONSE_BYTES, MAX_LEDGER_CENTS,
+    _calculate_aggregate_accounts, _calculate_direct_accounts, _chart_depth,
+    _direct_book_state, _general_ledger_accounts, _read_direct_balances,
+    _verify_aggregate_closure, _verify_direct_closure, fetch_validated_vouchers,
+    ledger_range, load_book_context, money, read_account_ledger, read_general_ledger,
+    serialize_cents, strict_response_body,
 )
 from .models import (
     Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource,
@@ -29,7 +40,7 @@ from .models import (
 from .scoring_rules import default_rules
 from .test_accounting_books import source_case, teacher
 from .test_dynamic_vouchers import new_book, payload_for
-from .dynamic_vouchers import create_voucher
+from .dynamic_vouchers import create_voucher, reopen_voucher, update_voucher
 
 C = lambda s: int(round(float(s) * 100))  # 元字符串 → 整数分
 
@@ -114,6 +125,96 @@ def error_of(exc):
     field = next(iter(exc.error_dict))
     inner = exc.error_dict[field][0]
     return field, inner.code, inner.params
+
+
+FIVE_NETS = ("opening_net", "range_opening_net", "period_debit", "period_credit", "closing_net")
+
+
+def side_of(cents):
+    if cents > 0:
+        return "debit"
+    if cents < 0:
+        return "credit"
+    return "balanced"
+
+
+def reference_ledger(accounts, openings, vouchers, start, end):
+    """独立参考实现：整数分、按父链逐节点求和；不调用产品汇总或序列化函数。"""
+    parent = {row["code"]: row.get("parent_code") for row in accounts}
+    direct = {code: {"opening_debit": 0, "opening_credit": 0, "pre_start_net": 0,
+                     "period_debit": 0, "period_credit": 0} for code in parent}
+    for row in openings:
+        entry = direct[row["account"]]
+        entry["opening_debit"] += C(row["debit"]) if row.get("debit") else 0
+        entry["opening_credit"] += C(row["credit"]) if row.get("credit") else 0
+    for day, lines in vouchers:
+        for code, debit, credit in lines:
+            entry = direct[code]
+            debit_cents = C(debit) if debit else 0
+            credit_cents = C(credit) if credit else 0
+            if day < start:
+                entry["pre_start_net"] += debit_cents - credit_cents
+            else:
+                entry["period_debit"] += debit_cents
+                entry["period_credit"] += credit_cents
+    for entry in direct.values():
+        entry["opening_net"] = entry["opening_debit"] - entry["opening_credit"]
+        entry["range_opening_net"] = entry["opening_net"] + entry["pre_start_net"]
+        entry["closing_net"] = (entry["range_opening_net"] + entry["period_debit"]
+                                - entry["period_credit"])
+    aggregate = {code: {field: 0 for field in FIVE_NETS} for code in parent}
+    for code in parent:
+        node = code
+        while node is not None:
+            for field in FIVE_NETS:
+                aggregate[node][field] += direct[code][field]
+            node = parent[node]
+    return direct, aggregate
+
+
+def assert_matches_reference(case, result, direct, aggregate):
+    """逐科目核对响应中 direct 与 aggregate 的每一个金额字段。"""
+    for row in result["accounts"]:
+        code = row["code"]
+        d, a = direct[code], aggregate[code]
+        case.assertEqual(row["direct"]["opening"], {
+            "debit": money(d["opening_debit"]), "credit": money(d["opening_credit"]),
+            "net": money(d["opening_net"]), "side": side_of(d["opening_net"])})
+        case.assertEqual(row["direct"]["range_opening"], {
+            "net": money(d["range_opening_net"]), "side": side_of(d["range_opening_net"]),
+            "amount": money(abs(d["range_opening_net"]))})
+        case.assertEqual(row["direct"]["period"], {
+            "debit": money(d["period_debit"]), "credit": money(d["period_credit"])})
+        case.assertEqual(row["direct"]["closing"], {
+            "net": money(d["closing_net"]), "side": side_of(d["closing_net"]),
+            "debit": money(max(d["closing_net"], 0)),
+            "credit": money(max(-d["closing_net"], 0))})
+        case.assertEqual(row["aggregate"]["opening"], {
+            "debit": money(max(a["opening_net"], 0)),
+            "credit": money(max(-a["opening_net"], 0)),
+            "net": money(a["opening_net"]), "side": side_of(a["opening_net"])})
+        case.assertEqual(row["aggregate"]["range_opening"], {
+            "net": money(a["range_opening_net"]), "side": side_of(a["range_opening_net"]),
+            "amount": money(abs(a["range_opening_net"]))})
+        case.assertEqual(row["aggregate"]["period"], {
+            "debit": money(a["period_debit"]), "credit": money(a["period_credit"])})
+        case.assertEqual(row["aggregate"]["closing"], {
+            "net": money(a["closing_net"]), "side": side_of(a["closing_net"]),
+            "debit": money(max(a["closing_net"], 0)),
+            "credit": money(max(-a["closing_net"], 0))})
+
+
+MAIN_VOUCHERS = [
+    (date(2026, 12, 5), [("1002", "100.00", None), ("4001", None, "100.00")]),
+    (date(2026, 12, 20), [("2202", "20.00", None), ("1002", None, "20.00")]),
+]
+
+
+def main_book_with_vouchers(owner, tag="MAIN"):
+    book = main_book(owner, tag)
+    for offset, (day, lines) in enumerate(MAIN_VOUCHERS, start=1):
+        make_voucher(book, f"DZ-{offset:03d}", day.day, lines)
+    return book
 
 
 class DirectAccountingMainCaseTests(TestCase):
@@ -635,6 +736,110 @@ class ClosureGuardTests(TestCase):
                                self.direct, self.consumed)   # 不抛异常
 
 
+class DirectSourceGuardTests(TestCase):
+    """F01-A 反证：独立二次汇总须识别等额互换、整张凭证漏计/重复与错科目归集。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_src_guard_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "GLSRC")
+        (self.context, self.resolved, self.counts, self.direct,
+         self.consumed) = _direct_book_state(self.owner, self.book.pk)
+        _rows, _counts, self.vouchers = fetch_validated_vouchers(self.context, self.resolved)
+
+    def assert_source_failure(self, *, direct=None, vouchers=None, consumed=None,
+                              counts=None, expected):
+        with self.assertRaises(ValidationError) as caught:
+            _verify_direct_closure(
+                self.context, self.resolved,
+                self.vouchers if vouchers is None else vouchers,
+                self.direct if direct is None else direct,
+                self.consumed if consumed is None else consumed,
+                self.counts if counts is None else counts)
+        field, code, params = error_of(caught.exception)
+        assert (field, code) == ("book", "ledger_internal_inconsistency")
+        assert params["scope"] == "direct_accounting"
+        assert expected in params["failed_checks"], params["failed_checks"]
+        return params
+
+    def test_swapped_equal_openings_detected(self):
+        """两个科目期初等额互换：总额与借贷平衡不变，只有原始快照能识破。"""
+        book = chart_case(self.owner, "GL-SWAP", [
+            {"code": "A", "name": "甲", "kind": "asset", "normal_side": "debit"},
+            {"code": "B", "name": "乙", "kind": "liability", "normal_side": "credit"},
+        ], [{"account": "A", "debit": "30.00"}, {"account": "B", "credit": "30.00"}])
+        real = dynamic_ledgers.ledger_openings
+
+        def swapped(snapshot, accounts):
+            values, debit, credit = real(snapshot, accounts)
+            values = dict(values)
+            values["A"], values["B"] = values["B"], values["A"]
+            return values, debit, credit
+
+        with patch("teaching.dynamic_ledgers.ledger_openings", side_effect=swapped):
+            with self.assertRaises(ValidationError) as caught:
+                _read_direct_balances(self.owner, book.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_internal_inconsistency"
+        assert "opening_source" in params["failed_checks"]
+
+    def test_whole_voucher_duplicated_detected(self):
+        """整张平衡凭证被重复累计：逐科目恒等式与总额自洽，仍须拒绝。"""
+        params = self.assert_source_failure(
+            vouchers=self.vouchers * 2, consumed=self.consumed * 2,
+            counts=self.counts, expected="voucher_count")
+        assert params["expected"] == self.counts["vouchers"]
+        assert params["actual"] == len(self.vouchers) * 2
+
+    def test_whole_voucher_omitted_detected(self):
+        """漏计一张完整平衡凭证：总借=总贷仍成立，须由凭证计数对账识破。"""
+        kept = self.vouchers[:-1]
+        params = self.assert_source_failure(
+            vouchers=kept, consumed=sum(len(v["lines"]) for v in kept),
+            counts=self.counts, expected="voucher_count")
+        assert params["difference"] == len(kept) - self.counts["vouchers"]
+
+    def test_same_amount_line_booked_to_other_account_detected(self):
+        """错科目归集：总额与平衡不变，逐科目发生额必须暴露。"""
+        book = chart_case(self.owner, "GL-MISBOOK", [
+            {"code": "A", "name": "甲", "kind": "asset", "normal_side": "debit"},
+            {"code": "B", "name": "乙", "kind": "asset", "normal_side": "debit"},
+            {"code": "C", "name": "丙", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        make_voucher(book, "DZ-MB", 10, [("A", "50.00", None), ("B", "30.00", None),
+                                         ("C", None, "80.00")])
+        context = load_book_context(self.owner, book.pk, account_cap=MAX_GL_ACCOUNTS,
+                                    depth_cap=MAX_ACCOUNT_DEPTH)
+        resolved = ledger_range(context.period, None, None)
+        _rows, _counts, vouchers = fetch_validated_vouchers(context, resolved)
+        direct, _consumed = _calculate_direct_accounts(context, resolved, vouchers)
+        direct["A"]["period_debit"], direct["B"]["period_debit"] = (
+            direct["B"]["period_debit"], direct["A"]["period_debit"])
+        for code in ("A", "B"):
+            direct[code]["closing_net"] = direct[code]["range_opening_net"] + \
+                direct[code]["period_debit"]
+            direct[code]["closing_debit"] = max(direct[code]["closing_net"], 0)
+            direct[code]["closing_credit"] = max(-direct[code]["closing_net"], 0)
+            direct[code]["side"] = side_of(direct[code]["closing_net"])
+        with self.assertRaises(ValidationError) as caught:
+            _verify_direct_closure(context, resolved, vouchers, direct, _consumed, _counts)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_internal_inconsistency"
+        assert "source_identity" in params["failed_checks"], params["failed_checks"]
+        assert params["account"] in {"A", "B"}
+
+    def test_missed_pre_start_entry_detected(self):
+        """漏计开始日前分录：恒等式被同步篡改后仍须由逐科目二次汇总识破。"""
+        direct = copy.deepcopy(self.direct)
+        direct["1002"]["pre_start_net"] += C("50.00")
+        direct["1002"]["range_opening_net"] += C("50.00")
+        direct["1002"]["closing_net"] += C("50.00")
+        direct["1002"]["closing_debit"] += C("50.00")
+        self.assert_source_failure(direct=direct, expected="source_identity")
+
+
 class CrossCheckWithAccountLedgerTests(TestCase):
     """F08：同批数据下直接核算与原明细账交叉核对（不变量 1–4）。"""
 
@@ -683,3 +888,550 @@ class ChartDepthUnitTests(TestCase):
         accounts = {"R": {"parent": None}, "A": {"parent": "R"}, "B": {"parent": "A"}}
         assert _chart_depth(accounts) == 2
         assert _chart_depth({}) == 0
+
+
+class GeneralLedgerMainCaseTests(TestCase):
+    """F09 手算案例：主案例全期间、部分范围、单日与空账套，独立参考算法逐字段核对。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_gl_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "GLMAIN")
+
+    def test_full_period_matches_independent_reference(self):
+        result = read_general_ledger(self.owner, self.book.pk)
+        direct, aggregate = reference_ledger(MAIN_ACCOUNTS, MAIN_OPENINGS, MAIN_VOUCHERS,
+                                             date(2026, 12, 1), date(2026, 12, 31))
+        assert_matches_reference(self, result, direct, aggregate)
+        assert list(result) == ["book", "range", "accounts", "warnings", "closure", "counts"]
+        assert result["counts"] == {"accounts": 7, "vouchers": 2, "lines": 4, "rows": 4}
+        assert result["warnings"] == []
+        assert result["closure"] == {
+            "opening_balanced": True, "period_balanced": True, "closing_balanced": True,
+            "leaf_plus_parent_openings_net": "0.00", "root_aggregate_net_sum": "0.00"}
+        rows = {row["code"]: row for row in result["accounts"]}
+        assert rows["1000"]["aggregate"]["closing"] == {
+            "net": "240.00", "side": "debit", "debit": "240.00", "credit": "0.00"}
+        assert rows["1001"]["aggregate"]["closing"]["debit"] == "140.00"
+        assert rows["2000"]["aggregate"]["closing"]["debit"] == "20.00"
+        assert rows["4000"]["aggregate"]["closing"]["credit"] == "260.00"
+
+    def test_partial_range_matches_independent_reference(self):
+        result = read_general_ledger(self.owner, self.book.pk, start_date="2026-12-10")
+        direct, aggregate = reference_ledger(MAIN_ACCOUNTS, MAIN_OPENINGS, MAIN_VOUCHERS,
+                                             date(2026, 12, 10), date(2026, 12, 31))
+        assert_matches_reference(self, result, direct, aggregate)
+        rows = {row["code"]: row for row in result["accounts"]}
+        # 原始期初保留在 direct.opening；range_opening 吸收开始日前分录（R02）。
+        assert rows["1002"]["direct"]["opening"]["net"] == "10.00"
+        assert rows["1002"]["direct"]["range_opening"]["net"] == "110.00"
+        assert rows["1002"]["direct"]["closing"]["net"] == "90.00"
+        assert rows["1000"]["aggregate"]["range_opening"] == {
+            "net": "260.00", "side": "debit", "amount": "260.00"}
+        assert result["range"]["defaulted"] is True
+
+    def test_single_day_range_matches_independent_reference(self):
+        result = read_general_ledger(self.owner, self.book.pk,
+                                     start_date="2026-12-20", end_date="2026-12-20")
+        direct, aggregate = reference_ledger(MAIN_ACCOUNTS, MAIN_OPENINGS, MAIN_VOUCHERS,
+                                             date(2026, 12, 20), date(2026, 12, 20))
+        assert_matches_reference(self, result, direct, aggregate)
+        assert result["range"]["defaulted"] is False
+
+    def test_empty_book_full_contract(self):
+        book = chart_case(self.owner, "GL-EMPTY-GL", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        result = read_general_ledger(self.owner, book.pk)
+        assert [row["code"] for row in result["accounts"]] == ["1002", "4001"]
+        for row in result["accounts"]:
+            assert row["parent_code"] is None and row["depth"] == 0 and row["postable"] is True
+            for block in (row["direct"], row["aggregate"]):
+                assert block["opening"] == {"debit": "0.00", "credit": "0.00",
+                                            "net": "0.00", "side": "balanced"}
+                assert block["range_opening"] == {"net": "0.00", "side": "balanced",
+                                                  "amount": "0.00"}
+                assert block["period"] == {"debit": "0.00", "credit": "0.00"}
+                assert block["closing"] == {"net": "0.00", "side": "balanced",
+                                            "debit": "0.00", "credit": "0.00"}
+        assert result["counts"] == {"accounts": 2, "vouchers": 0, "lines": 0, "rows": 0}
+        assert result["closure"]["root_aggregate_net_sum"] == "0.00"
+
+
+class HierarchyStructureTests(TestCase):
+    """A 组：单根、多根、平级、三级树、父级直接期初、深度与结构防御。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_tree_teacher")
+
+    def test_single_root_three_levels_and_siblings(self):
+        book = chart_case(self.owner, "GL-TREE", [
+            {"code": "1000", "name": "资产", "kind": "asset", "normal_side": "debit"},
+            {"code": "1001", "name": "流动资产", "kind": "asset", "normal_side": "debit",
+             "parent_code": "1000"},
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit",
+             "parent_code": "1001"},
+            {"code": "1003", "name": "库存现金", "kind": "asset", "normal_side": "debit",
+             "parent_code": "1001"},
+        ], [{"account": "1000", "debit": "10.00"}, {"account": "1001", "credit": "10.00"}])
+        rows = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        assert [rows[code]["depth"] for code in ("1000", "1001", "1002", "1003")] == [0, 1, 2, 2]
+        assert rows["1000"]["parent_code"] is None
+        assert rows["1002"]["parent_code"] == rows["1003"]["parent_code"] == "1001"
+        assert [rows[code]["postable"] for code in ("1000", "1001", "1002", "1003")] == [
+            False, False, True, True]
+
+    def test_multi_root_and_parent_aggregate_zero(self):
+        book = chart_case(self.owner, "GL-MR2", [
+            {"code": "RA", "name": "根A", "kind": "asset", "normal_side": "debit"},
+            {"code": "LA1", "name": "叶一", "kind": "asset", "normal_side": "debit",
+             "parent_code": "RA"},
+            {"code": "LA2", "name": "叶二", "kind": "asset", "normal_side": "debit",
+             "parent_code": "RA"},
+            {"code": "RB", "name": "根B", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "LA1", "debit": "100.00"}, {"account": "LA2", "credit": "100.00"}])
+        result = read_general_ledger(self.owner, book.pk)
+        rows = {row["code"]: row for row in result["accounts"]}
+        assert rows["RA"]["aggregate"]["opening"]["net"] == "0.00"
+        assert rows["RA"]["aggregate"]["closing"]["net"] == "0.00"
+        assert rows["LA1"]["aggregate"]["closing"]["debit"] == "100.00"
+        assert rows["LA2"]["aggregate"]["closing"]["credit"] == "100.00"
+        assert result["closure"]["root_aggregate_net_sum"] == "0.00"
+
+    def test_parent_direct_opening_enters_own_aggregate_not_children(self):
+        book = chart_case(self.owner, "GL-POPEN", [
+            {"code": "A", "name": "根", "kind": "asset", "normal_side": "debit"},
+            {"code": "P", "name": "中间", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "L", "name": "末级", "kind": "asset", "normal_side": "debit",
+             "parent_code": "P"},
+            {"code": "R2", "name": "另一根", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "P", "debit": "30.00"}, {"account": "L", "credit": "10.00"},
+            {"account": "R2", "credit": "20.00"}])
+        rows = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        assert rows["P"]["direct"]["opening"]["debit"] == "30.00"
+        assert rows["L"]["direct"]["opening"]["debit"] == "0.00"      # 未分摊
+        assert rows["L"]["aggregate"]["opening"]["net"] == "-10.00"
+        assert rows["P"]["aggregate"]["opening"]["net"] == "20.00"    # 30 − 10
+        assert rows["A"]["aggregate"]["opening"]["net"] == "20.00"
+        assert rows["R2"]["aggregate"]["opening"]["net"] == "-20.00"
+
+    def test_depth_64_accepted_and_65_rejected(self):
+        accepted = chart_case(self.owner, "GL-D64", CapacityTests.chain_accounts(64), [])
+        result = read_general_ledger(self.owner, accepted.pk)
+        assert result["counts"]["accounts"] == 65
+        assert max(row["depth"] for row in result["accounts"]) == 64
+        rejected = chart_case(self.owner, "GL-D65", CapacityTests.chain_accounts(65), [])
+        with self.assertRaises(ValidationError) as caught:
+            read_general_ledger(self.owner, rejected.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_capacity_exceeded"
+        assert params["scope"] == "depth" and params["actual"] == 65
+
+    def test_unknown_parent_and_cycle_rejected_by_service(self):
+        for name, accounts in {
+            "未知父级": [{"code": "U1", "name": "孤", "kind": "asset", "normal_side": "debit",
+                         "parent_code": "NOPE"}],
+            "循环引用": [{"code": "X1", "name": "环一", "kind": "asset", "normal_side": "debit",
+                        "parent_code": "X2"},
+                        {"code": "X2", "name": "环二", "kind": "asset", "normal_side": "debit",
+                         "parent_code": "X1"}],
+        }.items():
+            book = chart_case(self.owner, f"GL-BAD-{name}", [
+                {"code": "V1", "name": "合法", "kind": "asset", "normal_side": "debit"}], [])
+            snapshot = book.content_snapshot
+            snapshot.accounts = accounts
+            snapshot.save()
+            with self.assertRaises(ValidationError) as caught:
+                read_general_ledger(self.owner, book.pk)
+            _, code, _ = error_of(caught.exception)
+            assert code == "ledger_snapshot_damaged", name
+
+
+class AmountContractTests(TestCase):
+    """B 组：净额拆分、借贷分别累计、反向余额、分精度与大额。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_amount_teacher")
+
+    def test_child_balances_opposite_split_from_net(self):
+        book = chart_case(self.owner, "GL-Z2", [
+            {"code": "A", "name": "总分类资产", "kind": "asset", "normal_side": "debit"},
+            {"code": "L1", "name": "末级一", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "L2", "name": "末级二", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "R2", "name": "另一根", "kind": "liability", "normal_side": "credit"},
+        ], [{"account": "L1", "debit": "100.00"}, {"account": "L2", "credit": "40.00"},
+            {"account": "R2", "credit": "60.00"}])
+        result = read_general_ledger(self.owner, book.pk)
+        rows = {row["code"]: row for row in result["accounts"]}
+        # 汇总期初由净额 60.00 拆分，不得直接累加子级借贷拆分（100/40）。
+        assert rows["A"]["aggregate"]["opening"] == {
+            "debit": "60.00", "credit": "0.00", "net": "60.00", "side": "debit"}
+        assert rows["A"]["aggregate"]["closing"]["debit"] == "60.00"
+        assert rows["R2"]["aggregate"]["opening"]["credit"] == "60.00"
+        assert result["closure"]["root_aggregate_net_sum"] == "0.00"
+
+    def test_cent_and_large_amounts_exact(self):
+        book = chart_case(self.owner, "GL-BIG", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [])
+        make_voucher(book, "DZ-B1", 10, [("1002", "0.01", None), ("1002", "0.02", None),
+                                         ("4001", None, "0.03")])
+        make_voucher(book, "DZ-B2", 20, [("1002", "999999999.99", None),
+                                         ("4001", None, "999999999.99")])
+        make_voucher(book, "DZ-B3", 21, [("1002", "999999999.99", None),
+                                         ("4001", None, "999999999.99")])
+        rows = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        assert rows["1002"]["direct"]["period"]["debit"] == "2000000000.01"
+        assert rows["4001"]["direct"]["period"]["credit"] == "2000000000.01"
+        assert rows["1002"]["aggregate"]["closing"]["debit"] == "2000000000.01"
+
+    def test_every_node_identity_holds(self):
+        book = main_book_with_vouchers(self.owner, "GL-ID")
+        result = read_general_ledger(self.owner, book.pk, start_date="2026-12-10")
+        for row in result["accounts"]:
+            for block in (row["direct"], row["aggregate"]):
+                assert (C(block["range_opening"]["net"]) + C(block["period"]["debit"])
+                        - C(block["period"]["credit"]) == C(block["closing"]["net"])), row["code"]
+
+
+class NoDoubleCountingTests(TestCase):
+    """C 组：单次消费、仅祖先链变化、父级期初不分摊。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_nodup_teacher")
+
+    def test_leaf_change_only_affects_its_ancestors(self):
+        book = main_book_with_vouchers(self.owner, "GL-NODUP")
+        before = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        DynamicVoucherLine.objects.filter(voucher__book=book, voucher__number="DZ-001",
+                                          account_code="1002").update(debit=Decimal("150.00"))
+        DynamicVoucherLine.objects.filter(voucher__book=book, voucher__number="DZ-001",
+                                          account_code="4001").update(credit=Decimal("150.00"))
+        after = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        changed = {code for code in before if before[code] != after[code]}
+        assert changed == {"1002", "1001", "1000", "4001", "4000"}
+        assert before["2000"] == after["2000"] and before["2202"] == after["2202"]
+        assert after["1000"]["aggregate"]["closing"]["debit"] == "290.00"
+
+    def test_parent_opening_not_allocated_to_children(self):
+        book = chart_case(self.owner, "GL-ALLOC", [
+            {"code": "A", "name": "根", "kind": "asset", "normal_side": "debit"},
+            {"code": "P", "name": "中间", "kind": "asset", "normal_side": "debit",
+             "parent_code": "A"},
+            {"code": "L", "name": "末级", "kind": "asset", "normal_side": "debit",
+             "parent_code": "P"},
+            {"code": "R2", "name": "另一根", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "P", "debit": "30.00"}, {"account": "L", "credit": "10.00"},
+            {"account": "R2", "credit": "20.00"}])
+        rows = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        assert rows["L"]["aggregate"] == rows["L"]["direct"]
+
+    def test_single_consumption_counts(self):
+        book = main_book_with_vouchers(self.owner, "GL-COUNT")
+        context, _resolved, _counts, direct, _consumed = _direct_book_state(
+            self.owner, book.pk)
+        aggregate, processed, depths, contributions = _calculate_aggregate_accounts(
+            context, direct)
+        assert processed == len(context.chart[0]) == 7
+        assert contributions == {"1000": 1, "1001": 1, "2000": 1, "4000": 1}
+        assert sum(contributions.values()) == 4
+        assert set(aggregate) == set(context.chart[0]) and len(depths) == 7
+
+
+class GeneralLedgerContractTests(TestCase):
+    """D 组：字段/类型/排序/全零保留/严格序列化/SQL 与只读。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_contract_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "GLC")
+
+    def test_full_contract_types_and_deterministic_order(self):
+        result = read_general_ledger(self.owner, self.book.pk)
+        assert list(result["book"]) == ["id", "period"]
+        assert list(result["book"]["period"]) == ["start", "end"]
+        assert list(result["range"]) == ["start", "end", "defaulted"]
+        expected_account_keys = ["code", "name", "kind", "kind_label", "normal_side",
+                                 "normal_side_label", "parent_code", "depth", "postable",
+                                 "direct", "aggregate"]
+        blocks = ["opening", "range_opening", "period", "closing"]
+        for row in result["accounts"]:
+            assert list(row) == expected_account_keys
+            assert row["kind_label"] and row["normal_side_label"]
+            assert list(row["direct"]) == blocks and list(row["aggregate"]) == blocks
+            assert list(row["direct"]["opening"]) == ["debit", "credit", "net", "side"]
+            assert list(row["direct"]["range_opening"]) == ["net", "side", "amount"]
+            assert list(row["direct"]["period"]) == ["debit", "credit"]
+            assert list(row["direct"]["closing"]) == ["net", "side", "debit", "credit"]
+            assert isinstance(row["depth"], int) and isinstance(row["postable"], bool)
+        codes = [row["code"] for row in result["accounts"]]
+        assert codes == sorted(codes)
+        assert result["book"]["id"] == str(self.book.pk)
+        assert result["range"]["start"] == "2026-12-01"
+
+    def test_zero_account_rows_are_retained(self):
+        book = chart_case(self.owner, "GL-ZERO", [
+            {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit"},
+            {"code": "6602", "name": "管理费用", "kind": "expense", "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "1002", "debit": "10.00"}, {"account": "4001", "credit": "10.00"}])
+        rows = {row["code"]: row for row in read_general_ledger(self.owner, book.pk)["accounts"]}
+        zero = rows["6602"]
+        assert zero["direct"]["closing"]["net"] == "0.00"
+        assert zero["aggregate"]["period"] == {"debit": "0.00", "credit": "0.00"}
+        assert zero["postable"] is True
+
+    def test_strict_serialization_rejects_non_native_types(self):
+        result = read_general_ledger(self.owner, self.book.pk)
+        text = strict_response_body(result).decode("utf-8")
+        assert json.loads(text) == result
+        with self.assertRaises(TypeError):
+            strict_response_body({"value": date(2026, 12, 1)})
+        with self.assertRaises(TypeError):
+            strict_response_body({"value": Decimal("1.00")})
+
+    def test_repeated_reads_are_identical(self):
+        first = read_general_ledger(self.owner, self.book.pk)
+        second = read_general_ledger(self.owner, self.book.pk)
+        assert first == second
+
+    def test_four_selects_and_no_writes(self):
+        with CaptureQueriesContext(connection) as ctx:
+            read_general_ledger(self.owner, self.book.pk)
+        statements = [query["sql"].strip().upper() for query in ctx.captured_queries]
+        selects = [sql for sql in statements if sql.startswith("SELECT")]
+        writes = [sql for sql in statements if sql.split()[0] in ("INSERT", "UPDATE", "DELETE")]
+        assert len(selects) == 4, [sql[:80] for sql in selects]
+        assert writes == []
+
+
+class HierarchyClosureGuardTests(TestCase):
+    """E 组：层级闭合注入、单次消费、金额溢出及响应容量。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_agg_guard_teacher")
+
+    def setUp(self):
+        self.book = main_book_with_vouchers(self.owner, "GLAG")
+        self.context, self.resolved, self.counts, self.direct, _consumed = _direct_book_state(
+            self.owner, self.book.pk)
+        (self.aggregate, self.processed, self.depths,
+         self.contributions) = _calculate_aggregate_accounts(self.context, self.direct)
+
+    def assert_inconsistent(self, aggregate=None, processed=None, contributions=None,
+                            expected=None):
+        with self.assertRaises(ValidationError) as caught:
+            _verify_aggregate_closure(
+                self.context, self.direct,
+                self.aggregate if aggregate is None else aggregate,
+                self.processed if processed is None else processed,
+                self.contributions if contributions is None else contributions,
+                self.depths)
+        field, code, params = error_of(caught.exception)
+        assert (field, code) == ("book", "ledger_internal_inconsistency")
+        assert params["scope"] == "aggregation"
+        assert params["check"] in params["failed_checks"]
+        if expected:
+            assert expected in params["failed_checks"]
+        return params
+
+    def test_tampered_node_aggregate(self):
+        aggregate = copy.deepcopy(self.aggregate)
+        aggregate["1002"]["closing_net"] += 1
+        params = self.assert_inconsistent(aggregate, expected="node_aggregate")
+        assert params.get("account") == "1002"
+
+    def test_tampered_root_period(self):
+        aggregate = copy.deepcopy(self.aggregate)
+        aggregate["1000"]["period_debit"] += 1
+        self.assert_inconsistent(aggregate, expected="root_period_debit")
+
+    def test_tampered_root_opening(self):
+        aggregate = copy.deepcopy(self.aggregate)
+        aggregate["2000"]["opening_net"] += 1
+        self.assert_inconsistent(aggregate, expected="root_opening_balance")
+
+    def test_incomplete_processing(self):
+        self.assert_inconsistent(processed=self.processed - 1, expected="node_processing")
+
+    def test_contribution_miscount(self):
+        contributions = dict(self.contributions)
+        contributions["1000"] = 2
+        self.assert_inconsistent(contributions=contributions, expected="single_contribution")
+
+    def test_overflow_rejected_not_truncated(self):
+        direct = copy.deepcopy(self.direct)
+        direct["1002"]["closing_net"] = MAX_LEDGER_CENTS + 1
+        with self.assertRaises(ValidationError) as caught:
+            _general_ledger_accounts(self.context, direct, self.aggregate, self.depths)
+        field, code, params = error_of(caught.exception)
+        assert (field, code) == ("book", "ledger_overflow")
+        assert params["limit"] == MAX_LEDGER_CENTS
+        assert params["actual"] == MAX_LEDGER_CENTS + 1
+        assert serialize_cents(MAX_LEDGER_CENTS) == money(MAX_LEDGER_CENTS)
+
+    def test_response_capacity_equal_accepted_and_one_byte_over_rejected(self):
+        result = read_general_ledger(self.owner, self.book.pk)
+        actual = len(strict_response_body(result))
+        assert actual == len(strict_response_body(result))
+        with patch("teaching.dynamic_ledgers.MAX_GL_RESPONSE_BYTES", actual):
+            assert read_general_ledger(self.owner, self.book.pk) == result
+        with patch("teaching.dynamic_ledgers.MAX_GL_RESPONSE_BYTES", actual - 1):
+            with self.assertRaises(ValidationError) as caught:
+                read_general_ledger(self.owner, self.book.pk)
+        _, code, params = error_of(caught.exception)
+        assert code == "ledger_capacity_exceeded"
+        assert params["scope"] == "response"
+        assert params["limit"] == actual - 1 and params["actual"] == actual
+        assert params["end"] == "2026-12-31" and params["truncated"] is False
+        assert params["label"] == "响应体"
+        assert MAX_GL_RESPONSE_BYTES == 8 * 1024 * 1024
+
+    def test_multibyte_names_and_json_escaping(self):
+        book = chart_case(self.owner, "GL-UTF8", [
+            {"code": "1002", "name": "银行\"存款\"\\测试", "kind": "asset",
+             "normal_side": "debit"},
+            {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit"},
+        ], [{"account": "1002", "debit": "1.00"}, {"account": "4001", "credit": "1.00"}])
+        result = read_general_ledger(self.owner, book.pk)
+        body = strict_response_body(result)
+        text = body.decode("utf-8")
+        assert "银行" in text and "\\u94f6" not in text
+        assert json.loads(text) == result
+        assert len(body) == len(text.encode("utf-8"))
+
+
+class PermissionAndLifecycleTests(TestCase):
+    """F 组：权限隔离、ready 修改、退回、重提与账套隔离。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("gl_life_teacher")
+        cls.other = teacher("gl_life_other")
+        cls.student = get_user_model().objects.create_user("gl_life_student", is_staff=True)
+
+    def setUp(self):
+        self.resource, self.source = source_case(self.owner, "GL-LIFE")
+        self.book = new_book(self.owner, self.resource)
+        self.debit = self.source.accounts[0]["code"]
+        self.credit = self.source.accounts[1]["code"]
+
+    def _rows(self, result):
+        return {row["code"]: row for row in result["accounts"]}
+
+    def test_permissions_cover_student_other_teacher_and_anonymous(self):
+        for actor in (self.other, self.student, AnonymousUser()):
+            with self.assertRaises(PermissionDenied):
+                read_general_ledger(actor, self.book.pk)
+        with self.assertRaises(PermissionDenied):
+            read_general_ledger(self.owner, uuid4())
+
+    def test_ready_update_reopen_and_resubmit(self):
+        created = create_voucher(self.owner, self.book.pk, uuid4(),
+                                 payload_for(self.source), ready=True)
+        rows = self._rows(read_general_ledger(self.owner, self.book.pk))
+        assert rows[self.debit]["direct"]["period"]["debit"] == "0.30"
+        assert rows[self.credit]["direct"]["period"]["credit"] == "0.30"
+        changed = payload_for(self.source, memo="修改后", lines=[
+            {"account": self.debit, "debit": "1.00"},
+            {"account": self.credit, "credit": "1.00"}])
+        updated = update_voucher(self.owner, self.book.pk, created["id"],
+                                 created["revision"], changed, ready=True)
+        result = read_general_ledger(self.owner, self.book.pk)
+        assert self._rows(result)[self.debit]["direct"]["period"]["debit"] == "1.00"
+        assert result["counts"]["vouchers"] == 1
+        reopened = reopen_voucher(self.owner, self.book.pk, created["id"],
+                                  updated["revision"])
+        result = read_general_ledger(self.owner, self.book.pk)
+        assert self._rows(result)[self.debit]["direct"]["period"]["debit"] == "0.00"
+        assert result["counts"]["vouchers"] == 0
+        update_voucher(self.owner, self.book.pk, created["id"], reopened["revision"],
+                       changed, ready=True)
+        result = read_general_ledger(self.owner, self.book.pk)
+        assert self._rows(result)[self.debit]["direct"]["period"]["debit"] == "1.00"
+        assert result["counts"]["vouchers"] == 1
+
+    def test_same_account_codes_are_isolated_per_book(self):
+        second = new_book(self.owner, self.resource)
+        create_voucher(self.owner, self.book.pk, uuid4(), payload_for(self.source), ready=True)
+        first_rows = self._rows(read_general_ledger(self.owner, self.book.pk))
+        second_rows = self._rows(read_general_ledger(self.owner, second.pk))
+        assert first_rows[self.debit]["direct"]["period"]["debit"] == "0.30"
+        assert second_rows[self.debit]["direct"]["period"]["debit"] == "0.00"
+
+
+class GeneralLedgerConcurrencyTests(TransactionTestCase):
+    """J 组最小并发验证：真实凭证修改与总账读取并发时不得跨版本混用。"""
+
+    def test_concurrent_update_never_mixes_versions(self):
+        owner = teacher("gl_conc_teacher")
+        book = main_book_with_vouchers(owner, "GLCONC")
+        voucher = DynamicVoucher.objects.get(book=book, number="DZ-001")
+        snapshot = book.content_snapshot
+        payload = {
+            "number": "DZ-001", "date": "2026-12-05",
+            "business_id": snapshot.transactions[0]["id"], "memo": "并发修改",
+            "document_ids": [snapshot.source_documents[0]["id"]],
+            "lines": [{"account": "1002", "debit": "150.00"},
+                      {"account": "4001", "credit": "150.00"}],
+        }
+        barrier = Barrier(2)
+
+        def writer():
+            close_old_connections()
+            try:
+                actor = get_user_model().objects.get(pk=owner.pk)
+                barrier.wait(timeout=10)
+                update_voucher(actor, book.pk, voucher.pk, 1, payload, ready=True)
+            finally:
+                connection.close()
+
+        def reader():
+            close_old_connections()
+            try:
+                actor = get_user_model().objects.get(pk=owner.pk)
+                barrier.wait(timeout=10)
+                seen = []
+                attempts = 0
+                # 共享缓存 SQLite 在写事务期间会锁表；读取本身不重试，
+                # 这里只重试“观察”动作，避免把锁等待误判为版本混用。
+                while len(seen) < 20 and attempts < 500:
+                    attempts += 1
+                    try:
+                        result = read_general_ledger(actor, book.pk)
+                    except OperationalError:
+                        continue
+                    rows = {row["code"]: row for row in result["accounts"]}
+                    debit = C(rows["1002"]["direct"]["period"]["debit"])
+                    seen.append(debit)
+                    assert rows["1002"]["aggregate"]["period"]["debit"] == \
+                        rows["1002"]["direct"]["period"]["debit"]
+                    assert result["closure"] == {
+                        "opening_balanced": True, "period_balanced": True,
+                        "closing_balanced": True,
+                        "leaf_plus_parent_openings_net": "0.00",
+                        "root_aggregate_net_sum": "0.00"}
+                return seen
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writing = pool.submit(writer)
+            reading = pool.submit(reader)
+            writing.result()
+            seen = reading.result()
+        assert seen, "并发读取未产生结果"
+        assert set(seen) <= {C("100.00"), C("150.00")}, seen

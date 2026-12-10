@@ -66,7 +66,7 @@ raw_lines = {(row["id"], row["line_id"], row["position"], row["account_code"],
 ### F00 开工核查
 
 - I2 三份证据的 SHA256 与任务书一致，证据清单自校验通过。
-- `backup/v021-original-ui-stash` 只存在于 **UI 仓库**（`v030-ui`），指向 `cf7a4a0`；三个父对象 `f1cff9e`（commit）、`147d377`（index）、`2e6ee6f`（untracked）均可达。主仓库无该分支。
+- `backup/v021-original-ui-stash` 在 **`v030-resource-center` 与 `v030-ui` 两个仓库都存在**，两处都指向同一个 stash 提交 `cf7a4a0`（“On master: Preserve original daily UI before V0.2.1 fast-forward”）；三个父对象 `f1cff9e`（原提交）、`147d377`（索引快照）、`2e6ee6f`（未跟踪文件快照）在主仓库中均为可达的 commit 对象，未被回收。
 - 本地中转仓库 `origin` 的 `feature/v0.3.0-resource-center` 为 `12968fa`，是 Gogs `513f170` 的**祖先**（落后 13 个提交、领先 0 个），属预期状态：I1/I2 均未推送 Gogs。
 
 ### F01 补充核查

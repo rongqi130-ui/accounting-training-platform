@@ -206,3 +206,15 @@
 - 归档：[独立验收报告](3B-2A-independent-acceptance.md)、[证据清单副本](3B-2A-evidence-manifest.sha256)、[发布记录](3B-2A-release.md)。产品源码 Blob 与 `fae5f52` 保持一致，`dynamic_ledgers.py` Blob `1962e82`，`test_dynamic_ledgers.py` Blob `7c1243d`。
 - 遗留风险：8 MiB 严格理论上界尚未证明；`default=str` 防御性类型检查；SQLite 之外的数据库兼容性；SQLite 原始存储精度异常检测边界；HTTP 实际响应字节及权限接线；长期并发及正式部署验证；持久化过账、冲销、结账与历史快照。
 - 后续：3B-2B 总账及试算平衡待启动；HTTP 与页面尚未接入；UI-06 待规划；第五次双线整合待启动。工单 #21 保持开放。
+
+## 2026-12-10 · 3B-2B 动态总账及试算平衡正式发布
+
+- 基线与范围：I1 `58f425c`、I2 `373b6cb`、I3 `dbedab4`（树 `9d4ba47`，父 `5583e1f`）通过整体独立验收后正式发布。三家服务入口 `read_account_ledger`、`read_general_ledger`、`read_trial_balance` 共用授权与一致性读取，成功路径保持 4 条业务 SELECT；未接入 HTTP 或页面，未开发财务报表。
+- 产品约束：全科目整数分直接核算；父子科目拓扑汇总并保持严格闭合；试算平衡期初为**查询范围起始余额**（R02），账套原始期初仅保留在总账 `direct.opening`；试算平衡省略六个展示金额全为零的科目并满足 `listed + omitted = total`；父级直接期初不分摊；源身份核对按集合比对原始 JOIN 行与已校验凭证（`voucher_source_identity`、`line_source_identity`），未降级为抽样。
+- 正式容量（首版固化）：`MAX_GL_ACCOUNTS=2000`、`MAX_ACCOUNT_DEPTH=64`、`MAX_GL_RESPONSE_BYTES=8388608`、`MAX_LEDGER_VOUCHERS=2000`、`MAX_LEDGER_LINES=20000`、`MAX_JOIN_ROWS=22000`，`MAX_LEDGER_ENTRIES=5000` 仅作用于明细账。
+- 测试统计：新版全量 **436 项**、旧版（`513f170`）**338 项**、原明细账专项 **134 项**、总账及试算平衡专项 **98 项**；独立核算断言 2981 项、错误注入 16 项、并发用例 11 项，另加本轮双接口并发 12 项。436 已含 98 与 134，不重复累计。明细账兼容对照 27 组。
+- 发布前补核：JOIN 哨兵的凭证分支**可达**（独立复现 `scope=vouchers, actual=20103, truncated=true`），更正开发报告「不可达」结论；`allow_downgrade` 确认已移除且未重新引入，原遗留项转为已解决；重新晋升版本语义改为条件表述并由 12 项双接口并发用例补齐；单行金额上限 `999999999999.99` 元与累计序列化上限 `99999999999999999.99` 元分属不同层级，后者在首版容量下不可被合法数据触发（理论上界为其 0.6 倍）。
+- 补充证据：2000 科目全非零行试算平衡响应 **367 345** 字节、列出 1999、省略 1、六项合计平衡、min 75.6 ms、峰值 8.92 MiB；科目名称表单上限 120 字符而服务层无上限，37 MB/36 MB 样本只能由绕过表单直接写快照产生，登记为 HTTP 接入前必须评估的技术债；`vouchers2000_lines20000` 与 `combo_2000_2000_20000` 使用同一夹具，应视为一个规模证明。
+- 证据核查：I1 22 条、I2 19 条、I3 34 条、独立验收 46 条，合计 **121 条**全部通过；D1-R1 设计证据 14 条全部通过。三份产品/测试 Blob 与 `dbedab4` 一致，其中 `test_dynamic_ledgers.py` 保持 `7c1243d`。
+- 归档：[独立验收报告](3B-2B-independent-acceptance.md)（原样副本）、[证据清单副本](3B-2B-acceptance-manifest.sha256)、[勘误](3B-2B-acceptance-errata.md)、[发布记录](3B-2B-release.md)。历史 `backup/v021-original-ui-stash` 仍指向 `cf7a4a0`，三个父对象 `f1cff9e`/`147d377`/`2e6ee6f` 均可达。
+- 遗留：超长名称与快照容量、合法响应理论上界、源身份核对内存开销、非 SQLite 未验证、SQLite 量化边界、长期并发与生产部署、HTTP 响应字节与权限接线、跨请求不保证全局快照、`0008` 回退删表。后续：HTTP 接入、UI-06、3B-3 财务报表、第五次双线整合均待启动；工单 #21 处理以实际范围为准。

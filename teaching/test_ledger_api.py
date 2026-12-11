@@ -704,9 +704,20 @@ class RedactionTests(TransactionTestCase):
         assert error.code == "internal_error" and error.params is None
         error = api.LedgerApiError(400, "invalid_parameters", fields=injected)
         payload = body_of(api.error_response(error))
-        # fields 属请求参数诊断，允许回显参数名，但不得带入核算金额
+        # 3B-2H-I2 (F01-A): 任意 fields 键被整份丢弃，既不回显键也不 500
         assert payload["error"]["code"] == "invalid_parameters"
         assert payload["error"]["params"] is None
+        assert "fields" not in payload["error"]
+        # 已登记的参数键走固定词表，message 由产品重建
+        registered = api.LedgerApiError(
+            400, "invalid_parameters",
+            fields={"start_date": {"code": "duplicate_parameter",
+                                   "message": "任意用户文案"}})
+        payload = body_of(api.error_response(registered))
+        assert payload["error"]["fields"] == {
+            "start_date": {"code": "duplicate_parameter",
+                           "message": "参数 start_date 重复提供。"}}
+        assert "任意用户文案" not in json.dumps(payload, ensure_ascii=False)
 
     def test_unknown_reason_code_omits_params(self):
         _, response, payload = self._public("ledger_snapshot_damaged",
@@ -737,29 +748,66 @@ class RedactionTests(TransactionTestCase):
             assert body["error"]["params"] == params
 
     def test_serialisation_failure_degrades_to_minimal_body(self):
-        class Opaque:
-            pass
-
+        """投影阶段抛任何异常都必须降级，而不是冒泡成框架 500 页。"""
         error = api.LedgerApiError(422, "ledger_capacity_exceeded",
-                                   params={"scope": "accounts", "limit": Opaque()})
-        response = api.error_response(error)
+                                   params={"scope": "accounts"})
+
+        # 1) as_body 自身抛 TypeError
+        with mock.patch.object(api.LedgerApiError, "as_body",
+                               side_effect=TypeError("boom")):
+            response = api.error_response(error)
         payload = body_of(response)
         assert response.status_code == 500
         assert payload["error"]["code"] == "internal_error"
         assert payload["error"]["params"] is None
-        assert "Opaque" not in response.content.decode("utf-8")
+        assert "boom" not in response.content.decode("utf-8")
+
+        # 2) as_body 返回不可 JSON 化的结构（非 TypeError，走同一降级）
+        with mock.patch.object(api.LedgerApiError, "as_body",
+                               side_effect=RuntimeError("unexpected")):
+            response = api.error_response(error)
+        assert response.status_code == 500
+        assert body_of(response)["error"]["code"] == "internal_error"
+
+        # 3) 缓存响应头在降级响应上仍然保留
         assert response["Cache-Control"] == "private, no-store"
         assert "Cookie" in response["Vary"]
 
+        # 4) 直接构造的对象本身也已被投影，不再以 500 收场
+        class Opaque:
+            pass
+
+        projected = api.error_response(api.LedgerApiError(
+            422, "ledger_capacity_exceeded",
+            params={"scope": "accounts", "limit": Opaque()}))
+        assert projected.status_code == 422
+        assert "Opaque" not in projected.content.decode("utf-8")
+
     def test_error_body_ceiling_degrades_to_minimal_body(self):
-        fields = {f"f{i}": {"code": "x", "message": "y" * 400} for i in range(60)}
-        response = api.error_response(
-            api.LedgerApiError(400, "invalid_parameters", fields=fields))
+        """16 KiB 上限分支：用受控替身构造超限 body，验证降级不改用原始字段。"""
+        oversized_body = {"error": {
+            "code": "invalid_parameters",
+            "message": api.MESSAGES["invalid_parameters"],
+            "field": None,
+            "params": None,
+            "fields": {"start_date": {
+                "code": "duplicate_parameter",
+                "message": "参数 start_date 重复提供。" * 700}},
+        }}
+        raw = json.dumps(oversized_body, ensure_ascii=False).encode("utf-8")
+        assert len(raw) > api.MAX_ERROR_BODY_BYTES
+
+        error = api.LedgerApiError(400, "invalid_parameters")
+        with mock.patch.object(api.LedgerApiError, "as_body",
+                               return_value=oversized_body):
+            response = api.error_response(error)
         payload = body_of(response)
         assert response.status_code == 500
         assert payload["error"]["code"] == "internal_error"
         assert payload["error"]["params"] is None
         assert len(response.content) <= api.MAX_ERROR_BODY_BYTES
+        # 降级体不得复用原始超长字段
+        assert "duplicate_parameter" not in response.content.decode("utf-8")
         assert response["Cache-Control"] == "private, no-store"
         assert "Cookie" in response["Vary"]
 
@@ -816,3 +864,127 @@ class BackendGuardTests(TransactionTestCase):
                     api.authorized_context(self.book)
         assert not [q for q in ctx.captured_queries
                     if "teaching_casecontent" in q["sql"]]
+
+
+class FieldAllowlistTests(TransactionTestCase):
+    """R2A-F01-A: `field` / `fields` are a closed vocabulary (3B-2H-I2).
+
+    3B-2H-I1-R2-A §3.6 showed `field` and `fields` echoed whatever the service
+    (or a caller-built `LedgerApiError`) put there. These cases pin the closing
+    of that path for both `from_validation_error` and direct construction.
+    """
+
+    def _body(self, error):
+        response = api.error_response(error)
+        return response, body_of(response)
+
+    def test_public_field_vocabulary(self):
+        assert api.PUBLIC_FIELD_NAMES == frozenset(
+            {"book", "account_code", "start_date", "end_date", "parameters"})
+        for name in api.PUBLIC_FIELD_NAMES:
+            assert api.public_field(name) == name
+
+    def test_dangerous_field_becomes_null(self):
+        payloads = ["/srv/app/teaching/models.py", "../../etc/passwd",
+                    "<script>alert(1)</script>", "a" * 4000,
+                    "SELECT * FROM teaching_casecontent", "\ud800",
+                    "Book", "BOOK", "book ", ""]
+        for name in payloads:
+            exc = ValidationError({name: ValidationError("x", code="ledger_overflow")})
+            error = api.from_validation_error(exc)
+            response, body = self._body(error)
+            assert body["error"]["field"] is None, name
+            text = response.content.decode("utf-8", "replace")
+            assert name not in text or name == ""
+
+    def test_real_service_fields_survive(self):
+        cases = [
+            ("book", "ledger_snapshot_damaged", {"reason": "科目表不是列表。"}, 500),
+            ("book", "ledger_capacity_exceeded",
+             {"scope": "accounts", "limit": 2000, "actual": 2001, "end": None,
+              "truncated": False, "label": "科目数量"}, 422),
+            ("account_code", "account_not_found", None, 400),
+            ("account_code", "account_not_postable", None, 422),
+            ("start_date", "date_invalid", {"field": "start_date"}, 400),
+            ("end_date", "date_range_invalid",
+             {"start_date": "2026-12-31", "end_date": "2026-12-01"}, 400),
+        ]
+        for field, code, params, status in cases:
+            exc = ValidationError({field: ValidationError("x", code=code,
+                                                          params=params)})
+            response, body = self._body(api.from_validation_error(exc))
+            assert response.status_code == status, (code, response.status_code)
+            assert body["error"]["field"] == field, (code, body["error"]["field"])
+
+    def test_nested_fields_arbitrary_keys_dropped(self):
+        error = api.LedgerApiError(400, "invalid_parameters", fields={
+            "arbitrary_key": {"code": "duplicate_parameter", "message": "x"},
+            "<script>": {"code": "value_too_long", "message": "y"},
+            "start_date": {"code": "unknown_kind", "message": "z"},
+            "end_date": {"code": "duplicate_parameter", "message": "用户文案" * 200},
+        })
+        response, body = self._body(error)
+        assert response.status_code == 400
+        assert body["error"]["fields"] == {
+            "end_date": {"code": "duplicate_parameter",
+                         "message": "参数 end_date 重复提供。"}}
+        text = response.content.decode("utf-8")
+        for marker in ("arbitrary_key", "<script>", "unknown_kind", "用户文案"):
+            assert marker not in text
+
+    def test_nested_fields_rejects_non_dict(self):
+        for bad in ({"start_date": "x"}, {"start_date": ["a"]},
+                    {"start_date": {"code": ["x"]}}, {"start_date": None}, "text",
+                    ["a"], None):
+            error = api.LedgerApiError(400, "invalid_parameters", fields=bad)
+            response, body = self._body(error)
+            assert response.status_code == 400
+            assert "fields" not in body["error"]
+
+    def test_500_never_publishes_fields(self):
+        for code in ("ledger_snapshot_damaged", "ledger_damaged_voucher",
+                     "ledger_unbalanced_voucher", "ledger_overflow",
+                     "ledger_internal_inconsistency", "internal_error"):
+            error = api.LedgerApiError(500, code, fields={
+                "start_date": {"code": "duplicate_parameter", "message": "x"}})
+            response, body = self._body(error)
+            assert response.status_code == 500
+            assert "fields" not in body["error"], code
+
+    def test_direct_construction_is_projected(self):
+        error = api.LedgerApiError(
+            422, "ledger_capacity_exceeded", field="/etc/passwd",
+            params={"scope": "accounts", "limit": 2000, "actual": 2001,
+                    "path": "/etc/passwd", "sql": "SELECT 1"},
+            fields={"k": {"code": "duplicate_parameter", "message": "m"}})
+        response, body = self._body(error)
+        assert response.status_code == 422
+        assert body["error"]["field"] is None
+        assert body["error"]["params"] == {"scope": "accounts", "limit": 2000,
+                                           "actual": 2001}
+        text = response.content.decode("utf-8")
+        for marker in ("/etc/passwd", "SELECT 1"):
+            assert marker not in text
+
+    def test_unknown_code_and_status_are_normalised(self):
+        response, body = self._body(api.LedgerApiError(200, "no_such_code"))
+        assert response.status_code == 500
+        assert body["error"]["code"] == "internal_error"
+        assert body["error"]["message"] == api.MESSAGES["internal_error"]
+        # 已登记的错误码使用登记状态，调用方无法伪造 200
+        response, body = self._body(api.LedgerApiError(200, "ledger_capacity_exceeded",
+                                                        params={"scope": "accounts"}))
+        assert response.status_code == 422
+
+    def test_approved_reason_codes_and_position_preserved(self):
+        exc = ValidationError({"book": ValidationError(
+            "x", code="ledger_damaged_voucher",
+            params={"reason": "分录行数超过 30 行上限。", "position": 31,
+                    "limit": 30, "actual": 12, "voucher": "0" * 32})})
+        response, body = self._body(api.from_validation_error(exc))
+        assert response.status_code == 500
+        params = body["error"]["params"]
+        assert params["position"] == 31 and params["limit"] == 30
+        assert params["actual"] == 12
+        assert "voucher" not in params
+        assert "0" * 32 not in response.content.decode("utf-8")

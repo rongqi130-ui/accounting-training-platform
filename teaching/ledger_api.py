@@ -151,6 +151,69 @@ NO_PUBLIC_PARAMS = frozenset({"ledger_unbalanced_voucher", "ledger_overflow",
 # Anything not listed here is dropped before serialisation (F01).
 MINIMAL_DIAGNOSTIC_CODES = frozenset({"ledger_snapshot_damaged", "ledger_damaged_voucher"})
 
+# ---------------------------------------------------------------- field allowlist
+#
+# 3B-2H-I2 (F01-A): the `field` key is part of the public contract, so it must be
+# drawn from a closed vocabulary instead of echoing whatever the service (or a
+# caller-built `LedgerApiError`) put there. The set below is every field name the
+# three ledger services actually raise: `dynamic_ledgers.error(...)` only uses
+# `book`, `account_code`, `start_date` and `end_date` (verified by grep over the
+# module), and the request-parameter guards additionally use `fields` per-key
+# names from `KNOWN_PARAMS`. Anything else becomes `None` rather than being
+# reflected — that closes the path/SQL/HTML/long-string echo reported in
+# 3B-2H-I1-R2-A §3.6.
+PUBLIC_FIELD_NAMES = frozenset({
+    "book",          # whole-book scope: capacity, damage, closure, voucher faults
+    "account_code",  # account-ledger target
+    "start_date",
+    "end_date",
+    "parameters",    # request-level guard failures carry no per-field detail
+})
+
+# Per-key names a request-parameter error may name inside `fields`. These are the
+# only keys the guards ever inspect; a caller-supplied key is dropped.
+PUBLIC_FIELDS_KEYS = frozenset(KNOWN_PARAMS)
+
+# Fixed code/message pairs a nested `fields` entry may carry. The nested text is
+# product-authored, so a closed table prevents an injected sentence from
+# reaching the client.
+PUBLIC_FIELDS_DETAIL = {
+    "duplicate_parameter": "参数 {name} 重复提供。",
+    "value_too_long": "参数 {name} 超出长度上限。",
+}
+
+
+def public_field(field):
+    """Map a service field key to the public vocabulary, or `None`."""
+    if isinstance(field, str) and field in PUBLIC_FIELD_NAMES:
+        return field
+    return None
+
+
+def sanitize_fields(fields):
+    """Closed projection of the nested `fields` diagnostic.
+
+    Only registered parameter keys survive, only for the two registered detail
+    kinds, and the message is rebuilt from the fixed table rather than copied —
+    so neither an arbitrary key, an arbitrary value nor an arbitrary sentence
+    can be echoed.
+    """
+    if not isinstance(fields, dict):
+        return None
+    clean = {}
+    for name in PUBLIC_FIELDS_KEYS:
+        if name not in fields:
+            continue
+        detail = fields[name]
+        if not isinstance(detail, dict):
+            continue
+        kind = detail.get("code")
+        template = PUBLIC_FIELDS_DETAIL.get(kind) if isinstance(kind, str) else None
+        if template is None:
+            continue
+        clean[name] = {"code": kind, "message": template.format(name=name)}
+    return clean or None
+
 _DATE_LENGTH = 10
 # Exact fragments, checked in order. The tail of the table covers the
 # account-name rule: `ledger_guards` renders those reasons as
@@ -183,7 +246,14 @@ _PUBLIC_REASON_BY_FRAGMENT = {
 
 
 class LedgerApiError(Exception):
-    """A structured refusal ready to be serialised as the public error body."""
+    """A structured refusal ready to be serialised as the public error body.
+
+    3B-2H-I2 (F01-A): `as_body()` applies the public projection itself, so a
+    directly constructed `LedgerApiError(status, code, field=..., params=...,
+    fields=...)` cannot bypass the filters that `from_validation_error` applies.
+    The stored attributes keep whatever the caller passed (tests and internal
+    callers may need it); only the serialised body is projected.
+    """
 
     def __init__(self, status, code, *, field=None, params=None, fields=None,
                  headers=None):
@@ -195,15 +265,46 @@ class LedgerApiError(Exception):
         self.fields = fields
         self.headers = headers or {}
 
+    @property
+    def public_code(self):
+        """The code actually published.
+
+        A code that is not registered at all collapses to `internal_error`.
+        `internal_error` and the four guard-level codes (`not_authenticated`,
+        `book_not_found`, `method_not_allowed`, `invalid_parameters`) are
+        registered in `MESSAGES`; the first three are raised by the view layer
+        rather than by a service error, so they have no `ERROR_STATUS` entry.
+        """
+        if self.code in MESSAGES:
+            return self.code
+        return "internal_error"
+
     def as_body(self):
+        code = self.public_code
+        status = self.status
+        if code == "internal_error" and status < 500:
+            # An unregistered code must never publish as a 4xx success-looking
+            # refusal; it degrades to the fixed internal error contract.
+            status = 500
+        elif code != "internal_error" and code in ERROR_STATUS:
+            # A registered code always uses its registered status, so a caller
+            # cannot pair `ledger_capacity_exceeded` with 200.
+            status = ERROR_STATUS[code][0]
+        field = public_field(self.field)
+        # 500-class bodies are code + fixed message + field only.
+        if status >= 500 and code not in MINIMAL_DIAGNOSTIC_CODES:
+            params = None
+        else:
+            params = sanitize_params(code, self.params)
+        fields = sanitize_fields(self.fields) if status < 500 else None
         error = {
-            "code": self.code,
-            "message": MESSAGES.get(self.code, MESSAGES["internal_error"]),
-            "field": self.field,
-            "params": self.params,
+            "code": code,
+            "message": MESSAGES.get(code, MESSAGES["internal_error"]),
+            "field": field,
+            "params": params,
         }
-        if self.fields:
-            error["fields"] = self.fields
+        if fields:
+            error["fields"] = fields
         return {"error": error}
 
 
@@ -333,7 +434,8 @@ def from_validation_error(exc):
     if status >= 500 and public_code not in MINIMAL_DIAGNOSTIC_CODES:
         # Belt-and-braces: a 500 body is code + fixed message + field only.
         params = None
-    return LedgerApiError(status, public_code, field=field, params=params)
+    return LedgerApiError(status, public_code, field=public_field(field),
+                          params=params)
 
 
 # ---------------------------------------------------------------- responses
@@ -353,29 +455,52 @@ def error_response(error):
     `internal_error` body. The same minimal body is used when the 16 KiB
     ceiling is exceeded, so a degraded response never re-uses the unsafe
     original payload.
+
+    3B-2H-I2 (F01-A): this is the last line of the public projection. The status
+    is taken from the projected body's code (not from `error.status`), so a
+    caller-constructed error cannot publish a mismatched status, and any failure
+    while building the body — including an unexpected exception type — degrades
+    to the fixed minimal response instead of escaping as a framework 500 page.
     """
     try:
-        body = json.dumps(error.as_body(), ensure_ascii=False, allow_nan=False,
+        body_dict = error.as_body()
+        body = json.dumps(body_dict, ensure_ascii=False, allow_nan=False,
                           separators=(",", ":")).encode("utf-8")
-    except (TypeError, ValueError):
+    except Exception:  # noqa: BLE001 - any projection failure means "degrade"
         return _minimal_error_response()
     if len(body) > MAX_ERROR_BODY_BYTES:
         return _minimal_error_response()
-    response = HttpResponse(body, status=error.status,
+    code = body_dict["error"]["code"]
+    status = error.status
+    if code in ERROR_STATUS:
+        status = ERROR_STATUS[code][0]
+    elif code == "internal_error":
+        status = 500
+    response = HttpResponse(body, status=status,
                             content_type="application/json; charset=utf-8")
     for key, value in error.headers.items():
         response[key] = value
     return _apply_common_headers(response)
 
 
+# The degradation body is a literal: it must not depend on any code that could
+# itself fail (3B-2H-I2 F01-A). Kept in sync with MESSAGES["internal_error"].
+_MINIMAL_ERROR_BODY = (
+    '{"error":{"code":"internal_error","message":"'
+    + MESSAGES["internal_error"]
+    + '","field":null,"params":null}}'
+).encode("utf-8")
+
+
 def _minimal_error_response():
-    """The fixed degradation body: `internal_error`, 500, no params/fields."""
-    body = json.dumps(LedgerApiError(500, "internal_error").as_body(),
-                      ensure_ascii=False, allow_nan=False,
-                      separators=(",", ":")).encode("utf-8")
-    response = HttpResponse(body, status=500,
-                            content_type="application/json; charset=utf-8")
-    return _apply_common_headers(response)
+    """The fixed degradation body: `internal_error`, 500, no params/fields.
+
+    Built from a constant so that no failing projection can re-enter itself.
+    """
+    response = _apply_common_headers(HttpResponse(
+        _MINIMAL_ERROR_BODY, status=500,
+        content_type="application/json; charset=utf-8"))
+    return response
 
 
 def success_response(kind, result):
@@ -419,16 +544,18 @@ def check_query_guards(request, kind):
                   if len(query.getlist(name)) > 1}
     if duplicated:
         raise LedgerApiError(
-            400, "invalid_parameters",
+            400, "invalid_parameters", field="parameters",
             fields={name: {"code": "duplicate_parameter",
-                           "message": f"参数 {name} 重复提供。"} for name in duplicated})
+                           "message": PUBLIC_FIELDS_DETAIL["duplicate_parameter"].format(
+                               name=name)} for name in duplicated})
     for name in KNOWN_PARAMS:
         for value in query.getlist(name):
             if len(value) > MAX_PARAM_VALUE_CHARS:
                 raise LedgerApiError(
-                    400, "invalid_parameters",
+                    400, "invalid_parameters", field="parameters",
                     fields={name: {"code": "value_too_long",
-                                   "message": f"参数 {name} 超出长度上限。"}})
+                                   "message": PUBLIC_FIELDS_DETAIL["value_too_long"].format(
+                                       name=name)}})
     return {name: query.get(name) for name in allowed}
 
 

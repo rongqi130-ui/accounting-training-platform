@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -148,7 +149,16 @@ class ErrorContractTests(TransactionTestCase):
     def test_bool_is_not_an_int(self):
         assert api.sanitize_params("ledger_capacity_exceeded", {"limit": True}) is None
         assert api.sanitize_params("ledger_overflow", {"limit": True}) is None
-        assert api.sanitize_params("ledger_overflow", {"limit": 10}) == {"limit": 10}
+        # 3B-2H-I1-R2 (F01) changed the expectation here on purpose: a 500-class
+        # `ledger_overflow` no longer publishes boundary amounts at all, so the
+        # valid int case is dropped too. The bool-vs-int check itself stays
+        # exercised on the 422 capacity path above.
+        assert api.sanitize_params("ledger_overflow", {"limit": 10}) is None
+        assert api.sanitize_params("ledger_capacity_exceeded",
+                                   {"scope": "accounts", "limit": 2000,
+                                    "actual": 2001}) == {"scope": "accounts",
+                                                          "limit": 2000,
+                                                          "actual": 2001}
 
     def test_scope_and_limit_must_agree(self):
         params = api.sanitize_params("ledger_capacity_exceeded", {
@@ -550,3 +560,259 @@ class InitializationCapacityTests(TransactionTestCase):
         again = initialize_book(self.owner, resource.pk, book.request_key,
                                 draft_revision=resource.revision)
         assert again.pk == book.pk
+
+
+class RedactionTests(TransactionTestCase):
+    """R2-F01: a 500-class error publishes the minimum diagnostic only.
+
+    The service-side `ValidationError` contract is untouched; only the HTTP
+    projection is narrowed. Every case below is asserted on the real
+    `from_validation_error` + `error_response` pair, not on a stub.
+    """
+
+    def setUp(self):
+        self.owner = teacher("api_redact")
+        self.book = chart_case(self.owner, "API-REDACT", TWO_ACCOUNTS, OPENINGS)
+
+    def _public(self, code, params, message="内部细节"):
+        error = api.from_validation_error(
+            ValidationError({"book": ValidationError(message, code=code, params=params)}))
+        response = api.error_response(error)
+        return error, response, body_of(response)
+
+    def _assert_no_amounts(self, text, amounts):
+        for amount in amounts:
+            assert amount not in text, (amount, text)
+
+    def test_unbalanced_voucher_hides_amounts_and_identity(self):
+        """真实不平衡凭证经完整安全路径后不公开借、贷、差额及凭证身份。
+
+        服务层 `create_voucher` 会在写入前拒绝不平凭证，因此这里按
+        `test_dynamic_general.make_voucher` 的方式直接建 ready 凭证，
+        模拟历史遗留/直改库造成的不平衡数据。
+        """
+        from datetime import date
+        from decimal import Decimal
+
+        from .dynamic_ledgers import read_general_ledger
+        from .models import DynamicVoucher, DynamicVoucherLine
+
+        voucher = DynamicVoucher.objects.create(
+            book=self.book, number="YW-007", date=date(2026, 12, 9),
+            business_id=uuid4(), memo="不平凭证",
+            status=DynamicVoucher.Status.READY, revision=1,
+            request_key=uuid4(), creation_fingerprint="0" * 64)
+        DynamicVoucherLine.objects.bulk_create([
+            DynamicVoucherLine(voucher=voucher, position=1, account_code="1002",
+                               debit=Decimal("12345.67")),
+            DynamicVoucherLine(voucher=voucher, position=2, account_code="4001",
+                               credit=Decimal("12000.00")),
+        ])
+        with self.assertRaises(ValidationError) as caught:
+            read_general_ledger(self.owner, self.book.pk)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == "ledger_unbalanced_voucher"
+        # 服务层契约未变：原始 params 仍带核算细节
+        assert inner.params["debit"] == "12345.67"
+        assert inner.params["difference"] == "345.67"
+
+        error = api.from_validation_error(caught.exception)
+        response = api.error_response(error)
+        payload = body_of(response)
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "ledger_unbalanced_voucher"
+        assert payload["error"]["params"] is None
+        text = response.content.decode("utf-8")
+        self._assert_no_amounts(text, ["12345.67", "12000.00", "345.67"])
+        assert str(inner.params["voucher"]) not in text
+        assert set(payload["error"]) == {"code", "message", "field", "params"}
+
+    def test_overflow_hides_boundary_amount(self):
+        from .dynamic_ledgers import MAX_LEDGER_CENTS, serialize_cents
+
+        with self.assertRaises(ValidationError) as caught:
+            serialize_cents(MAX_LEDGER_CENTS + 1)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == "ledger_overflow"
+        error, response, payload = self._public(inner.code, inner.params)
+        assert response.status_code == 500
+        assert payload["error"]["params"] is None
+        text = response.content.decode("utf-8")
+        self._assert_no_amounts(text, [str(MAX_LEDGER_CENTS),
+                                       str(MAX_LEDGER_CENTS + 1)])
+
+    def test_internal_closure_hides_failed_checks(self):
+        _, response, payload = self._public("ledger_internal_inconsistency", {
+            "failed_checks": [{"check": "closing_identity", "expected": 100,
+                               "actual": 101}],
+            "voucher_source_identity": "abc123", "expected": 100, "actual": 101})
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "ledger_internal_inconsistency"
+        assert payload["error"]["params"] is None
+        text = response.content.decode("utf-8")
+        self._assert_no_amounts(text, ["closing_identity", "abc123", "101"])
+
+    def test_raw_text_path_sql_and_free_form_are_not_echoed(self):
+        secrets = ["/srv/app/teaching/models.py", "SELECT * FROM teaching_casecontent",
+                   "Traceback (most recent call last)", "password=hunter2",
+                   "csrfmiddlewaretoken=abc", "sessionid=deadbeef"]
+        for secret in secrets:
+            error, response, payload = self._public("ledger_snapshot_damaged",
+                                                    {"reason": secret}, message=secret)
+            text = response.content.decode("utf-8")
+            assert secret not in text, secret
+            assert payload["error"]["params"] is None
+
+    def test_huge_integers_are_dropped(self):
+        """10^40 与更大整数不得作为 limit/actual 出现在任何公共响应。
+
+        对 422 容量错误，limit/actual 是容量计数而非核算金额，允许公开；
+        但只有与 scope 期望上限一致才保留，两者不符时一并剔除。
+        对 500 类错误，一律剔除。
+        """
+        for huge in (10 ** 40, 10 ** 60):
+            for scope, limit in api.SCOPE_LIMITS.items():
+                _, _, payload = self._public("ledger_capacity_exceeded", {
+                    "scope": scope, "limit": huge, "actual": huge,
+                    "end": None, "truncated": False,
+                    "label": api.SCOPE_LABELS[scope]})
+                params = payload["error"]["params"]
+                # limit/actual 被剔除，其余合法容量诊断保留
+                assert params == {"scope": scope, "end": None, "truncated": False,
+                                  "label": api.SCOPE_LABELS[scope]}
+                text = json.dumps(payload, ensure_ascii=False)
+                assert str(huge) not in text
+                assert str(limit) not in text
+            for code in ("ledger_overflow", "ledger_internal_inconsistency"):
+                _, response, payload = self._public(code, {"limit": huge,
+                                                           "actual": huge})
+                assert payload["error"]["params"] is None
+                assert str(huge) not in response.content.decode("utf-8")
+
+    def test_lone_surrogate_is_structured_and_not_echoed(self):
+        _, response, payload = self._public("ledger_snapshot_damaged",
+                                            {"reason": "A\ud800"},
+                                            message="坏字符 \ud800")
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "ledger_snapshot_damaged"
+        assert payload["error"]["params"] is None
+        assert response.content.decode("utf-8", "replace").count("\ud800") == 0
+
+    def test_arbitrary_field_and_fields_injection(self):
+        injected = {"<script>alert(1)</script>": {"code": "x", "message": "y"}}
+        error = api.from_validation_error(ValidationError("任意文本"))
+        assert error.code == "internal_error" and error.params is None
+        error = api.LedgerApiError(400, "invalid_parameters", fields=injected)
+        payload = body_of(api.error_response(error))
+        # fields 属请求参数诊断，允许回显参数名，但不得带入核算金额
+        assert payload["error"]["code"] == "invalid_parameters"
+        assert payload["error"]["params"] is None
+
+    def test_unknown_reason_code_omits_params(self):
+        _, response, payload = self._public("ledger_snapshot_damaged",
+                                            {"reason": "某个未登记的内部原因"})
+        assert payload["error"]["code"] == "ledger_snapshot_damaged"
+        assert payload["error"]["params"] is None
+        assert response.status_code == 500
+
+    def test_approved_reason_codes_still_published(self):
+        for reason, expected in (
+                ("快照在读取期间被替换（replaced_between_reads）。",
+                 "replaced_between_reads"),
+                ("科目名称无效：too_many_chars。", "too_many_chars"),
+                ("科目表不是列表。", "not_a_list")):
+            _, _, payload = self._public("ledger_snapshot_damaged", {"reason": reason})
+            assert payload["error"]["params"] == {"reason_code": expected}
+
+    def test_capacity_422_keeps_all_fields(self):
+        for scope, limit in api.SCOPE_LIMITS.items():
+            params = {"scope": scope, "limit": limit, "actual": limit + 1,
+                      "end": "2026-12-31", "truncated": True,
+                      "label": api.SCOPE_LABELS[scope]}
+            error = api.from_validation_error(ValidationError({"book": ValidationError(
+                "x", code="ledger_capacity_exceeded", params=params)}))
+            response = api.error_response(error)
+            assert response.status_code == 422
+            body = body_of(response)
+            assert body["error"]["params"] == params
+
+    def test_serialisation_failure_degrades_to_minimal_body(self):
+        class Opaque:
+            pass
+
+        error = api.LedgerApiError(422, "ledger_capacity_exceeded",
+                                   params={"scope": "accounts", "limit": Opaque()})
+        response = api.error_response(error)
+        payload = body_of(response)
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "internal_error"
+        assert payload["error"]["params"] is None
+        assert "Opaque" not in response.content.decode("utf-8")
+        assert response["Cache-Control"] == "private, no-store"
+        assert "Cookie" in response["Vary"]
+
+    def test_error_body_ceiling_degrades_to_minimal_body(self):
+        fields = {f"f{i}": {"code": "x", "message": "y" * 400} for i in range(60)}
+        response = api.error_response(
+            api.LedgerApiError(400, "invalid_parameters", fields=fields))
+        payload = body_of(response)
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "internal_error"
+        assert payload["error"]["params"] is None
+        assert len(response.content) <= api.MAX_ERROR_BODY_BYTES
+        assert response["Cache-Control"] == "private, no-store"
+        assert "Cookie" in response["Vary"]
+
+
+class BackendGuardTests(TransactionTestCase):
+    """R2-F02: an unsupported database backend is refused before any SQL."""
+
+    def setUp(self):
+        self.owner = teacher("api_vendor")
+        self.book = chart_case(self.owner, "API-VENDOR", TWO_ACCOUNTS, OPENINGS)
+
+    def test_sqlite_read_still_works(self):
+        snapshot = api.read_snapshot_guarded(self.book)
+        assert len(snapshot.accounts) == len(TWO_ACCOUNTS)
+        assert api.SUPPORTED_VENDORS == frozenset({"sqlite"})
+
+    def test_non_sqlite_vendor_is_refused_with_zero_snapshot_sql(self):
+        class VendorProxy:
+            vendor = "postgresql"
+
+            def __getattr__(self, name):
+                return getattr(connection, name)
+
+        with CaptureQueriesContext(connection) as ctx:
+            with mock.patch.object(api, "connection", VendorProxy()):
+                with self.assertRaises(ValidationError) as caught:
+                    api.read_snapshot_guarded(self.book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == api.UNSUPPORTED_BACKEND_CODE
+        assert inner.params is None
+        assert ctx.captured_queries == []
+
+        response = api.error_response(api.from_validation_error(caught.exception))
+        payload = body_of(response)
+        assert response.status_code == 500
+        assert payload["error"]["code"] == "internal_error"
+        assert payload["error"]["params"] is None
+        text = response.content.decode("utf-8")
+        for marker in ("postgresql", "length(CAST", "teaching_casecontent",
+                       "psycopg", "Traceback"):
+            assert marker not in text
+
+    def test_vendor_refusal_does_not_fall_back_to_orm(self):
+        """拒绝后不得有任何 ORM 快照读取（无容量保护的路径）。"""
+        class VendorProxy:
+            vendor = "mysql"
+
+            def __getattr__(self, name):
+                return getattr(connection, name)
+
+        with CaptureQueriesContext(connection) as ctx:
+            with mock.patch.object(api, "connection", VendorProxy()):
+                with self.assertRaises(ValidationError):
+                    api.authorized_context(self.book)
+        assert not [q for q in ctx.captured_queries
+                    if "teaching_casecontent" in q["sql"]]

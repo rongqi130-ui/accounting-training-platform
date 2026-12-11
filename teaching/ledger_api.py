@@ -24,8 +24,14 @@ from django.utils.cache import patch_vary_headers
 from . import dynamic_ledgers as ledgers
 from .ledger_guards import (
     MAX_ACCOUNTS_STORAGE_BYTES, MAX_ERROR_BODY_BYTES, MAX_SNAPSHOT_STORAGE_BYTES,
-    REASON_CODES, SNAPSHOT_FIELDS, check_snapshot_storage,
+    NAME_REASON_CODES, REASON_CODES, SNAPSHOT_FIELDS, check_snapshot_storage,
 )
+
+# The account-name rule reports its own vocabulary (`NAME_REASON_CODES`) through
+# the same `ledger_snapshot_damaged` code, so the public whitelist is the union.
+# R2-F01: `blank` / `invalid_unicode` / `too_many_chars` / `too_many_bytes` are
+# approved, stable, non-sensitive identifiers and must stay publishable.
+PUBLIC_REASON_CODES = frozenset(REASON_CODES) | frozenset(NAME_REASON_CODES)
 
 # ---------------------------------------------------------------- constants
 
@@ -105,6 +111,12 @@ ERROR_STATUS = {
 
 # Public `params` whitelist with strict types (F08). `int` means an exact int:
 # a bool is rejected rather than accepted as 1.
+#
+# 3B-2H-I1-R2 (F01): a 500-class error publishes the minimum diagnostic only.
+# `ledger_unbalanced_voucher` therefore exposes no amount, no difference and no
+# voucher identity, and `ledger_overflow` exposes no boundary amount. The two
+# capacity-ish codes below are the ones whose numbers are *counts* (bytes, rows,
+# accounts, entries), not accounting amounts, so they keep `limit`/`actual`.
 PARAM_SCHEMA = {
     "ledger_capacity_exceeded": {
         "scope": ("str", set(SCOPE_LIMITS)),
@@ -120,24 +132,31 @@ PARAM_SCHEMA = {
         "period_start": ("date", None),
         "period_end": ("date", None),
     },
-    "ledger_snapshot_damaged": {"reason_code": ("str", REASON_CODES)},
+    "ledger_snapshot_damaged": {"reason_code": ("str", PUBLIC_REASON_CODES)},
     "ledger_damaged_voucher": {
-        "voucher": ("str", None),
-        "reason_code": ("str", REASON_CODES),
+        "reason_code": ("str", PUBLIC_REASON_CODES),
         "position": ("int", None),
         "limit": ("int", None),
         "actual": ("int", None),
     },
-    "ledger_unbalanced_voucher": {
-        "voucher": ("str", None),
-        "debit": ("str", None),
-        "credit": ("str", None),
-        "difference": ("str", None),
-    },
-    "ledger_overflow": {"limit": ("int", None), "actual": ("int", None)},
 }
 
+# Codes whose public body is reduced to `code` + fixed message + `field` only.
+# An empty dict means "no public params at all", which also prevents a future
+# edit from quietly re-adding a sensitive key.
+NO_PUBLIC_PARAMS = frozenset({"ledger_unbalanced_voucher", "ledger_overflow",
+                              "ledger_internal_inconsistency"})
+
+# 500-class codes may only carry params that are explicitly safety-classified.
+# Anything not listed here is dropped before serialisation (F01).
+MINIMAL_DIAGNOSTIC_CODES = frozenset({"ledger_snapshot_damaged", "ledger_damaged_voucher"})
+
 _DATE_LENGTH = 10
+# Exact fragments, checked in order. The tail of the table covers the
+# account-name rule: `ledger_guards` renders those reasons as
+# `科目名称无效：<code>。`, so the identifier itself must also be matchable —
+# without these entries a legitimate, already-approved name reason would be
+# dropped from the public body (R2-F01).
 _PUBLIC_REASON_BY_FRAGMENT = {
     "科目表不是列表": "not_a_list",
     "科目行不是对象": "invalid_account_row",
@@ -153,6 +172,10 @@ _PUBLIC_REASON_BY_FRAGMENT = {
     "期初余额不平衡": "unbalanced_opening",
     "期初余额": "invalid_opening",
     "读取期间被替换": "replaced_between_reads",
+    "too_many_chars": "too_many_chars",
+    "too_many_bytes": "too_many_bytes",
+    "invalid_unicode": "invalid_unicode",
+    "blank": "blank",
 }
 
 
@@ -215,14 +238,24 @@ def _type_ok(value, kind):
 
 
 def sanitize_params(code, params):
-    """Whitelist, type-check and value-check public params (F08).
+    """Whitelist, type-check and value-check public params (F08 + R2-F01).
 
     Anything not in the schema, of the wrong type or outside its allowed values
     is dropped. An unknown code yields `None`, so a code without an entry can
     never echo service internals.
+
+    R2-F01: a code in `NO_PUBLIC_PARAMS` yields `None` unconditionally, and a
+    500-class code outside `MINIMAL_DIAGNOSTIC_CODES` also yields `None` — the
+    whitelist alone is not considered sufficient for an error that may describe
+    accounting amounts.
     """
+    if code in NO_PUBLIC_PARAMS:
+        return None
     schema = PARAM_SCHEMA.get(code)
     if schema is None or not isinstance(params, dict):
+        return None
+    status = ERROR_STATUS.get(code, (500, "internal_error"))[0]
+    if status >= 500 and code not in MINIMAL_DIAGNOSTIC_CODES:
         return None
     clean = {}
     for key, rule in schema.items():
@@ -243,6 +276,11 @@ def sanitize_params(code, params):
             clean.pop("limit")
         if "label" in clean and clean["label"] != SCOPE_LABELS[clean["scope"]]:
             clean.pop("label")
+        # R2-F01: `actual` is a capacity count. Above the joiner sentinel it can
+        # only be a fabricated or corrupted value, so a value that large is not
+        # published at all rather than echoed back verbatim.
+        if "actual" in clean and not 0 <= clean["actual"] <= MAX_PUBLIC_ACTUAL:
+            clean.pop("actual")
     return clean or None
 
 
@@ -257,7 +295,7 @@ def public_reason_code(reason):
         return None
     for fragment, code in _PUBLIC_REASON_BY_FRAGMENT.items():
         if fragment in reason:
-            return code if code in REASON_CODES else None
+            return code if code in PUBLIC_REASON_CODES else None
     return None
 
 
@@ -265,6 +303,12 @@ def from_validation_error(exc):
     """Translate a service `ValidationError` into a `LedgerApiError`.
 
     Never echoes `str(exc)`, the raw reason, a path, SQL or a voucher body.
+
+    R2-F01: the service-side `ValidationError` (code, params, message) is left
+    untouched — only this HTTP projection is narrowed. A 500-class code keeps
+    just its fixed code, fixed message and `field`; the sole exception is the
+    `reason_code` vocabulary that was already approved for
+    `ledger_snapshot_damaged` and `ledger_damaged_voucher`.
     """
     error_dict = getattr(exc, "error_dict", None)
     if not error_dict:
@@ -273,19 +317,22 @@ def from_validation_error(exc):
     inner = error_dict[field][0]
     code = inner.code or ""
     status, public_code = ERROR_STATUS.get(code, (500, "internal_error"))
-    params = sanitize_params(public_code, inner.params if isinstance(inner.params, dict) else None)
+    raw = inner.params if isinstance(inner.params, dict) else None
+    params = sanitize_params(public_code, raw)
     if public_code == "ledger_snapshot_damaged":
         params = {"reason_code": public_reason_code(
-            (inner.params or {}).get("reason") if isinstance(inner.params, dict) else None)}
+            (raw or {}).get("reason"))}
         if params["reason_code"] is None:
             params = None
     if public_code == "ledger_damaged_voucher":
-        reason_code = public_reason_code(
-            (inner.params or {}).get("reason") if isinstance(inner.params, dict) else None)
+        reason_code = public_reason_code((raw or {}).get("reason"))
         cleaned = dict(params or {})
         if reason_code is not None:
             cleaned["reason_code"] = reason_code
         params = cleaned or None
+    if status >= 500 and public_code not in MINIMAL_DIAGNOSTIC_CODES:
+        # Belt-and-braces: a 500 body is code + fixed message + field only.
+        params = None
     return LedgerApiError(status, public_code, field=field, params=params)
 
 
@@ -299,20 +346,35 @@ def _apply_common_headers(response):
 
 
 def error_response(error):
-    """Serialise a `LedgerApiError`, enforcing the 16 KiB error ceiling."""
-    body = json.dumps(error.as_body(), ensure_ascii=False, allow_nan=False,
-                      separators=(",", ":")).encode("utf-8")
-    if len(body) > MAX_ERROR_BODY_BYTES:
-        fallback = LedgerApiError(500, "internal_error")
-        body = json.dumps(fallback.as_body(), ensure_ascii=False, allow_nan=False,
+    """Serialise a `LedgerApiError`, enforcing the 16 KiB error ceiling.
+
+    R2-F01: if serialisation itself fails (a non-JSON value slipped into
+    `params`/`fields`), the response degrades to the minimal fixed
+    `internal_error` body. The same minimal body is used when the 16 KiB
+    ceiling is exceeded, so a degraded response never re-uses the unsafe
+    original payload.
+    """
+    try:
+        body = json.dumps(error.as_body(), ensure_ascii=False, allow_nan=False,
                           separators=(",", ":")).encode("utf-8")
-        response = HttpResponse(body, status=500,
-                                content_type="application/json; charset=utf-8")
-        return _apply_common_headers(response)
+    except (TypeError, ValueError):
+        return _minimal_error_response()
+    if len(body) > MAX_ERROR_BODY_BYTES:
+        return _minimal_error_response()
     response = HttpResponse(body, status=error.status,
                             content_type="application/json; charset=utf-8")
     for key, value in error.headers.items():
         response[key] = value
+    return _apply_common_headers(response)
+
+
+def _minimal_error_response():
+    """The fixed degradation body: `internal_error`, 500, no params/fields."""
+    body = json.dumps(LedgerApiError(500, "internal_error").as_body(),
+                      ensure_ascii=False, allow_nan=False,
+                      separators=(",", ":")).encode("utf-8")
+    response = HttpResponse(body, status=500,
+                            content_type="application/json; charset=utf-8")
     return _apply_common_headers(response)
 
 
@@ -431,6 +493,35 @@ def _count_sql():
     return PROBE_SQL, LOAD_SQL
 
 
+# Backends for which `PROBE_SQL`/`LOAD_SQL` are valid. `length(CAST(x AS BLOB))`
+# is SQLite's UTF-8 byte count; PostgreSQL spells it `octet_length` and the
+# predicates would not mean the same thing. 3B-2H-I1-R2 (F02) refuses every
+# other vendor *before* any SQL runs rather than letting a database error, a
+# connection string or a SQL fragment reach the caller, and never falls back to
+# an unguarded ORM read.
+SUPPORTED_VENDORS = frozenset({"sqlite"})
+UNSUPPORTED_BACKEND_CODE = "internal_error"
+
+# Upper bound for a published capacity count. A real `actual` never exceeds the
+# join sentinel, nor a storage byte count; anything larger cannot be a genuine
+# capacity measurement and is dropped instead of echoed (R2-F01).
+MAX_PUBLIC_ACTUAL = max(MAX_SNAPSHOT_STORAGE_BYTES,
+                        ledgers.MAX_JOIN_ROWS + 1) * 64
+
+
+def _vendor_guard():
+    """Reject an unsupported database backend with a fixed safe error."""
+    vendor = getattr(connection, "vendor", None)
+    if vendor in SUPPORTED_VENDORS:
+        return
+    raise ledgers.error(
+        "book",
+        "当前数据库后端不支持受保护的内容读取。",
+        UNSUPPORTED_BACKEND_CODE,
+        None,
+    )
+
+
 def read_snapshot_guarded(book):
     """Read the snapshot of an already authorized book under storage ceilings.
 
@@ -440,7 +531,12 @@ def read_snapshot_guarded(book):
     replaced between the statements returns no row instead of the oversized
     payload. A missing row, a missing column set or a non-list payload all map to
     a safe structured error.
+
+    3B-2H-I1-R2 (F02): a backend whose vendor is not in `SUPPORTED_VENDORS` is
+    refused here, before the probe runs, so an unsupported database performs
+    zero snapshot reads.
     """
+    _vendor_guard()
     snapshot_id = _snapshot_id(book)
     with connection.cursor() as cursor:
         cursor.execute(PROBE_SQL, [snapshot_id])

@@ -24,7 +24,7 @@ from django.utils.cache import patch_vary_headers
 from . import dynamic_ledgers as ledgers
 from .ledger_guards import (
     MAX_ACCOUNTS_STORAGE_BYTES, MAX_ERROR_BODY_BYTES, MAX_SNAPSHOT_STORAGE_BYTES,
-    NAME_REASON_CODES, REASON_CODES, SNAPSHOT_FIELDS, check_snapshot_storage,
+    NAME_REASON_CODES, REASON_CODES, SNAPSHOT_FIELDS, account_name_problem, check_snapshot_storage,
 )
 
 # The account-name rule reports its own vocabulary (`NAME_REASON_CODES`) through
@@ -623,6 +623,26 @@ class GuardedSnapshot:
             setattr(self, field, values[field])
 
 
+class SnapshotCapacityExceeded(ValidationError):
+    """A snapshot budget failure with the existing public ledger error fields."""
+
+    def __init__(self, scope, limit, actual):
+        self.capacity = {"scope": scope, "limit": limit, "actual": actual,
+                         "end": None, "truncated": False, "label": SCOPE_LABELS[scope]}
+        super().__init__({"book": ValidationError(
+            f"账套内容快照超出容量上限：{scope}。",
+            code="ledger_capacity_exceeded", params=self.capacity,
+        )})
+
+
+class SnapshotStorageExceeded(SnapshotCapacityExceeded):
+    """The SQLite length probe rejected the snapshot before loading its body."""
+
+
+class SnapshotSerializationExceeded(SnapshotCapacityExceeded):
+    """The decoded snapshot exceeds the budget under Django's JSON encoding."""
+
+
 PROBE_SQL = (
     "SELECT id, "
     + ", ".join(f"length(CAST({field} AS BLOB))" for field in SNAPSHOT_FIELDS)
@@ -673,7 +693,7 @@ def _vendor_guard():
     )
 
 
-def read_snapshot_guarded(book):
+def read_snapshot_guarded(book, *, validate=None):
     """Read the snapshot of an already authorized book under storage ceilings.
 
     `book` must come from `dynamic_ledgers.load_book`, which has already run the
@@ -685,7 +705,9 @@ def read_snapshot_guarded(book):
 
     3B-2H-I1-R2 (F02): a backend whose vendor is not in `SUPPORTED_VENDORS` is
     refused here, before the probe runs, so an unsupported database performs
-    zero snapshot reads.
+    zero snapshot reads. A validator can build a result from the bounded body
+    before the serialization check so book HTTP can prioritize corruption.
+    The result is returned only after the serialization budget also passes.
     """
     _vendor_guard()
     snapshot_id = _snapshot_id(book)
@@ -700,22 +722,9 @@ def read_snapshot_guarded(book):
     per_field = dict(zip(SNAPSHOT_FIELDS, probe[1:1 + len(SNAPSHOT_FIELDS)]))
     total = probe[-1]
     if per_field["accounts"] > MAX_ACCOUNTS_STORAGE_BYTES:
-        raise ledgers.error(
-            "book",
-            f"科目数组 {per_field['accounts']} 字节超过上限 "
-            f"{MAX_ACCOUNTS_STORAGE_BYTES} 字节。",
-            "ledger_capacity_exceeded",
-            {"scope": "snapshot_accounts", "limit": MAX_ACCOUNTS_STORAGE_BYTES,
-             "actual": per_field["accounts"], "end": None,
-             "truncated": False, "label": SCOPE_LABELS["snapshot_accounts"]})
+        raise SnapshotStorageExceeded("snapshot_accounts", MAX_ACCOUNTS_STORAGE_BYTES, per_field["accounts"])
     if total > MAX_SNAPSHOT_STORAGE_BYTES:
-        raise ledgers.error(
-            "book",
-            f"快照总量 {total} 字节超过上限 {MAX_SNAPSHOT_STORAGE_BYTES} 字节。",
-            "ledger_capacity_exceeded",
-            {"scope": "snapshot_total", "limit": MAX_SNAPSHOT_STORAGE_BYTES,
-             "actual": total, "end": None, "truncated": False,
-             "label": SCOPE_LABELS["snapshot_total"]})
+        raise SnapshotStorageExceeded("snapshot_total", MAX_SNAPSHOT_STORAGE_BYTES, total)
     with connection.cursor() as cursor:
         cursor.execute(LOAD_SQL, [row_id, snapshot_id,
                                   MAX_ACCOUNTS_STORAGE_BYTES,
@@ -735,27 +744,32 @@ def read_snapshot_guarded(book):
             raise ledgers.error("book", f"账套内容快照损坏：{field} 不是合法 JSON。",
                                 "ledger_snapshot_damaged",
                                 {"reason": "快照字段不是合法 JSON。"})
+    snapshot = GuardedSnapshot(values)
+    result = snapshot if validate is None else validate(snapshot)
     exceeded = check_snapshot_storage(values)
     if exceeded is not None:
-        scope, limit, actual = exceeded
-        raise ledgers.error("book", f"账套内容快照超出容量上限：{scope}。",
-                            "ledger_capacity_exceeded",
-                            {"scope": scope, "limit": limit, "actual": actual,
-                             "end": None, "truncated": False,
-                             "label": SCOPE_LABELS[scope]})
-    return GuardedSnapshot(values)
+        raise SnapshotSerializationExceeded(*exceeded)
+    return result
 
 
-def authorized_context(book):
-    """Authorized book → guarded snapshot → `BookContext` (F06).
+def authorized_context(book, *, validate_snapshot=None):
+    """Build the authorized ledger context under the HTTP account and depth caps.
 
-    Applies the HTTP-only caps (2000 accounts, depth 64). The name rule is
-    enforced over the whole chart because a name that the write path would now
-    refuse must not reach a response.
+    Book HTTP supplies its additional data validation and builds the shared
+    context before serialization capacity is classified. Ledger HTTP keeps
+    its existing validation order.
     """
-    snapshot = read_snapshot_guarded(book)
-    from .ledger_guards import account_name_problem
+    if validate_snapshot is None:
+        return _snapshot_context(book, read_snapshot_guarded(book))
 
+    def validate(snapshot):
+        validate_snapshot(snapshot)
+        return _snapshot_context(book, snapshot)
+
+    return read_snapshot_guarded(book, validate=validate)
+
+
+def _snapshot_context(book, snapshot):
     problem = account_name_problem(snapshot.accounts)
     if problem is not None:
         code, reason = problem

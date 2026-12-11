@@ -1,4 +1,7 @@
 """Teacher-only accounting book collection and detail HTTP operations."""
+import re
+from itertools import chain
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
 from django.db.models import Count
@@ -10,13 +13,15 @@ from .accounting_books import initialize_book_with_result, owned_books
 from .book_storage import read_period_scalars, require_sqlite
 from .case_design import read_date
 from .dynamic_ledgers import money
-from .ledger_guards import MAX_SNAPSHOT_STORAGE_BYTES
+from .ledger_guards import SNAPSHOT_FIELDS
 from .models import AccountingBook, Case, CaseResource, DynamicVoucher
 
 
 _SOURCE_FIELDS = {"resource_id", "request_key", "draft_revision", "version_id"}
 _QUERY_FIELDS = ("page", "page_size")
 _COMPANY_PUBLIC = ("name", "industry", "scope", "background")
+_UNPAIRED_SURROGATE = re.compile(r"[\ud800-\udfff]")
+_MAX_BOOK_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
 def _ready_books(actor):
@@ -53,7 +58,7 @@ def _success(payload, status=200):
         body = api._encode_json(payload)
     except (TypeError, ValueError, OverflowError):
         raise api.BookApiError(500, "internal_error") from None
-    if len(body) > MAX_SNAPSHOT_STORAGE_BYTES:
+    if len(body) > _MAX_BOOK_RESPONSE_BYTES:
         raise api.BookApiError(422, "snapshot_capacity_exceeded")
     return api._apply_common_headers(HttpResponse(
         body, status=status, content_type="application/json; charset=utf-8"))
@@ -128,30 +133,47 @@ def collection(request):
 
 def _validated_context(book, *, replay=False):
     try:
-        context = ledger_api.authorized_context(book)
+        return ledger_api.authorized_context(book, validate_snapshot=_validate_snapshot_data)
+    except ledger_api.SnapshotCapacityExceeded as exc:
+        if replay:
+            if isinstance(exc, ledger_api.SnapshotStorageExceeded):
+                return None
+            raise api.BookApiError(500, "internal_error") from None
+        raise api.BookApiError(422, "snapshot_capacity_exceeded",
+                               field="book", params=exc.capacity) from None
     except ValidationError as exc:
-        errors = list(api._iter_errors(exc))
-        for _, item in errors:
-            params = getattr(item, "params", None) or {}
-            if getattr(item, "code", None) == "ledger_capacity_exceeded":
-                storage = params if params.get("scope") in {"snapshot_accounts", "snapshot_total"} else None
-                if replay:
-                    if storage is not None and len(errors) == 1:
-                        # The storage guard already refused to expose this historical snapshot.
-                        return None
-                    break
-                raise api.BookApiError(422, "snapshot_capacity_exceeded",
-                                       field="book", params=storage) from None
+        if not replay and any(getattr(item, "code", None) == "ledger_capacity_exceeded"
+                              for _, item in api._iter_errors(exc)):
+            raise api.BookApiError(422, "snapshot_capacity_exceeded", field="book") from None
         raise api.BookApiError(500, "internal_error") from None
 
-    snapshot = context.snapshot
+
+def _validate_snapshot_data(snapshot):
+    """Validate book data shared by detail and replay, including unprojected text."""
+    if not isinstance(snapshot.company, dict):
+        raise api.BookApiError(500, "internal_error")
     company_fields = (snapshot.company.get(name) for name in _COMPANY_PUBLIC)
     if any(value is not None and type(value) is not str for value in company_fields):
         raise api.BookApiError(500, "internal_error")
     if any(not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
            for rows in (snapshot.transactions, snapshot.source_documents)):
         raise api.BookApiError(500, "internal_error")
-    return context
+
+    # JSON decoding combines valid escaped pairs. Check the decoded keys and
+    # values, including nested data that neither HTTP response projects.
+    levels = [iter(getattr(snapshot, field) for field in SNAPSHOT_FIELDS)]
+    while levels:
+        for value in levels[-1]:
+            if isinstance(value, str) and _UNPAIRED_SURROGATE.search(value):
+                raise api.BookApiError(500, "internal_error")
+            if isinstance(value, dict):
+                levels.append(iter(chain(value, value.values())))
+                break
+            if isinstance(value, list):
+                levels.append(iter(value))
+                break
+        else:
+            levels.pop()
 
 
 def _context_period(context):

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
@@ -323,6 +324,107 @@ class TeacherBookHTTPTests(TestCase):
             response = post(self.client, self.payload)
         self.assert_error(response, 500, "internal_error")
         self.assertNotIn(b"private SQL", response.content)
+
+    def test_book_reads_distinguish_serialization_budget_from_actual_storage(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        multibyte = "汉" * 800_000
+        valid_accounts = [{**snapshot.accounts[0], "legacy_note": multibyte}, *snapshot.accounts[1:]]
+        cases = (
+            ("valid chart", "accounts", valid_accounts, "snapshot_accounts", 422),
+            ("invalid chart", "accounts", {"legacy_note": multibyte}, "snapshot_accounts", 500),
+            ("invalid account code", "accounts", [{**valid_accounts[0], "code": "invalid code"}],
+             "snapshot_accounts", 500),
+            ("valid company", "company", {**snapshot.company, "background": "汉" * 1_500_000},
+             "snapshot_total", 422),
+            ("invalid company", "company", {**snapshot.company, "industry": ["汉" * 1_500_000]},
+             "snapshot_total", 500),
+            ("invalid nested encoding", "accounts",
+             [{**valid_accounts[0], "legacy_metadata": {chr(0xD800): "private"}}, *valid_accounts[1:]],
+             "snapshot_accounts", 500),
+        )
+        for name, field, value, scope, detail_status in cases:
+            with self.subTest(name=name):
+                raw = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                raw = raw.encode("utf-8", errors="backslashreplace").decode("utf-8")
+                actual = len(raw.encode("utf-8"))
+                other_bytes = sum(len(json.dumps(getattr(snapshot, f)).encode("utf-8"))
+                                  for f in SNAPSHOT_FIELDS if f != field)
+                limit = MAX_ACCOUNTS_STORAGE_BYTES if field == "accounts" else MAX_SNAPSHOT_STORAGE_BYTES
+                self.assertLess(actual + (other_bytes if field == "company" else 0), limit)
+                self.assertGreater(len(json.dumps(value).encode("utf-8")), limit)
+                update_storage(snapshot.pk, **{field: raw})
+                with CaptureQueriesContext(connection) as captured:
+                    response = post(self.client, self.payload)
+                reads = [q["sql"] for q in captured if q["sql"].startswith("SELECT")
+                         and "teaching_casecontent" in q["sql"]]
+                detail = self.detail(book)
+                stored = getattr(CaseContent.objects.get(pk=snapshot.pk), field)
+                update_storage(snapshot.pk, **{field: json.dumps(getattr(snapshot, field))})
+                self.assert_error(response, 500, "internal_error")
+                if detail_status == 422:
+                    self.assert_error(detail, 422, "snapshot_capacity_exceeded")
+                    self.assertEqual(detail.json()["error"]["params"]["scope"], scope)
+                else:
+                    self.assert_error(detail, 500, "internal_error")
+                    self.assertEqual(response.content, detail.content)
+                self.assertEqual(len(reads), 2)
+                self.assertTrue(reads[0].startswith("SELECT id, length(CAST"))
+                self.assertIn("WHERE id =", reads[1])
+                self.assertIn('AND length(CAST(accounts AS BLOB)) <= 4194304', reads[1])
+                self.assertTrue(reads[1].endswith("<= 8388608"))
+                self.assertEqual(stored, value)
+
+    def test_both_book_reads_reject_unpaired_surrogates_in_decoded_keys_and_values(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        high, low = chr(0xD800), chr(0xDC00)
+        cases = (
+            ("company", {**snapshot.company, "name": high}),
+            ("company", {**snapshot.company, "period_start": low}),
+            ("company", {**snapshot.company, "legacy": {low: ["valid"]}}),
+            ("accounts", [{**snapshot.accounts[0], "name": low}, *snapshot.accounts[1:]]),
+            ("opening_balances", [{**snapshot.opening_balances[0], "legacy": low},
+                                  *snapshot.opening_balances[1:]]),
+            ("transactions", [{**snapshot.transactions[0], "legacy": {"tags": [{"name": high}]}}]),
+            ("source_documents", [{**snapshot.source_documents[0], "legacy": [{low: "private"}]}]),
+        )
+        for field, value in cases:
+            with self.subTest(field=field, value=value):
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{field: value})
+                response, detail = post(self.client, self.payload), self.detail(book)
+                self.assert_error(detail, 500, "internal_error")
+                self.assert_error(response, 500, "internal_error")
+                self.assertEqual(response.content, detail.content)
+                self.assertIsNone(response.json()["error"]["params"])
+                self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), value)
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{field: getattr(snapshot, field)})
+
+    def test_both_book_reads_accept_multibyte_text_and_decoded_surrogate_pairs(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        company = {**snapshot.company, "name": "会計・café・😀",
+                   "legacy": {"🧾": ["valid 😃", "合併"]}}
+        raw = json.dumps(company, ensure_ascii=False).replace("😀", r"\ud83d\ude00").replace("🧾", r"\ud83e\uddfe")
+        update_storage(snapshot.pk, company=raw)
+        response, detail = post(self.client, self.payload), self.detail(book)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["replayed"])
+        self.assertEqual(response.json()["book"]["id"], str(book.pk))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["company"]["name"], company["name"])
+        self.assertEqual(response.json()["book"]["period"], detail.json()["period"])
+        self.assertEqual(CaseContent.objects.get(pk=snapshot.pk).company, company)
+
+    def test_generic_capacity_code_cannot_enable_storage_compatibility(self):
+        self.create()
+        error = ValidationError({"book": ValidationError(
+            "private", code="ledger_capacity_exceeded",
+            params={"scope": "snapshot_accounts", "limit": MAX_ACCOUNTS_STORAGE_BYTES,
+                    "actual": MAX_ACCOUNTS_STORAGE_BYTES + 1},
+        )})
+        with patch("teaching.ledger_api.read_snapshot_guarded", side_effect=error):
+            self.assert_error(post(self.client, self.payload), 500, "internal_error")
 
     def test_stored_exact_limits_and_one_byte_over(self):
         book = self.create()

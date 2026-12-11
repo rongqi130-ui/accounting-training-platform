@@ -988,3 +988,70 @@ class FieldAllowlistTests(TransactionTestCase):
         assert params["actual"] == 12
         assert "voucher" not in params
         assert "0" * 32 not in response.content.decode("utf-8")
+
+
+class GuardStatusNormalisationTests(TransactionTestCase):
+    """3B-2H-A-R1 F01: a public code's status is not the caller's to choose.
+
+    `invalid_parameters`, `not_authenticated`, `book_not_found` and
+    `method_not_allowed` used to live only in `MESSAGES`, so `error_response`
+    found no registered status for them and published whatever `status` the
+    caller passed. Four guards × seven forged statuses are pinned here, plus
+    the regression that every other registered code already held.
+    """
+
+    GUARDS = {
+        "invalid_parameters": 400,
+        "not_authenticated": 401,
+        "book_not_found": 404,
+        "method_not_allowed": 405,
+    }
+    FORGED = (200, 204, 302, 403, 404, 422, 500)
+
+    def _response(self, error):
+        response = api.error_response(error)
+        return response, body_of(response)
+
+    def test_every_guard_ignores_the_supplied_status(self):
+        """28 combinations: 4 guards × 7 forged statuses."""
+        checked = 0
+        for code, declared in self.GUARDS.items():
+            for forged in self.FORGED:
+                response, body = self._response(api.LedgerApiError(forged, code))
+                assert response.status_code == declared, (code, forged)
+                assert body["error"]["code"] == code, (code, forged)
+                assert body["error"]["message"] == api.MESSAGES[code]
+                checked += 1
+        assert checked == 28
+
+    def test_guard_codes_are_registered(self):
+        """The status table is the single source of truth for all four guards."""
+        for code, declared in self.GUARDS.items():
+            assert api.ERROR_STATUS[code][0] == declared, code
+            assert api.ERROR_STATUS[code][1] == code, code
+
+    def test_registered_codes_win_over_a_forged_200(self):
+        for code, (declared, _alias) in api.ERROR_STATUS.items():
+            response, body = self._response(api.LedgerApiError(200, code))
+            assert response.status_code == declared, code
+            assert body["error"]["code"] == code, code
+
+    def test_unknown_code_degrades_to_500_internal_error(self):
+        for forged in self.FORGED:
+            response, body = self._response(api.LedgerApiError(forged, "no_such_code"))
+            assert response.status_code == 500, forged
+            assert body["error"]["code"] == "internal_error"
+            assert body["error"]["message"] == api.MESSAGES["internal_error"]
+
+    def test_method_not_allowed_keeps_allow_header(self):
+        """Normalising the status must not drop `Allow: GET`."""
+        response, _body = self._response(
+            api.LedgerApiError(200, "method_not_allowed", headers={"Allow": "GET"}))
+        assert response.status_code == 405
+        assert response["Allow"] == "GET"
+
+    def test_guard_responses_keep_cache_headers(self):
+        for code in self.GUARDS:
+            response, _body = self._response(api.LedgerApiError(200, code))
+            assert response["Cache-Control"] == "private, no-store", code
+            assert "Cookie" in response["Vary"], code

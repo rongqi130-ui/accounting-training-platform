@@ -7,6 +7,7 @@ response bytes.
 """
 import json
 from decimal import Decimal
+from unittest import mock
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -449,3 +450,115 @@ class LedgerPayloadTests(TransactionTestCase):
         payload = body_of(response)
         assert payload["book"]["id"] == str(other_book.pk)
         assert payload["entries"] == []
+
+
+class ResolutionOrderTests(TransactionTestCase):
+    """3B-2H-A-R1 F02: method → identity → resource-independent parameters.
+
+    `check_query_guards` used to run before the login check while also enforcing
+    the query-parameter rules, so an anonymous request with a bad query string
+    answered 400 instead of 401 — and, worse, parsed the query string for a
+    caller who had not been identified yet. These cases pin the approved order.
+    """
+
+    def setUp(self):
+        self.owner = teacher("http_order_owner")
+        self.other = teacher("http_order_other")
+        self.book = chart_case(self.owner, "HTTP-ORDER", TWO, OPENINGS,
+                               period=("2026-12-01", "2026-12-31"))
+        self.base = f"/ledgers/books/{self.book.pk}"
+
+    @staticmethod
+    def _many_fields_query():
+        return "&".join(f"k{i}=1" for i in range(1500))
+
+    def test_anonymous_malformed_parameters_are_still_401(self):
+        """Identity precedes every parameter rule, including the byte ceiling."""
+        client = Client()
+        cases = {
+            "oversized_query": "?pad=" + "x" * 4093,
+            "duplicate_known": "?start_date=2026-12-01&start_date=2026-12-20",
+            "value_too_long": "?account_code=" + "A" * 257,
+            "too_many_fields": "?" + self._many_fields_query(),
+        }
+        for label, query in cases.items():
+            response = client.get(f"{self.base}/general/{query}")
+            assert response.status_code == 401, (label, response.status_code)
+            assert body_of(response)["error"]["code"] == "not_authenticated", label
+
+    def test_anonymous_never_touches_the_query_string(self):
+        """The 401 path must not parse `request.GET` for an unknown caller."""
+        from . import ledger_api as api
+
+        calls = []
+        original = api.check_query_guards
+
+        def spy(request, kind):
+            calls.append(request.META.get("QUERY_STRING", ""))
+            return original(request, kind)
+
+        with mock.patch.object(api, "check_query_guards", spy):
+            response = Client().get(f"{self.base}/general/?pad=" + "x" * 4093)
+            assert response.status_code == 401
+        assert calls == []
+
+    def test_anonymous_head_and_options_are_405(self):
+        client = Client()
+        for method in ("head", "options", "post", "put", "delete"):
+            response = getattr(client, method)(f"{self.base}/general/")
+            assert response.status_code == 405, method
+            assert response.get("Allow") == "GET", method
+        head = client.head(f"{self.base}/general/")
+        assert head.content == b""
+
+    def test_authenticated_malformed_parameters_are_400(self):
+        client = Client()
+        client.force_login(self.owner)
+        response = client.get(f"{self.base}/general/?pad=" + "x" * 4093)
+        assert response.status_code == 400
+        assert body_of(response)["error"]["code"] == "invalid_parameters"
+
+    def test_resource_independent_guards_ignore_the_book(self):
+        """A foreign or unknown book must not change a parameter verdict."""
+        client = Client()
+        client.force_login(self.other)
+        unknown = uuid4()
+        for book_id in (self.book.pk, unknown):
+            response = client.get(
+                f"/ledgers/books/{book_id}/general/?pad=" + "x" * 4093)
+            assert response.status_code == 400, book_id
+            assert body_of(response)["error"]["code"] == "invalid_parameters"
+
+    def test_foreign_and_unknown_books_are_identical_404(self):
+        client = Client()
+        client.force_login(self.other)
+        foreign = client.get(f"{self.base}/general/")
+        unknown = client.get(f"/ledgers/books/{uuid4()}/general/")
+        assert foreign.status_code == unknown.status_code == 404
+        assert foreign.content == unknown.content
+        assert body_of(foreign)["error"]["code"] == "book_not_found"
+
+    def test_resource_dependent_semantics_only_after_authorization(self):
+        """A foreign book with a bad date is 404, never a 400 leak."""
+        client = Client()
+        client.force_login(self.other)
+        response = client.get(f"{self.base}/general/?start_date=2026-13-40")
+        assert response.status_code == 404
+        assert body_of(response)["error"]["code"] == "book_not_found"
+
+    def test_authorized_bad_date_is_400(self):
+        client = Client()
+        client.force_login(self.owner)
+        response = client.get(f"{self.base}/general/?start_date=2026-13-40")
+        assert response.status_code == 400
+        assert body_of(response)["error"]["code"] == "date_invalid"
+
+    def test_check_method_is_shared_not_duplicated(self):
+        """The split helper stays a single implementation of the method rule."""
+        import inspect
+
+        from . import ledger_api as api
+
+        assert list(inspect.signature(api.check_method).parameters) == ["request"]
+        body = inspect.getsource(api.check_query_guards)
+        assert "method_not_allowed" not in body

@@ -57,17 +57,28 @@ def ledger_view(request, book_id, kind):
     ledger_kind = LEDGER_KINDS[kind]
 
     # 1. method — before everything else, so an anonymous HEAD/POST is 405.
+    # 3B-2H-A-R1 (F02): the method check is separated from the query-parameter
+    # guards so identity can be resolved before `request.GET` is parsed.
+    try:
+        api.check_method(request)
+    except api.LedgerApiError as error:
+        return api.error_response(error)
+
+    # 2. login — 401, never a redirect to the login page. This now precedes the
+    # parameter rules, so an anonymous request with a malformed query string is
+    # still 401 and never learns anything about the parameter contract.
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return _not_authenticated()
+
+    # 3. resource-independent parameters — still before any book lookup, so the
+    # verdict cannot depend on whether the book exists.
     try:
         raw_arguments = api.check_query_guards(request, ledger_kind)
     except api.LedgerApiError as error:
         return api.error_response(error)
 
-    # 2. login — 401, never a redirect to the login page.
-    user = getattr(request, "user", None)
-    if user is None or not getattr(user, "is_authenticated", False):
-        return _not_authenticated()
-
-    # 3. authorize; an unknown id and a foreign book are indistinguishable.
+    # 4. authorize; an unknown id and a foreign book are indistinguishable.
     try:
         result = api.ledger_response(ledger_kind, user, book_id, raw_arguments)
     except PermissionDenied:

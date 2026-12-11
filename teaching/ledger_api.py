@@ -93,7 +93,18 @@ MESSAGES = {
 
 # Service error code -> (HTTP status, public code). A capacity error is
 # re-expressed as 422; the code string is never renamed.
+#
+# 3B-2H-A-R1 (F01): the four guard-level codes are registered here as well.
+# They used to live only in `MESSAGES`, which meant `error_response()` found no
+# registered status for them and fell back to whatever `status` the caller
+# passed — a directly constructed `LedgerApiError(200, "book_not_found")` could
+# publish 200. This table is now the single source of truth for the status of
+# every public code; nothing else may carry a parallel mapping.
 ERROR_STATUS = {
+    "not_authenticated": (401, "not_authenticated"),
+    "book_not_found": (404, "book_not_found"),
+    "method_not_allowed": (405, "method_not_allowed"),
+    "invalid_parameters": (400, "invalid_parameters"),
     "account_code_invalid": (400, "account_code_invalid"),
     "account_not_found": (400, "account_not_found"),
     "account_not_postable": (422, "account_not_postable"),
@@ -281,15 +292,10 @@ class LedgerApiError(Exception):
 
     def as_body(self):
         code = self.public_code
-        status = self.status
-        if code == "internal_error" and status < 500:
-            # An unregistered code must never publish as a 4xx success-looking
-            # refusal; it degrades to the fixed internal error contract.
-            status = 500
-        elif code != "internal_error" and code in ERROR_STATUS:
-            # A registered code always uses its registered status, so a caller
-            # cannot pair `ledger_capacity_exceeded` with 200.
-            status = ERROR_STATUS[code][0]
+        # 3B-2H-A-R1 (F01): the body projection is driven by the registered
+        # status, never by the caller's `status`. An unregistered code has
+        # already collapsed to `internal_error`, which is pinned to 500 here.
+        status = ERROR_STATUS[code][0] if code in ERROR_STATUS else 500
         field = public_field(self.field)
         # 500-class bodies are code + fixed message + field only.
         if status >= 500 and code not in MINIMAL_DIAGNOSTIC_CODES:
@@ -471,10 +477,14 @@ def error_response(error):
     if len(body) > MAX_ERROR_BODY_BYTES:
         return _minimal_error_response()
     code = body_dict["error"]["code"]
-    status = error.status
+    # 3B-2H-A-R1 (F01): the registered status is the only authority. Every
+    # public code — the four guards included — now has an `ERROR_STATUS` entry,
+    # so this never falls back to `error.status`. `internal_error` is the sole
+    # unregistered code that can survive projection (an unknown code collapses
+    # to it) and it is pinned to 500.
     if code in ERROR_STATUS:
         status = ERROR_STATUS[code][0]
-    elif code == "internal_error":
+    else:
         status = 500
     response = HttpResponse(body, status=status,
                             content_type="application/json; charset=utf-8")
@@ -526,15 +536,29 @@ def success_response(kind, result):
 # ---------------------------------------------------------------- parameters
 
 
+def check_method(request):
+    """Method guard: GET only, no database access (3B-2H-A-R1 F02).
+
+    Split out of `check_query_guards` so the view can enforce the approved
+    order *method → identity → resource-independent parameters*. The query
+    rules themselves stay in `check_query_guards` and are not duplicated.
+    """
+    if request.method != "GET":
+        raise LedgerApiError(405, "method_not_allowed", headers={"Allow": "GET"})
+
+
 def check_query_guards(request, kind):
     """Resource-independent request guards (F07); no database access.
 
     The query string is measured before `request.GET` is touched so an oversized
     string is never parsed. Results depend only on the method and the query
     string, never on the book, so this cannot probe whether a book exists.
+
+    3B-2H-A-R1 (F02): the method check still runs first inside this function, so
+    a direct caller keeps its original contract; the view calls
+    `check_method` separately to place identity ahead of the parameter rules.
     """
-    if request.method != "GET":
-        raise LedgerApiError(405, "method_not_allowed", headers={"Allow": "GET"})
+    check_method(request)
     raw = request.META.get("QUERY_STRING", "") or ""
     if len(raw.encode("utf-8")) > MAX_QUERY_STRING_BYTES:
         raise LedgerApiError(400, "invalid_parameters")

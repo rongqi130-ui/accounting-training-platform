@@ -106,9 +106,11 @@ def _initialize(request, actor):
         book, created = initialize_book_with_result(actor, resource, key, **{field: value})
     except PermissionDenied as exc:
         raise api.from_permission_denied(exc, resource="source") from None
-    # The receipt fetches only bounded scalars. Historical oversized books
-    # remain replayable with an unavailable period and the original ID.
-    period = _periods([book.pk]).get(book.pk)
+    if created:
+        period = _periods([book.pk]).get(book.pk)
+    else:
+        context = _validated_context(book, replay=True)
+        period = None if context is None else _context_period(context)
     return _success({"book": _summary(book, period), "replayed": not created}, 201 if created else 200)
 
 
@@ -124,30 +126,44 @@ def collection(request):
         raise
 
 
-def _validated_context(book):
+def _validated_context(book, *, replay=False):
     try:
-        return ledger_api.authorized_context(book)
+        context = ledger_api.authorized_context(book)
     except ValidationError as exc:
-        for _, item in api._iter_errors(exc):
+        errors = list(api._iter_errors(exc))
+        for _, item in errors:
             params = getattr(item, "params", None) or {}
             if getattr(item, "code", None) == "ledger_capacity_exceeded":
                 storage = params if params.get("scope") in {"snapshot_accounts", "snapshot_total"} else None
+                if replay:
+                    if storage is not None and len(errors) == 1:
+                        # The storage guard already refused to expose this historical snapshot.
+                        return None
+                    break
                 raise api.BookApiError(422, "snapshot_capacity_exceeded",
                                        field="book", params=storage) from None
         raise api.BookApiError(500, "internal_error") from None
+
+    snapshot = context.snapshot
+    company_fields = (snapshot.company.get(name) for name in _COMPANY_PUBLIC)
+    if any(value is not None and type(value) is not str for value in company_fields):
+        raise api.BookApiError(500, "internal_error")
+    if any(not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
+           for rows in (snapshot.transactions, snapshot.source_documents)):
+        raise api.BookApiError(500, "internal_error")
+    return context
+
+
+def _context_period(context):
+    start, end = context.period
+    return {"start": start.isoformat(), "end": end.isoformat()}
 
 
 def _detail_payload(book, context):
     snapshot = context.snapshot
     accounts, parents = context.chart
     company = {name: snapshot.company.get(name) for name in _COMPANY_PUBLIC}
-    if any(value is not None and type(value) is not str for value in company.values()):
-        raise api.BookApiError(500, "internal_error")
-    if any(not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
-           for rows in (snapshot.transactions, snapshot.source_documents)):
-        raise api.BookApiError(500, "internal_error")
-    start, end = context.period
-    payload = _summary(book, {"start": start.isoformat(), "end": end.isoformat()})
+    payload = _summary(book, _context_period(context))
     del payload["source_revision"]
     payload.update(resource_id=book.resource_id, title=book.resource.title, company=company, accounts=[
         {"code": code, "name": account["name"], "kind": account["kind"],

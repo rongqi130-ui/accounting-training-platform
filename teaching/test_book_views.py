@@ -5,7 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import connection, connections
+from django.db import OperationalError, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -245,6 +245,85 @@ class TeacherBookHTTPTests(TestCase):
         self.assertIsNone(replay.json()["book"]["period"])
         self.assertEqual(replay.json()["book"]["id"], str(book.pk))
 
+    def test_replay_uses_detail_validation_for_damaged_snapshots(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        cases = {
+            "period": ("company", {**snapshot.company, "period_start": "2026-02-30"}),
+            "chart": ("accounts", {"unexpected": "shape"}),
+            "company_field": ("company", {**snapshot.company, "name": ["unexpected"]}),
+            "businesses": ("transactions", ["unexpected"]),
+            "documents": ("source_documents", {"unexpected": True}),
+        }
+        for name, (field, damage) in cases.items():
+            with self.subTest(name=name):
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{field: damage})
+                self.assert_error(self.detail(book), 500, "internal_error")
+                with CaptureQueriesContext(connection) as captured:
+                    response = post(self.client, self.payload)
+                self.assert_error(response, 500, "internal_error")
+                self.assertEqual(sum(q["sql"].startswith("SELECT") and 'teaching_casecontent' in q["sql"]
+                                     for q in captured), 2)
+                writes = [q["sql"] for q in captured if q["sql"].startswith(("INSERT ", "DELETE ", "UPDATE "))]
+                self.assertEqual(len(writes), 1)
+                self.assertTrue(writes[0].startswith('UPDATE "teaching_caseresource" SET "revision" ='))
+                self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), damage)
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{field: getattr(snapshot, field)})
+
+    def test_replay_rejects_missing_snapshot_without_recreating_it(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        snapshot.document_attachments.all().delete()
+        CaseAssessment.objects.filter(content=snapshot).delete()
+        snapshot.delete()
+        self.assert_error(self.detail(book), 500, "internal_error")
+        self.assert_error(post(self.client, self.payload), 500, "internal_error")
+        self.assertEqual(AccountingBook.objects.get().pk, book.pk)
+        self.assertFalse(CaseContent.objects.filter(book=book).exists())
+
+    def test_replay_storage_exceptions_do_not_load_oversized_body(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        cases = (
+            {"accounts": json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1)},
+            {"company": json.dumps(snapshot.company).ljust(MAX_SNAPSHOT_STORAGE_BYTES)},
+        )
+        for fields in cases:
+            with self.subTest(field=next(iter(fields))):
+                update_storage(snapshot.pk, **fields)
+                with CaptureQueriesContext(connection) as captured:
+                    response = post(self.client, self.payload)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response.json()["book"]["id"], str(book.pk))
+                self.assertIsNone(response.json()["book"]["period"])
+                self.assertTrue(response.json()["replayed"])
+                reads = [q["sql"] for q in captured if "teaching_casecontent" in q["sql"]]
+                self.assertEqual(len(reads), 1)
+                self.assertIn("length(CAST", reads[0])
+                update_storage(snapshot.pk, **{field: json.dumps(getattr(snapshot, field)) for field in fields})
+
+    def test_replay_does_not_read_damaged_snapshot_for_unowned_source(self):
+        book = self.create()
+        CaseContent.objects.filter(book=book).update(accounts={"damaged": True})
+        foreign_client = Client()
+        foreign_client.force_login(self.other)
+        with CaptureQueriesContext(connection) as captured:
+            response = post(foreign_client, self.payload)
+        self.assert_error(response, 404, "resource_not_found")
+        self.assertFalse(any("teaching_casecontent" in q["sql"] for q in captured))
+        CaseResource.objects.filter(pk=self.resource.pk).update(creator=self.other)
+        with CaptureQueriesContext(connection) as captured:
+            response = post(self.client, self.payload)
+        self.assert_error(response, 404, "resource_not_found")
+        self.assertFalse(any("teaching_casecontent" in q["sql"] for q in captured))
+
+    def test_replay_db_error_is_safe_failure(self):
+        self.create()
+        with patch("teaching.ledger_api.read_snapshot_guarded", side_effect=OperationalError("private SQL")):
+            response = post(self.client, self.payload)
+        self.assert_error(response, 500, "internal_error")
+        self.assertNotIn(b"private SQL", response.content)
+
     def test_stored_exact_limits_and_one_byte_over(self):
         book = self.create()
         snapshot = book.content_snapshot
@@ -297,6 +376,7 @@ class TeacherBookHTTPTests(TestCase):
         self.assertEqual(self.detail(book).status_code, 200)
         CaseContent.objects.filter(pk=snapshot.pk).update(accounts=[*chart, added[-1]])
         self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+        self.assert_error(post(self.client, self.payload), 500, "internal_error")
         chart[0]["name"] += "😀"
         CaseContent.objects.filter(pk=snapshot.pk).update(accounts=chart)
         self.assert_error(self.detail(book), 500, "internal_error")
@@ -309,6 +389,7 @@ class TeacherBookHTTPTests(TestCase):
         self.assertTrue(response.json()["accounts"][-1]["postable"])
         CaseContent.objects.filter(pk=snapshot.pk).update(accounts=[*base, *chain])
         self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+        self.assert_error(post(self.client, self.payload), 500, "internal_error")
 
     def test_source_capacity_refused_before_loading_and_key_remains_available(self):
         source = self.source

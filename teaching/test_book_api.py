@@ -4,12 +4,14 @@ The module registers no URL, so these tests attach it to a test-only URLConf
 (`teaching/book_api_test_urls.py`) and go through the real Django request
 chain: middleware, CSRF, `request.body` and the response boundary.
 """
+import json
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied, TooManyFieldsSent, ValidationError
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import include, path
 
@@ -62,7 +64,7 @@ class MethodGuardTests(_Base):
                     error = caught.exception
                     self.assertEqual(error.code, "method_not_allowed")
                     # `Allow` mirrors the whitelist actually enforced.
-                    self.assertEqual(error.headers["Allow"],
+                    self.assertEqual(api.error_response(error)["Allow"],
                                      ", ".join(sorted(allowed)))
                     cases += 1
         self.assertEqual(cases, 22)
@@ -73,7 +75,7 @@ class MethodGuardTests(_Base):
             request = RequestFactory().delete("/api/x/")
             with self.assertRaises(api.BookApiError) as caught:
                 api.check_method(request, allowed)
-            header = caught.exception.headers["Allow"]
+            header = api.error_response(caught.exception)["Allow"]
             self.assertEqual(set(header.split(", ")), set(allowed))
             self.assertTrue(header)
 
@@ -382,9 +384,7 @@ class FieldToolTests(_Base):
     def test_decimal_string_contract(self):
         self.assertEqual(api.expect_decimal_string("200.00", field="debit"),
                          Decimal("200.00"))
-        self.assertEqual(api.expect_decimal_string(200, field="debit"),
-                         Decimal("200"))
-        for bad in (200.0, True, "200.005", "-1", "", "1e5", "0x10", None):
+        for bad in (200, 200.0, True, "200.005", "-1", "", "1e5", "0x10", None):
             with self.assertRaises(api.BookApiError):
                 api.expect_decimal_string(bad, field="debit")
 
@@ -400,9 +400,12 @@ class FieldToolTests(_Base):
 
     def test_missing_required_fields_listed(self):
         with self.assertRaises(api.BookApiError) as caught:
-            api.require_object_keys({}, {"a", "b"}, ("a", "b"))
+            api.require_object_keys({}, {"number", "date"}, ("number", "date"))
         body = caught.exception.as_body()
-        self.assertEqual(set(body["error"]["fields"]), {"a", "b"})
+        self.assertEqual(body["error"]["fields"], {
+            name: {"code": "required", "message": api.FIELD_MESSAGES["required"]}
+            for name in ("number", "date")
+        })
 
 
 # ---------------------------------------------------------------- errors
@@ -445,7 +448,7 @@ class ErrorMappingTests(_Base):
             self.assertEqual(api.ERROR_STATUS[mapped.code][0], status)
             self.assertEqual(mapped.code, code)
 
-    def test_conflict_codes_map_with_revision_params(self):
+    def test_conflict_exceptions_map_without_untrusted_revision(self):
         from teaching.dynamic_vouchers import VoucherConflict, VoucherLocked
 
         current = {"revision": 4, "status": "draft"}
@@ -453,8 +456,8 @@ class ErrorMappingTests(_Base):
                           (VoucherLocked(current=current), "voucher_locked")):
             mapped = api.from_validation_error(exc)
             self.assertEqual(mapped.code, code)
-            self.assertEqual(mapped.params, {"current": 4})
-            self.assertEqual(mapped.field, "revision")
+            self.assertIsNone(mapped.params)
+            self.assertEqual(mapped.field, "status" if code == "voucher_locked" else "revision")
 
     def test_permission_denied_takes_resource_from_route(self):
         for resource, code in (("book", "book_not_found"),
@@ -502,9 +505,10 @@ class ErrorMappingTests(_Base):
     def test_field_names_with_control_characters_dropped(self):
         error = api.BookApiError(400, "field_invalid",
                                  fields={"bad\nname": {"message": "x"},
-                                         "ok": {"message": "y"}})
+                                         "memo": {"message": "y"}})
         fields = error.as_body()["error"]["fields"]
-        self.assertEqual(list(fields), ["ok"])
+        self.assertEqual(fields, {"memo": {"code": "invalid",
+                                           "message": api.FIELD_MESSAGES["invalid"]}})
 
     def test_error_ceiling_and_cache_headers(self):
         big = {"a": {"code": "too_long", "message": "y" * 300} for _ in range(120)}
@@ -522,22 +526,38 @@ class ErrorMappingTests(_Base):
 
 
 class ConflictProjectionTests(_Base):
+    book_id = "44444444-4444-4444-4444-444444444444"
+    voucher_id = "11111111-1111-1111-1111-111111111111"
+
+    def _recover(self, snapshot, *, kind="revision", user=None, loader=None):
+        request = RequestFactory().post("/")
+        request.user = self.teacher if user is None else user
+        if loader is None:
+            def loader(actor, book_id, voucher_id):
+                self.assertEqual(actor, self.teacher)
+                self.assertEqual(str(book_id), self.book_id)
+                self.assertEqual(str(voucher_id), self.voucher_id)
+                return kind, snapshot
+        return api.recover_voucher_conflict(request, book_id=self.book_id,
+                                            voucher_id=self.voucher_id,
+                                            load_authorized_conflict=loader)
+
     def _current(self, lines=2, memo="投入资本", documents=1):
         return {
-            "id": "11111111-1111-1111-1111-111111111111",
+            "id": self.voucher_id,
             "revision": 4, "status": "draft",
             "updated_at": "2026-12-11T21:00:00Z",
             "number": "DZ-001", "date": "2026-12-10",
             "business_id": "22222222-2222-2222-2222-222222222222",
             "memo": memo,
-            "document_ids": [f"33333333-3333-3333-3333-33333333333{i}"
+            "document_ids": [f"33333333-3333-3333-3333-{i:012x}"
                              for i in range(documents)],
             "lines": [{"position": i + 1, "account": "1002",
                        "debit": "200.00", "credit": None}
                       for i in range(lines)],
             # Must never be copied:
             "request_key": "secret-key", "creation_fingerprint": "f" * 64,
-            "session_id": "secret-session", "book_id": "secret-book",
+            "session_id": "secret-session", "book_id": self.book_id,
             "created_at": "2026-12-01T00:00:00Z",
         }
 
@@ -551,14 +571,12 @@ class ConflictProjectionTests(_Base):
 
         projected = api.project_current(self._current())
         rendered = json.dumps(projected, ensure_ascii=False)
-        for secret in ("secret-key", "secret-session", "secret-book",
+        for secret in ("secret-key", "secret-session", self.book_id,
                        "creation_fingerprint", "created_at"):
             self.assertNotIn(secret, rendered)
 
     def test_typical_two_line_conflict_is_small(self):
-        error = api.BookApiError(409, "voucher_conflict",
-                                 params={"expected": 3, "current": 4})
-        response = api.error_response(error, current=self._current())
+        response = self._recover(self._current())
         self.assertEqual(response.status_code, 409)
         import json
 
@@ -567,54 +585,149 @@ class ConflictProjectionTests(_Base):
         self.assertLess(len(response.content), 16384)
 
     def test_thirty_line_conflict_within_64k(self):
-        error = api.BookApiError(409, "voucher_conflict",
-                                 params={"expected": 3, "current": 4})
-        response = api.error_response(
-            error, current=self._current(lines=30, memo="摘" * 120,
-                                         documents=8))
+        response = self._recover(self._current(lines=30, memo="摘" * 120, documents=8))
         self.assertEqual(response.status_code, 409)
         self.assertLessEqual(len(response.content), api.MAX_CONFLICT_BODY_BYTES)
 
-    def test_over_64k_degrades_but_stays_409(self):
-        # The projection keeps only the 10 fixed fields, so the payload must be
-        # inflated through those fields. 30 lines x 4 fields cannot reach 64 KiB
-        # in practice, so this is a deliberately artificial sample that proves
-        # the degradation branch works when the ceiling is reached.
-        error = api.BookApiError(409, "voucher_conflict",
-                                 params={"expected": 3, "current": 4})
-        huge = self._current(lines=30, memo="摘" * 120)
-        huge["lines"] = [{"position": i, "account": "1002",
-                          "debit": "200.00", "credit": None} for i in range(30)]
-        # `memo` is the only free-text field in the projection; widen it far
-        # beyond the service limit purely to cross the ceiling.
-        huge["memo"] = "摘" * 30000   # ~90 KB UTF-8, beyond the 64 KiB ceiling
-        response = api.error_response(error, current=huge)
+    def test_oversized_recovery_field_downgrades_but_stays_409(self):
+        response = self._recover(self._current(memo="摘" * 30000))
         self.assertEqual(response.status_code, 409)
-        body = _error(response)
-        self.assertEqual(body["code"], "voucher_conflict")
-        # The safe revision survives; `expected` may stay since it is the
-        # caller's own value and helps the client recover.
-        self.assertEqual(body["params"]["current"], 4)
-        self.assertNotIn("current", __import__("json").loads(response.content))
+        self.assertEqual(_error(response)["code"], "voucher_conflict")
+        self.assertEqual(_error(response)["params"], {"current": 4})
+        self.assertNotIn("current", json.loads(response.content))
         self.assertLessEqual(len(response.content), api.MAX_ERROR_BODY_BYTES)
 
     def test_unsafe_current_injection_rejected(self):
-        error = api.BookApiError(409, "voucher_conflict",
-                                 params={"expected": 3, "current": 4})
-        # A non-dict recovery payload is simply not published.
-        for bad in (None, "string", [1, 2], 42):
-            response = api.error_response(error, current=bad)
-            body = __import__("json").loads(response.content)
-            self.assertNotIn("current", body)
+        for code in ("voucher_conflict", "voucher_locked", "voucher_discarded",
+                     "internal_error", "field_invalid", "voucher_not_found"):
+            with self.subTest(code=code):
+                @api.guarded_view
+                def view(request):
+                    raise api.BookApiError(409, code, current=self._current())
+                response = view(RequestFactory().get("/"))
+                self.assertNotIn("current", json.loads(response.content))
+                self.assertEqual(_error(response)["code"], code)
+
+    def test_callback_must_match_both_target_ids_and_conflict_kind(self):
+        for key in ("book_id", "id"):
+            result = self._recover({**self._current(), key: str(uuid4())})
+            self.assertEqual(result.status_code, 404)
+            self.assertNotIn("current", json.loads(result.content))
+        for kind in ("request_key", "voucher_discarded", "field_invalid", "internal_error"):
+            result = self._recover(self._current(), kind=kind)
+            self.assertEqual(result.status_code, 500)
+            self.assertNotIn("current", json.loads(result.content))
+
+    def test_student_rejected_before_authorization_callback(self):
+        with self.assertRaises(api.BookApiError) as caught:
+            self._recover(self._current(), user=self.student, loader=self.fail)
+        self.assertEqual(caught.exception.code, "not_teacher")
+
+    def test_locked_recovery_accepts_only_ready_snapshot(self):
+        ready = self._current()
+        ready["status"] = "ready"
+        response = self._recover(ready, kind="locked")
+        self.assertEqual(json.loads(response.content)["current"]["status"], "ready")
+        self.assertEqual(_error(response)["field"], "status")
+        invalid = self._recover(self._current(), kind="locked")
+        self.assertEqual(invalid.status_code, 409)
+        self.assertNotIn("current", json.loads(invalid.content))
+
+    def test_damaged_snapshots_never_return_partial_current(self):
+        for changes in (
+            {"memo": {"private": "data"}}, {"revision": -1}, {"revision": True},
+            {"updated_at": "2026-02-30T00:00:00Z"}, {"date": "2026-02-30"},
+            {"number": "!"}, {"business_id": []}, {"status": "discarded"},
+            {"document_ids": [{}]}, {"document_ids": self._current()["document_ids"] * 2},
+            {"lines": [None]}, {"lines": [{}]}, {"lines": [self._current()["lines"][1]]},
+            {"lines": self._current()["lines"] * 16},
+            {"lines": [{"position": 1, "account": [], "debit": "1.00", "credit": None}]},
+            {"lines": [{"position": 1, "account": "1002", "debit": {}, "credit": None}]},
+        ):
+            with self.subTest(changes=changes.keys()):
+                response = self._recover({**self._current(), **changes})
+                self.assertEqual(response.status_code, 409)
+                self.assertNotIn("current", json.loads(response.content))
+                self.assertIn("重新获取", _error(response)["message"])
+                params = None if "revision" in changes else {"current": 4}
+                self.assertEqual(_error(response)["params"], params)
+
+    def test_missing_field_downgrades_with_no_fabricated_revision(self):
+        snapshot = self._current()
+        del snapshot["revision"]
+        response = self._recover(snapshot)
+        self.assertEqual(response.status_code, 409)
+        self.assertIsNone(_error(response)["params"])
+        self.assertNotIn("current", json.loads(response.content))
+
+    def test_artificial_valid_many_documents_uses_full_conflict_budget(self):
+        snapshot = self._current(lines=30, documents=600)
+        response = self._recover(snapshot)
+        body = json.loads(response.content)
+        self.assertGreater(len(response.content), 16384)
+        self.assertLessEqual(len(response.content), 65536)
+        self.assertEqual(body["current"]["document_ids"], snapshot["document_ids"])
+        self.assertEqual(body["current"]["lines"], snapshot["lines"])
+
+    def test_service_voucher_with_native_types_projects_completely(self):
+        from teaching.dynamic_vouchers import create_voucher, read_voucher
+        from teaching.test_accounting_books import source_case
+        from teaching.test_dynamic_vouchers import new_book, payload_for
+
+        resource, source = source_case(self.teacher, "W1R1-SNAPSHOT")
+        book = new_book(self.teacher, resource)
+        created = create_voucher(self.teacher, book.pk, uuid4(), payload_for(source), ready=True)
+
+        def load_authorized(actor, book_id, voucher_id):
+            stored = read_voucher(actor, book_id, voucher_id)
+            return "locked", {**stored, "lines": [
+                {**line, "position": position} for position, line in enumerate(stored["lines"], 1)
+            ]}
+
+        request = RequestFactory().post("/")
+        request.user = self.teacher
+        response = api.recover_voucher_conflict(request, book_id=book.pk,
+                                                voucher_id=created["id"],
+                                                load_authorized_conflict=load_authorized)
+        self.assertEqual(response.status_code, 409)
+        self.assertLess(len(response.content), api.MAX_ERROR_BODY_BYTES)
+        current = json.loads(response.content)["current"]
+        self.assertEqual(current["id"], str(created["id"]))
+        self.assertEqual(current["revision"], 0)
+        self.assertEqual(current["document_ids"], created["document_ids"])
+        self.assertEqual(current["date"], created["date"].isoformat())
+        self.assertEqual(current["lines"], [
+            {**line, "position": index} for index, line in enumerate(created["lines"], 1)
+        ])
+
+    def test_conflict_exact_encoded_size_with_serializer_injection(self):
+        encode = api._encode_json
+        for target in (65535, 65536, 65537):
+            def padded(payload):
+                raw = encode(payload)
+                return raw.ljust(target) if "current" in payload else raw
+            with self.subTest(target=target), patch.object(api, "_encode_json", padded):
+                response = self._recover(self._current())
+                self.assertEqual(response.status_code, 409)
+                if target <= 65536:
+                    self.assertEqual(len(response.content), target)
+                    self.assertIn("current", json.loads(response.content))
+                else:
+                    self.assertLessEqual(len(response.content), 16384)
+                    self.assertNotIn("current", json.loads(response.content))
+                    self.assertEqual(_error(response)["params"], {"current": 4})
 
     def test_discard_conflict_has_no_current(self):
         from teaching.dynamic_vouchers import VoucherDiscarded
 
         mapped = api.from_validation_error(
-            VoucherDiscarded(same_content=True, discarded_at="2026-12-11"))
+            VoucherDiscarded(same_content=False, discarded_at="2026-12-11T01:02:03Z"))
         response = api.error_response(mapped)
         self.assertEqual(response.status_code, 409)
-        self.assertNotIn("current", __import__("json").loads(response.content))
+        self.assertNotIn("current", json.loads(response.content))
+        self.assertEqual(_error(response)["params"], {
+            "same_content": False, "discarded_at": "2026-12-11T01:02:03Z",
+        })
 
 
 # ---------------------------------------------------------------- real chain
@@ -729,3 +842,215 @@ class RealRequestChainTests(_Base):
         client.logout()
         response = client.get("/api/echo/")
         self.assertEqual(response.status_code, 401)
+
+
+class R1ProjectionTests(_Base):
+    def test_fixed_messages_fields_and_headers(self):
+        marker = "synthetic-internal-marker"
+        fields = {
+            marker: {"message": marker}, "lines.30.credit": {"code": "required"},
+            "lines.0.debit": {"code": "too_long", "message": marker},
+            "document_ids.2": {"code": marker}, "ready": {"message": marker},
+        }
+        for name in ("resource_id", "version_id", "draft_revision", "expected_revision",
+                     "ready", "replay", "account", "debit", "credit"):
+            self.assertEqual(api.public_field(name), name)
+        error = api.BookApiError(400, "field_invalid", message=marker, fields=fields, headers={
+            "Content-Type": "text/html", "Set-Cookie": "x=y", "Location": "/internal",
+            "Vary": "X-Test", "Allow": "TRACE", "ETag": "secret", "Last-Modified": "secret",
+        })
+        response = api.error_response(error)
+        self.assertEqual(_error(response)["message"], api.MESSAGES["field_invalid"])
+        self.assertEqual(_error(response)["fields"], {
+            "lines.0.debit": {"code": "too_long", "message": api.FIELD_MESSAGES["too_long"]},
+            "document_ids.2": {"code": "invalid", "message": api.FIELD_MESSAGES["invalid"]},
+            "ready": {"code": "invalid", "message": api.FIELD_MESSAGES["invalid"]},
+        })
+        self.assertNotIn(marker, response.content.decode())
+        self.assertEqual(dict(response.headers), {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "private, no-store", "Vary": "Cookie",
+        })
+        forged = api.error_response(api.BookApiError(405, "method_not_allowed", headers={"Allow": "TRACE"}))
+        self.assertNotIn("Allow", forged)
+        response["Vary"] = "Accept-Encoding"
+        api._apply_common_headers(response)
+        self.assertEqual(response["Vary"], "Accept-Encoding, Cookie")
+
+    def test_unknown_direct_error_body_is_minimal(self):
+        for code in ("unknown", {}, None):
+            error = api.BookApiError(403, code, field="memo", message="private", params={"limit": 1})
+            expected = {"code": "internal_error", "message": api.MESSAGES["internal_error"],
+                        "field": None, "params": None}
+            self.assertEqual(error.as_body(), {"error": expected})
+            self.assertEqual(_error(api.error_response(error)), expected)
+
+    def test_parameter_value_domains(self):
+        def params(code, values):
+            return _error(api.error_response(api.BookApiError(400, code, params=values)))["params"]
+
+        for illegal in ("<em>page</em>", "/private", "\ud800", "x" * 500, ["page"]):
+            self.assertIsNone(params("invalid_parameters", {"parameter": illegal}))
+        self.assertEqual(params("invalid_parameters", {"parameter": "page"}), {"parameter": "page"})
+        self.assertEqual(params("voucher_conflict", {"expected": -1, "current": api.MAX_REVISION,
+                                                     "reason": "private"}), {"current": api.MAX_REVISION})
+        self.assertIsNone(params("voucher_conflict", {"current": api.MAX_REVISION + 1, "expected": True}))
+        self.assertIsNone(params("voucher_discarded", {"discarded_at": "2026-02-30T00:00:00Z", "same_content": 1}))
+        self.assertIsNone(params("payload_too_large", {"limit": 65537}))
+        self.assertEqual(params("payload_too_large", {"limit": 65536}), {"limit": 65536})
+        snapshot = params("snapshot_capacity_exceeded", {
+            "scope": "snapshot_accounts", "actual": 4194305, "limit": 4194304, "hint": "private",
+        })
+        self.assertEqual(snapshot, {"scope": "snapshot_accounts", "actual": 4194305,
+                                    "limit": 4194304, "hint": api._CAPACITY_HINT})
+        for actual in (-1, 2**100, True):
+            self.assertNotIn("actual", params("snapshot_capacity_exceeded", {
+                "scope": "snapshot_accounts", "actual": actual, "limit": 4194304,
+            }))
+
+    def test_validation_mapping_uses_codes_without_raw_messages(self):
+        error = ValidationError({"lines.1.credit": "raw message", "private": "private",
+                                 "memo": ValidationError("complicated", code="required")})
+        response = api.error_response(api.from_validation_error(error))
+        self.assertEqual(_error(response)["fields"], {
+            "lines.1.credit": {"code": "invalid", "message": api.FIELD_MESSAGES["invalid"]},
+            "memo": {"code": "required", "message": api.FIELD_MESSAGES["required"]},
+        })
+        for code, field in (("voucher_conflict", "request_key"), ("voucher_request_conflict", "request_key"),
+                            ("voucher_conflict", "revision")):
+            exc = ValidationError({field: ValidationError("raw", code=code)})
+            response = api.error_response(api.from_validation_error(exc))
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(_error(response)["field"], field)
+            self.assertNotIn("current", json.loads(response.content))
+        exc = ValidationError("raw", code="snapshot_capacity_exceeded", params={
+            "scope": "snapshot_total", "limit": 8388608, "actual": 8388609,
+        })
+        response = api.error_response(api.from_validation_error(exc))
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(_error(response)["params"]["actual"], 8388609)
+
+    def test_exact_normal_response_sizes_with_serializer_injection(self):
+        error = api.BookApiError(400, "field_invalid")
+        real_encode = api._encode_json
+        for target in (16383, 16384, 16385):
+            with self.subTest(target=target), patch.object(
+                    api, "_encode_json", lambda payload: real_encode(payload).ljust(target)):
+                response = api.error_response(error)
+                if target <= 16384:
+                    self.assertEqual(len(response.content), target)
+                    self.assertEqual(response.status_code, 400)
+                else:
+                    self.assertEqual(response.status_code, 500)
+                    self.assertLessEqual(len(response.content), 16384)
+
+    def test_guarded_resource_scope_matches_unknown_and_unauthorized(self):
+        for resource in ("book", "voucher", "attachment", "source"):
+            @api.guarded_view(resource=resource)
+            def view(request):
+                raise PermissionDenied(request.path)
+            denial = view(RequestFactory().get("/internal-denial"))
+            missing = view(RequestFactory().get("/internal-missing"))
+            self.assertEqual(denial.status_code, 404)
+            self.assertEqual(denial.content, missing.content)
+            self.assertEqual(_error(denial)["code"],
+                             "resource_not_found" if resource == "source" else resource + "_not_found")
+
+
+@override_settings(ROOT_URLCONF=__name__)
+class R1RequestTests(_Base):
+    def test_django_field_limit_is_real_400_and_identity_runs_first(self):
+        from django.conf import settings
+
+        query = "&".join(["x"] * (settings.DATA_UPLOAD_MAX_NUMBER_FIELDS + 1))
+        self.assertLessEqual(len(query), 4096)
+        url = "/api/echo/?" + query
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(url).status_code, 400)
+        from teaching.book_api_test_urls import echo
+        request = RequestFactory().get(url)
+        request.user = self.teacher
+        with self.assertRaises(TooManyFieldsSent):
+            echo(request)
+
+    def test_ascii_pagination_and_content_length(self):
+        for value in ("²", "１", "١", "", "+1", "-1", "1.0", "9" * 300, True):
+            with self.subTest(value=value):
+                with self.assertRaises(api.BookApiError) as error:
+                    api.parse_positive_int(value, field="page", minimum=1, maximum=10)
+                self.assertEqual(error.exception.code, "invalid_parameters")
+                req = RequestFactory().post("/", b"{}", content_type="application/json")
+                req.META["CONTENT_LENGTH"] = value
+                with self.assertRaises(api.BookApiError) as error:
+                    api.declared_body_length(req)
+                self.assertIn(error.exception.code, ("invalid_payload", "payload_too_large"))
+        self.client.force_login(self.teacher)
+        for value in ("²", "１", "١"):
+            self.assertEqual(self.client.get("/api/echo/", {"page": value}).status_code, 400)
+
+    def test_revision_uuid_and_optional_decimal(self):
+        from django.db import connection
+        from teaching.models import DynamicVoucher
+
+        field = DynamicVoucher._meta.get_field("revision")
+        self.assertEqual(connection.ops.integer_field_range(field.get_internal_type())[1], api.MAX_REVISION)
+        for value in (0, api.MAX_REVISION):
+            self.assertEqual(api.expect_revision({"expected_revision": value}), value)
+        for value in (-1, api.MAX_REVISION + 1, True, 0.0, "0", None):
+            with self.assertRaises(api.BookApiError):
+                api.expect_revision({"expected_revision": value})
+        value = uuid4()
+        self.assertEqual(api.expect_uuid({"request_key": value.hex.upper()}, "request_key"), value)
+        for invalid in ("+" + value.hex[1:], value.hex[:5] + "-" + value.hex[6:],
+                        value.hex[:30] + "١٢", value):
+            with self.assertRaises(api.BookApiError):
+                api.expect_uuid({"request_key": invalid}, "request_key")
+        for empty in (None, "", " \t "):
+            self.assertIsNone(api.expect_decimal_string(empty, field="debit", allow_blank=True))
+        for value in ("0", "0.00", "\n1.00", "1e+3", "１.0"):
+            with self.assertRaises(api.BookApiError):
+                api.expect_decimal_string(value, field="debit")
+        self.assertEqual(api.expect_decimal_string(" \t.25 ", field="debit"), Decimal(".25"))
+
+    def test_body_cached_consumed_and_quoted_utf8(self):
+        for content_type in ('application/json; charset="UTF-8"',
+                             'APPLICATION/JSON; charset = utf8',
+                             'application/json; note="a;b"; charset="utf-8"'):
+            req = RequestFactory().post("/", b"{}", content_type=content_type,
+                                        HTTP_CONTENT_ENCODING="identity")
+            self.assertEqual(req.body, b"{}")
+            self.assertEqual(api.read_json_body(req), {})
+        req = RequestFactory().post("/", b"{}", content_type="application/json")
+        req.read(1)
+        with self.assertRaises(api.BookApiError) as error:
+            api.read_json_body(req)
+        self.assertEqual(error.exception.code, "invalid_payload")
+
+    def test_bounded_stream_and_no_oversize_json_parse(self):
+        from io import BytesIO
+
+        def body(size):
+            return b'{"a":"' + b"x" * (size - 8) + b'"}'
+
+        for size in (65535, 65536, 65537):
+            req = RequestFactory().post("/", body(size), content_type="application/json")
+            with patch.object(req, "read", wraps=req.read) as read, patch.object(
+                    api, "parse_json_object", wraps=api.parse_json_object) as parse:
+                if size <= 65536:
+                    self.assertEqual(len(api.read_json_body(req)["a"]), size - 8)
+                    read.assert_called_once_with(65537)
+                    parse.assert_called_once()
+                else:
+                    with self.assertRaises(api.BookApiError) as error:
+                        api.read_json_body(req)
+                    self.assertEqual(error.exception.code, "payload_too_large")
+                    read.assert_not_called()
+                    parse.assert_not_called()
+        req = RequestFactory().post("/", b"{}", content_type="application/json")
+        req._stream = BytesIO(body(65537))
+        with patch.object(api, "parse_json_object") as parse, self.assertRaises(api.BookApiError) as error:
+            api.read_json_body(req)
+        self.assertEqual(req._stream.tell(), 65537)
+        self.assertEqual(error.exception.code, "payload_too_large")
+        parse.assert_not_called()

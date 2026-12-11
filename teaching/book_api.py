@@ -12,9 +12,8 @@ Three rules shape the design:
 * **Middleware runs first.** CSRF is handled by Django before any function
   here is called, so a failed CSRF check returns the framework's 403 HTML and
   never reaches the JSON layer. Nothing here claims otherwise.
-* **The raw body is bounded before it is parsed.** `read_json_body` rejects an
-  oversized or malformed `Content-Length` from `META` without ever touching
-  `request.body`, because accessing `request.body` reads the whole stream.
+* **The raw body is bounded before it is parsed.** `read_json_body` checks
+  `Content-Length`, then reads at most the ceiling plus one byte from Django.
 * **A failed guard never loads a payload.** Every error is projected through
   a fixed vocabulary; unknown codes collapse to `internal_error`.
 
@@ -22,13 +21,21 @@ This layer deliberately does not implement voucher accounting, creation,
 submission or discard logic — those stay in `dynamic_vouchers`.
 """
 import json
-from decimal import Decimal, InvalidOperation
+import re
+from datetime import date, datetime
+from decimal import Decimal
+from email.message import Message
+from uuid import UUID
 
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse
+from django.core.exceptions import PermissionDenied, SuspiciousOperation, ValidationError
+from django.db import connection
+from django.http import Http404, HttpResponse, UnreadablePostError
 from django.utils.cache import patch_vary_headers
 
-from . import ledger_api as api
+from .case_design import ACCOUNT_CODE_PATTERN, BUSINESS_NUMBER_PATTERN, DECIMAL_PATTERN, MAX_ENTRY_ROWS
+from .dynamic_vouchers import MAX_DRAFT_PAYLOAD_BYTES, VoucherConflict, VoucherDiscarded, VoucherLocked
+from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES
+from .models import DynamicVoucher
 from .services import is_teacher
 
 # ---------------------------------------------------------------- constants
@@ -53,6 +60,12 @@ MAX_CONFLICT_BODY_BYTES = 65536
 # Pagination (F04).
 PAGE_DEFAULT = 1
 PAGE_MAX = 2147483647
+# Use the backend range for the actual voucher revision field.
+MAX_REVISION = connection.ops.integer_field_range(
+    DynamicVoucher._meta.get_field("revision").get_internal_type()
+)[1]
+# A compact JSON UUID array needs 39 bytes per element except the first.
+MAX_DOCUMENT_IDS = (MAX_REQUEST_BODY_BYTES - 1) // 39
 PAGE_SIZE_DEFAULTS = {"books": 20, "vouchers": 50}
 PAGE_SIZE_LIMITS = {"books": 100, "vouchers": 200}
 
@@ -128,25 +141,32 @@ PUBLIC_FIELDS = frozenset({
     "book", "voucher", "attachment", "resource", "revision", "status",
     "request_key", "session_id", "number", "date", "business_id", "memo",
     "document_ids", "lines", "payload", "parameters", "page", "page_size",
+    "book_id", "voucher_id", "attachment_id", "resource_id", "version_id",
+    "draft_revision", "expected_revision", "ready", "replay", "account", "debit", "credit",
 })
 
-# Per-code parameter whitelists. A code missing here publishes no `params`.
-PARAM_SCHEMA = {
-    "voucher_conflict": {"expected": int, "current": int},
-    "voucher_discarded": {"same_content": bool, "discarded_at": str},
-    "invalid_parameters": {"parameter": str},
-    "field_invalid": {"count": int},
-    "payload_too_large_business": {"limit": int},
-    "payload_too_large": {"limit": int},
-    "snapshot_capacity_exceeded": {"limit": int, "actual": int},
-    "book_busy": {"retry_after": int},
-    "voucher_busy": {"retry_after": int},
+PUBLIC_QUERY_PARAMS = frozenset({"page", "page_size", "query_string"})
+FIELD_MESSAGES = {
+    "required": "缺少必填字段。",
+    "invalid": "字段内容无效。",
+    "too_long": "字段超过长度上限。",
+    "too_many_lines": "分录超过行数上限。",
+    "normalised_payload": "提交的内容超过大小上限。",
+    "request_body": "请求体超过大小上限。",
 }
-
-# Reason codes for `payload_too_large_business` (kept fixed and non-sensitive).
-PUBLIC_REASONS = frozenset({
-    "request_body", "normalised_payload", "too_many_lines", "too_long",
-})
+_CONFLICT_CODES = {"voucher_conflict", "voucher_locked"}
+_UUID_PATTERN = re.compile(
+    r"(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})"
+)
+_FIELD_PATH = re.compile(r"(lines|document_ids)\.(0|[1-9][0-9]{0,3})(\.account|\.debit|\.credit)?")
+_ISO_DATETIME = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})"
+)
+_SNAPSHOT_LIMITS = {"snapshot_accounts": MAX_ACCOUNTS_STORAGE_BYTES,
+                    "snapshot_total": MAX_SNAPSHOT_STORAGE_BYTES}
+_CAPACITY_HINT = "请减少科目或其他快照数据后重试。"
+_RELOAD_HINT = "请重新获取凭证详情后再操作。"
 
 # The 10 fixed fields of a conflict recovery payload (F08).
 CURRENT_FIELDS = (
@@ -169,92 +189,123 @@ class BookApiError(Exception):
 
     def __init__(self, status, code, *, message=None, field=None, params=None,
                  fields=None, current=None, headers=None):
-        super().__init__(message or MESSAGES.get(code, MESSAGES["internal_error"]))
+        code = code if type(code) is str and code in ERROR_STATUS else "internal_error"
+        super().__init__(MESSAGES[code])
         self.status = status
         self.code = code
-        self.message = message or MESSAGES.get(code, MESSAGES["internal_error"])
         self.field = field
         self.params = params
         self.fields = fields
-        self.current = current
-        self.headers = dict(headers or {})
 
     def as_body(self):
-        params = sanitize_params(self.code, self.params)
-        status = ERROR_STATUS.get(self.code, (500, "internal_error"))[0]
-        entry = {
-            "code": self.code if self.code in ERROR_STATUS else "internal_error",
-            "message": self.message if self.code in ERROR_STATUS
-            else MESSAGES["internal_error"],
-            "field": public_field(self.field),
-            "params": params,
-        }
-        # `fields` is only published for 400-class validation errors, never for
-        # 500-class diagnostics.
-        if self.fields and status == 400:
-            entry["fields"] = sanitize_fields(self.fields)
+        code = self.code if type(self.code) is str and self.code in ERROR_STATUS else "internal_error"
+        entry = {"code": code, "message": MESSAGES[code], "field": None, "params": None}
+        if code != "internal_error":
+            entry["field"] = public_field(self.field)
+            entry["params"] = sanitize_params(code, self.params)
+            if code == "voucher_conflict" and (entry["field"] == "request_key"
+                    or (entry["params"] or {}).get("reason") == "request_key"):
+                entry["message"] = "此创建请求标识已用于不同的凭证内容。"
+                entry["field"] = "request_key"
+                entry["params"] = {"reason": "request_key"}
+            if ERROR_STATUS[code][0] == 400:
+                fields = sanitize_fields(self.fields)
+                if fields:
+                    entry["fields"] = fields
         return {"error": entry}
 
 
+def _bounded_int(value, maximum):
+    return type(value) is int and 0 <= value <= maximum
+
+
 def public_field(field):
-    """Return `field` only if it is in the public whitelist."""
-    return field if isinstance(field, str) and field in PUBLIC_FIELDS else None
+    if type(field) is not str or len(field) > 32:
+        return None
+    if field in PUBLIC_FIELDS:
+        return field
+    match = _FIELD_PATH.fullmatch(field)
+    if match:
+        group, index, suffix = match.groups()
+        if group == "lines" and int(index) < MAX_ENTRY_ROWS:
+            return field
+        if group == "document_ids" and not suffix and int(index) < MAX_DOCUMENT_IDS:
+            return field
+    return None
+
+
+def _public_datetime(value):
+    if type(value) is datetime:
+        value = value.isoformat()
+    if type(value) is not str or len(value) > 32 or not _ISO_DATETIME.fullmatch(value):
+        return None
+    if value[-1] != "Z" and (int(value[-5:-3]) > 23 or int(value[-2:]) > 59):
+        return None
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return value
 
 
 def sanitize_params(code, params):
-    """Project `params` through the per-code schema, dropping unknown keys."""
-    if not isinstance(params, dict):
-        return None
-    schema = PARAM_SCHEMA.get(code)
-    if not schema:
+    if type(params) is not dict:
         return None
     clean = {}
-    for key, kind in schema.items():
-        if key not in params:
-            continue
-        value = params[key]
-        if kind is bool:
-            if type(value) is not bool:
-                continue
-        elif kind is int:
-            # `bool` is a subclass of `int`; an `int` slot must not accept it.
-            if type(value) is not int:
-                continue
-        elif not isinstance(value, kind):
-            continue
-        if kind is str and len(value) > MAX_PARAM_VALUE_CHARS:
-            continue
-        clean[key] = value
+    if code in _CONFLICT_CODES:
+        keys = ("expected", "current") if code == "voucher_conflict" else ("current",)
+        clean = {key: params[key] for key in keys if _bounded_int(params.get(key), MAX_REVISION)}
+        reason = params.get("reason")
+        if code == "voucher_conflict" and type(reason) is str and reason in {"revision", "request_key"}:
+            clean = {"reason": reason} if reason == "request_key" else {**clean, "reason": reason}
+    elif code == "voucher_discarded":
+        if type(params.get("same_content")) is bool:
+            clean["same_content"] = params["same_content"]
+        discarded_at = _public_datetime(params.get("discarded_at"))
+        if discarded_at is not None:
+            clean["discarded_at"] = discarded_at
+    elif code == "invalid_parameters":
+        parameter = params.get("parameter")
+        if type(parameter) is str and parameter in PUBLIC_QUERY_PARAMS:
+            clean["parameter"] = parameter
+    elif code == "field_invalid":
+        if _bounded_int(params.get("count"), 64):
+            clean["count"] = params["count"]
+    elif code in ("payload_too_large", "payload_too_large_business"):
+        limit = params.get("limit")
+        limits = ((MAX_REQUEST_BODY_BYTES,) if code == "payload_too_large"
+                  else (MAX_DRAFT_PAYLOAD_BYTES, MAX_ENTRY_ROWS))
+        if type(limit) is int and limit in limits:
+            clean["limit"] = limit
+    elif code == "snapshot_capacity_exceeded":
+        limit, actual, scope = (params.get(key) for key in ("limit", "actual", "scope"))
+        approved_limit = _SNAPSHOT_LIMITS.get(scope) if type(scope) is str else None
+        if type(limit) is int and limit in _SNAPSHOT_LIMITS.values() and (
+                scope is None or approved_limit == limit):
+            clean["limit"] = limit
+            if approved_limit is not None:
+                clean["scope"] = scope
+            if _bounded_int(actual, PAGE_MAX):
+                clean["actual"] = actual
+        clean["hint"] = _CAPACITY_HINT
+    elif code in ("book_busy", "voucher_busy"):
+        if _bounded_int(params.get("retry_after"), 60):
+            clean["retry_after"] = params["retry_after"]
     return clean or None
 
 
 def sanitize_fields(fields):
-    """Project a field-error map into the fixed `{field: {code, message}}` shape.
-
-    Field names come from the caller's own payload, so they are echoed, but
-    only after bound checks that stop control characters and oversized keys
-    from reaching the response (F07: unknown field names must not be echoed
-    verbatim).
-    """
-    if not isinstance(fields, dict):
+    if type(fields) is not dict:
         return None
     clean = {}
-    for name, detail in list(fields.items())[:64]:
-        if not isinstance(name, str) or not name or len(name) > 64:
+    for name, detail in fields.items():
+        if public_field(name) is None or type(detail) is not dict:
             continue
-        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
-            continue
-        if not isinstance(detail, dict):
-            continue
-        entry = {}
         code = detail.get("code")
-        if isinstance(code, str) and code in PUBLIC_REASONS:
-            entry["code"] = code
-        message = detail.get("message")
-        if isinstance(message, str) and message:
-            entry["message"] = message[:200]
-        if entry:
-            clean[name] = entry
+        code = code if type(code) is str and code in FIELD_MESSAGES else "invalid"
+        clean[name] = {"code": code, "message": FIELD_MESSAGES[code]}
+        if len(clean) == 64:
+            break
     return clean or None
 
 
@@ -291,82 +342,167 @@ def _json_response(payload, status):
         body, status=status, content_type="application/json; charset=utf-8"))
 
 
-def error_response(error, *, current=None):
-    """Serialise one `BookApiError`, enforcing the ceilings of the code's class.
+def _encode_json(payload):
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False,
+                      separators=(",", ":")).encode("utf-8")
 
-    * 409 with an authorized `current` uses `MAX_CONFLICT_BODY_BYTES`.
-    * Every other error uses `MAX_ERROR_BODY_BYTES`.
-    * Any projection failure degrades to the minimal fixed body.
 
-    The status comes from `ERROR_STATUS` only. `current` is projected here, not
-    trusted from the exception, unless it was explicitly passed after the caller
-    authorised it (see `project_current`).
-    """
-    code = error.code if error.code in ERROR_STATUS else "internal_error"
-    status = ERROR_STATUS[code][0]
-    ceiling = (MAX_CONFLICT_BODY_BYTES
-               if status == 409 and current is not None else MAX_ERROR_BODY_BYTES)
+def _bounded_error(payload, status, limit):
+    body = _encode_json(payload)
+    if len(body) > limit:
+        return None
+    return _apply_common_headers(HttpResponse(
+        body, status=status, content_type="application/json; charset=utf-8"))
+
+
+def error_response(error):
+    """Render only public error data. Recovery uses a separate trusted path."""
+    # Call the base projection explicitly so a subclass cannot override it.
     try:
-        body_dict = error.as_body()
-        projected = project_current(current) if current is not None else None
-        if projected is not None:
-            body_dict["current"] = projected
-        body = json.dumps(body_dict, ensure_ascii=False, allow_nan=False,
-                          separators=(",", ":")).encode("utf-8")
-    except Exception:  # noqa: BLE001
+        payload = BookApiError.as_body(error)
+        code = payload["error"]["code"]
+        if code == "internal_error":
+            return _minimal_error_response()
+        response = _bounded_error(payload, ERROR_STATUS[code][0], MAX_ERROR_BODY_BYTES)
+        if response is None:
+            return _minimal_error_response()
+        if type(error) is _MethodNotAllowed and code == "method_not_allowed":
+            response["Allow"] = ", ".join(error.allowed)
+        return response
+    except (TypeError, ValueError, OverflowError, RecursionError):
         return _minimal_error_response()
-    if len(body) > ceiling:
-        if status == 409 and projected is not None:
-            # Degrade but stay 409: keep the safe revision, drop the payload.
-            return _degraded_conflict(error)
-        return _minimal_error_response()
-    response = HttpResponse(body, status=status,
-                            content_type="application/json; charset=utf-8")
-    for key, value in error.headers.items():
-        response[key] = value
-    return _apply_common_headers(response)
 
 
-def _degraded_conflict(error):
-    """409 without `current`: a safe revision plus an explicit reload hint.
-
-    Never truncates the voucher. If no trustworthy revision is available the
-    field is omitted rather than invented (F08).
-    """
-    params = sanitize_params(error.code, error.params) or {}
-    revision = params.get("current")
-    detail = {"code": error.code if error.code in ERROR_STATUS else "voucher_conflict",
-              "message": "凭证已更新，请重新加载后再保存。",
-              "field": "revision", "params": None}
-    if type(revision) is int and revision >= 0:
+def _degraded_conflict(code, revision):
+    detail = {"code": code, "message": _RELOAD_HINT, "field": "revision", "params": None}
+    if _bounded_int(revision, MAX_REVISION):
         detail["params"] = {"current": revision}
-    return _json_response({"error": detail}, 409)
+    return (_bounded_error({"error": detail}, 409, MAX_ERROR_BODY_BYTES)
+            or _minimal_error_response())
+
+
+def _uuid_text(value, *, allow_native=False):
+    if allow_native and type(value) is UUID:
+        return str(value)
+    if type(value) is str and len(value) in (32, 36) and _UUID_PATTERN.fullmatch(value):
+        return str(UUID(value))
+    return None
+
+
+def _public_date(value):
+    if type(value) is date:
+        return value.isoformat()
+    if type(value) is not str or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def _valid_recovery_amount(value):
+    return value is None or (
+        type(value) is str and len(value) <= 15
+        and re.fullmatch(r"[0-9]{1,12}\.[0-9]{2}", value) is not None
+        and Decimal(value) > 0
+    )
 
 
 def project_current(current):
-    """Project a voucher snapshot into the fixed 10-field recovery shape.
-
-    Returns `None` when `current` is not a dict — the caller then publishes no
-    recovery payload rather than an invented one.
-
-    `request_key`, `creation_fingerprint`, `session_id`, `book_id` and
-    `created_at` are **never** copied, even if present in the source dict.
-    """
-    if not isinstance(current, dict):
+    """Validate the complete snapshot. A malformed row invalidates all recovery."""
+    if type(current) is not dict or any(name not in current for name in CURRENT_FIELDS):
         return None
-    projected = {name: current.get(name) for name in CURRENT_FIELDS}
-    lines = current.get("lines")
+    projected = {name: current[name] for name in CURRENT_FIELDS}
+    for key in ("id", "business_id"):
+        if key == "business_id" and projected[key] is None:
+            continue
+        projected[key] = _uuid_text(projected[key], allow_native=True)
+        if projected[key] is None:
+            return None
+    if not _bounded_int(projected["revision"], MAX_REVISION):
+        return None
+    status = projected["status"]
+    if not isinstance(status, str) or status not in ("draft", "ready"):
+        return None
+    projected["status"] = "ready" if status == "ready" else "draft"
+    projected["updated_at"] = _public_datetime(projected["updated_at"])
+    if projected["updated_at"] is None:
+        return None
+    number, memo = projected["number"], projected["memo"]
+    if type(number) is not str or len(number) > 30 or (
+            number and not re.fullmatch(BUSINESS_NUMBER_PATTERN, number)):
+        return None
+    if type(memo) is not str or len(memo) > 120 or _has_surrogate(memo):
+        return None
+    if projected["date"] is not None:
+        projected["date"] = _public_date(projected["date"])
+        if projected["date"] is None:
+            return None
+    docs, lines = projected["document_ids"], projected["lines"]
+    if (type(docs) is not list or len(docs) > MAX_DOCUMENT_IDS
+            or type(lines) is not list or len(lines) > MAX_ENTRY_ROWS):
+        return None
+    document_ids = [_uuid_text(value, allow_native=True) for value in docs]
+    if None in document_ids or len(set(document_ids)) != len(document_ids):
+        return None
     clean_lines = []
-    if isinstance(lines, list):
-        for row in lines[:64]:
-            if not isinstance(row, dict):
-                continue
-            clean_lines.append({name: row.get(name) for name in CURRENT_LINE_FIELDS})
+    for position, row in enumerate(lines, 1):
+        if type(row) is not dict or any(name not in row for name in CURRENT_LINE_FIELDS):
+            return None
+        line = {name: row[name] for name in CURRENT_LINE_FIELDS}
+        account, debit, credit = (line[key] for key in ("account", "debit", "credit"))
+        if (type(line["position"]) is not int or line["position"] != position
+                or type(account) is not str or len(account) > 20
+                or (account and not re.fullmatch(ACCOUNT_CODE_PATTERN, account))
+                or not _valid_recovery_amount(debit) or not _valid_recovery_amount(credit)
+                or (debit is not None and credit is not None)):
+            return None
+        clean_lines.append(line)
+    projected["document_ids"] = document_ids
     projected["lines"] = clean_lines
     return projected
 
 
+def recover_voucher_conflict(request, *, book_id, voucher_id, load_authorized_conflict):
+    """Call a trusted W4/W5 adapter with the authenticated actor and route IDs.
+
+    The callback owns object authorization and the transaction boundary. It must
+    independently return (kind, snapshot) from the authorized conflict path,
+    with kind revision or locked and both resource IDs in the snapshot. The route must supply a server-side
+    callback, never an exception attribute or a callable supplied by the client.
+    """
+    actor = check_identity(request)
+    book_id = _uuid_text(book_id, allow_native=True)
+    voucher_id = _uuid_text(voucher_id, allow_native=True)
+    if book_id is None or voucher_id is None:
+        return error_response(from_permission_denied(resource="voucher"))
+    kind, snapshot = load_authorized_conflict(actor, UUID(book_id), UUID(voucher_id))
+    codes = {"revision": "voucher_conflict", "locked": "voucher_locked"}
+    code = codes.get(kind) if type(kind) is str else None
+    if code is None:
+        return _minimal_error_response()
+    if (type(snapshot) is not dict
+            or _uuid_text(snapshot.get("book_id"), allow_native=True) != book_id
+            or _uuid_text(snapshot.get("id"), allow_native=True) != voucher_id):
+        return error_response(from_permission_denied(resource="voucher"))
+    revision = snapshot.get("revision")
+    projected = project_current(snapshot)
+    if projected is None or (code == "voucher_locked" and projected["status"] != "ready"):
+        return _degraded_conflict(code, revision)
+    field = "status" if code == "voucher_locked" else "revision"
+    payload = BookApiError(409, code, field=field, params={"current": revision}).as_body()
+    payload["current"] = projected
+    return (_bounded_error(payload, 409, MAX_CONFLICT_BODY_BYTES)
+            or _degraded_conflict(code, revision))
+
+
 # ---------------------------------------------------------------- method
+
+
+class _MethodNotAllowed(BookApiError):
+    def __init__(self, allowed):
+        super().__init__(405, "method_not_allowed")
+        self.allowed = tuple(sorted(allowed))
 
 
 def check_method(request, allowed):
@@ -376,10 +512,12 @@ def check_method(request, allowed):
     `HEAD` must list it. `Allow` is built from `allowed` so it can never drift
     from the whitelist actually enforced.
     """
+    allowed = frozenset(allowed)
+    if not allowed or not allowed <= {"GET", "POST", "PATCH", "HEAD", "OPTIONS", "PUT", "DELETE"}:
+        raise BookApiError(500, "internal_error")
     if request.method in allowed:
         return None
-    raise BookApiError(405, "method_not_allowed",
-                       headers={"Allow": ", ".join(sorted(allowed))})
+    raise _MethodNotAllowed(allowed)
 
 
 # ---------------------------------------------------------------- identity
@@ -418,7 +556,8 @@ def check_query_guards(request, known_params):
     expanded into a QueryDict.
     """
     raw = raw_query_string(request)
-    if len(raw.encode("utf-8")) > MAX_QUERY_STRING_BYTES:
+    if (len(raw) > MAX_QUERY_STRING_BYTES
+            or len(raw.encode("utf-8", errors="surrogatepass")) > MAX_QUERY_STRING_BYTES):
         raise BookApiError(400, "invalid_parameters",
                            params={"parameter": "query_string"})
     # Duplicates are checked on the raw string too, so `a=1&a=2` and
@@ -447,10 +586,7 @@ def check_query_guards(request, known_params):
 def _decode_component(value):
     from urllib.parse import unquote_plus
 
-    try:
-        return unquote_plus(value)
-    except Exception:  # noqa: BLE001 - a malformed escape stays literal
-        return value
+    return unquote_plus(value)
 
 
 def parse_positive_int(value, *, field, minimum, maximum, default=None):
@@ -466,7 +602,7 @@ def parse_positive_int(value, *, field, minimum, maximum, default=None):
         raise BookApiError(400, "invalid_parameters", params={"parameter": field})
     if isinstance(value, bool) or not isinstance(value, str):
         raise BookApiError(400, "invalid_parameters", params={"parameter": field})
-    if not value.isdigit() or len(value) > 10:
+    if len(value) > 10 or not value.isascii() or not value.isdigit():
         raise BookApiError(400, "invalid_parameters", params={"parameter": field})
     number = int(value)
     if number < minimum or number > maximum:
@@ -493,69 +629,49 @@ def parse_pagination(query, kind):
 
 def check_content_type(request):
     """Require `application/json` with an optional UTF-8 charset (F05)."""
-    content_type = request.META.get("CONTENT_TYPE", "")
-    if not content_type:
-        raise BookApiError(415, "unsupported_media_type")
-    main, _, rest = content_type.partition(";")
-    if main.strip().lower() != "application/json":
-        raise BookApiError(415, "unsupported_media_type")
-    for part in rest.split(";"):
-        part = part.strip()
-        if not part:
-            continue
-        key, _, value = part.partition("=")
-        if key.strip().lower() == "charset" and value.strip().lower() not in (
-                "utf-8", "utf8"):
-            raise BookApiError(415, "unsupported_media_type")
-    encoding = request.META.get("HTTP_CONTENT_ENCODING", "")
-    if encoding and encoding.strip().lower() not in ("", "identity"):
-        # This layer never decompresses; an encoded body is unsupported.
+    header = Message()
+    header["Content-Type"] = request.META.get("CONTENT_TYPE") or ""
+    parameters = header.get_params()
+    charsets = [value for name, value in parameters[1:] if name == "charset"]
+    if (header.get_content_type() != "application/json" or len(charsets) > 1
+            or any(type(value) is not str or value.lower() not in ("utf-8", "utf8")
+                   for value in charsets)
+            or (request.META.get("HTTP_CONTENT_ENCODING") or "").strip().lower() not in ("", "identity")):
         raise BookApiError(415, "unsupported_media_type")
 
 
 def declared_body_length(request):
-    """Return the validated `Content-Length`, or raise a fixed 400/413.
-
-    This runs **before** `request.body` is touched. Accessing `request.body`
-    reads the whole stream, and Django raises different exceptions for a
-    non-numeric length (`ValueError`), an oversized one (`RequestDataTooBig`)
-    and a length longer than the stream (`AssertionError`). None of those may
-    escape as a 500, so they are all classified here:
-
-    * missing / empty / non-numeric / negative → 400 `invalid_payload`
-    * non-canonical or overlong numeric string → 400 `invalid_payload`
-    * greater than the ceiling → 413 `payload_too_large`
-    """
-    raw = request.META.get("CONTENT_LENGTH", None)
-    if raw is None or raw == "":
+    """Validate the framing header before performing any application read."""
+    raw = request.META.get("CONTENT_LENGTH")
+    if type(raw) is not str or not raw.isascii() or not raw.isdigit():
         raise BookApiError(400, "invalid_payload")
-    if not isinstance(raw, str) or not raw.isdigit():
-        raise BookApiError(400, "invalid_payload")
-    if len(raw) > 10:
+    if len(raw) > 10 or int(raw) > MAX_REQUEST_BODY_BYTES:
         raise BookApiError(413, "payload_too_large",
                            params={"limit": MAX_REQUEST_BODY_BYTES})
-    length = int(raw)
-    if length > MAX_REQUEST_BODY_BYTES:
-        raise BookApiError(413, "payload_too_large",
-                           params={"limit": MAX_REQUEST_BODY_BYTES})
-    return length
+    return int(raw)
 
 
 def read_json_body(request):
-    """Validate media type and length, then parse strictly.
+    """Read at most 64 KiB plus a sentinel from the Django-visible stream.
 
-    Returns the parsed mapping. Raises `BookApiError` with a fixed code for
-    every failure mode. The order is: media type → declared length → read →
-    decode → parse.
+    WSGI's LimitedStream hides bytes outside the server's declared framing.
+    Comparing against the header can detect a short read or a visible mismatch.
     """
     check_content_type(request)
     length = declared_body_length(request)
-    try:
-        raw = request.body
-    except Exception:  # noqa: BLE001 - truncated / over-long streams
-        raise BookApiError(400, "invalid_payload") from None
+    if hasattr(request, "_body"):
+        raw = request._body
+    elif request._read_started:
+        raise BookApiError(400, "invalid_payload")
+    else:
+        try:
+            raw = request.read(MAX_REQUEST_BODY_BYTES + 1)
+        except (UnreadablePostError, AssertionError):
+            raise BookApiError(400, "invalid_payload") from None
+    if len(raw) > MAX_REQUEST_BODY_BYTES:
+        raise BookApiError(413, "payload_too_large",
+                           params={"limit": MAX_REQUEST_BODY_BYTES})
     if len(raw) != length:
-        # A stream shorter or longer than declared cannot be trusted.
         raise BookApiError(400, "invalid_payload")
     if not raw:
         raise BookApiError(400, "invalid_json")
@@ -662,8 +778,7 @@ def require_object_keys(payload, allowed, required):
     missing = [name for name in required if name not in payload]
     if missing:
         raise BookApiError(400, "field_invalid", field="payload",
-                           fields={name: {"code": "too_long",
-                                          "message": "缺少必填字段。"}
+                           fields={name: {"code": "required"}
                                    for name in missing})
     return payload
 
@@ -708,84 +823,59 @@ def expect_int(payload, name, *, required=True, minimum=0, maximum=None):
     return value
 
 
+def expect_revision(payload, name="expected_revision", *, required=True):
+    return expect_int(payload, name, required=required, minimum=0, maximum=MAX_REVISION)
+
+
 def expect_uuid(payload, name, *, required=True):
-    """Accept only a UUID string. Never stringifies an arbitrary object first."""
+    """Accept 32 hexadecimal digits or the hyphenated equivalent."""
     value = payload.get(name)
-    if value is None:
-        if required:
-            raise BookApiError(400, "field_invalid", field=name)
+    if value is None and not required:
         return None
-    if type(value) is not str or len(value) not in (32, 36):
+    canonical = _uuid_text(value)
+    if canonical is None:
         raise BookApiError(400, "field_invalid", field=name)
-    from uuid import UUID
-
-    try:
-        return UUID(value)
-    except (ValueError, AttributeError, TypeError):
-        raise BookApiError(400, "field_invalid", field=name) from None
+    return UUID(canonical)
 
 
-def expect_decimal_string(value, *, field):
-    """Validate an accounting amount against the approved decimal contract.
-
-    Integers in JSON are converted only through their exact string form, and
-    floats are refused outright: a float amount is never acceptable as the
-    basis of a booking entry.
-    """
-    from .case_design import DECIMAL_PATTERN
-    import re
-
-    if type(value) is bool:
+def expect_decimal_string(value, *, field, allow_blank=False):
+    """HTTP amounts are decimal strings. Draft slots may opt into empty values."""
+    if value is None and allow_blank:
+        return None
+    if type(value) is not str or len(value) > MAX_PARAM_VALUE_CHARS:
         raise BookApiError(400, "field_invalid", field=field)
-    if type(value) is int:
-        value = str(value)
-    if type(value) is not str:
+    text = value.strip(" \t")
+    if not text and allow_blank:
+        return None
+    if not re.fullmatch(DECIMAL_PATTERN, text) or Decimal(text) <= 0:
         raise BookApiError(400, "field_invalid", field=field)
-    text = value.strip()
-    if not text or not re.fullmatch(DECIMAL_PATTERN, text):
-        raise BookApiError(400, "field_invalid", field=field)
-    try:
-        amount = Decimal(text)
-    except InvalidOperation:
-        raise BookApiError(400, "field_invalid", field=field) from None
-    if amount < 0:
-        raise BookApiError(400, "field_invalid", field=field)
-    return amount
+    return Decimal(text)
 
 
 # ---------------------------------------------------------------- boundary
 
 
-def guarded_view(view):
-    """Wrap a view so every `BookApiError` becomes its projected response.
-
-    This is the single place where a write-API exception turns into HTTP bytes.
-    It also converts a service `ValidationError` / `PermissionDenied` that a
-    view forgot to translate, so an unhandled service exception can never reach
-    the framework's debug page. Anything else degrades to `internal_error`.
-
-    `resource` defaults to "book"; a route that targets a voucher or an
-    attachment must pass the right level so a `PermissionDenied` maps to the
-    matching 404 code.
-    """
+def guarded_view(view=None, *, resource="book"):
+    """Map API failures. The route supplies its default authorization scope."""
     import functools
+
+    if view is None:
+        return functools.partial(guarded_view, resource=resource)
 
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         try:
             response = view(request, *args, **kwargs)
-            if response is None:
-                return _minimal_error_response()
-            return response
+            return response if response is not None else _minimal_error_response()
+        except (SuspiciousOperation, Http404):
+            raise
         except BookApiError as exc:
-            current = getattr(exc, "current", None)
-            return error_response(exc, current=current)
+            return error_response(exc)
         except PermissionDenied:
-            return error_response(from_permission_denied(
-                PermissionDenied(), resource="book"))
+            return error_response(from_permission_denied(resource=resource))
         except ValidationError as exc:
             return error_response(from_validation_error(exc))
-        except Exception:  # noqa: BLE001 - the boundary never leaks internals
+        except Exception:  # Boundary: do not publish unregistered exceptions.
             return _minimal_error_response()
 
     return wrapper
@@ -794,87 +884,54 @@ def guarded_view(view):
 # ---------------------------------------------------------------- translation
 
 
-def from_permission_denied(exc, *, resource):
-    """Map `PermissionDenied` to the resource level the caller already decided.
-
-    The resource level comes from the route, never from the exception text:
-    that text is internal and must not reach the client. An unknown resource
-    name collapses to `book_not_found`.
-    """
+def from_permission_denied(exc=None, *, resource):
+    """Use the route's scope for unknown and unauthorized resources alike."""
     code = {
         "book": "book_not_found",
         "voucher": "voucher_not_found",
         "attachment": "attachment_not_found",
         "resource": "resource_not_found",
+        "source": "resource_not_found",
     }.get(resource, "book_not_found")
     return BookApiError(404, code)
 
 
-def from_validation_error(exc, *, resource=None, default="field_invalid"):
-    """Map a service `ValidationError` to a fixed public code.
+def from_validation_error(exc):
+    """Map stable service codes and fixed field paths without reading messages."""
+    if isinstance(exc, VoucherDiscarded):
+        return BookApiError(409, "voucher_discarded", field="request_key", params={
+            "same_content": exc.same_content, "discarded_at": exc.discarded_at,
+        })
+    if isinstance(exc, VoucherConflict):
+        return BookApiError(409, "voucher_conflict", field="revision")
+    if isinstance(exc, VoucherLocked):
+        return BookApiError(409, "voucher_locked", field="status")
 
-    Recognises the service's own machine-readable codes in both the
-    `error_dict` and `error_list` shapes. Matching is by **code**, never by
-    Chinese message text.
-
-    * `book_busy` / `voucher_busy` → 503
-    * `book_request_conflict` / `book_source_changed` → 409
-    * `voucher_conflict` / `voucher_locked` / `voucher_discarded` → 409
-    * anything else → `default` (400) with a projected `fields` map
-    """
-    code, detail = _first_error_code(exc)
-    if code in ("book_busy", "voucher_busy"):
-        return BookApiError(503, code)
-    if code in ("book_request_conflict", "book_source_changed",
-                "voucher_discarded"):
-        return BookApiError(409, code)
-    if code in ("voucher_conflict", "voucher_locked"):
-        current = getattr(exc, "current", None)
-        params = None
-        if isinstance(current, dict) and type(current.get("revision")) is int:
-            params = {"current": current["revision"]}
-        return BookApiError(409, code, field="revision", params=params)
-    error = BookApiError(400, default)
-    # Only 400-class validation errors publish a field map.
-    fields = _error_field_map(exc)
-    if fields:
-        error.fields = fields
-    return error
+    fields = {}
+    stable_fields = {"voucher_conflict": "revision", "voucher_locked": "status",
+                     "voucher_discarded": "request_key"}
+    for field, item in _iter_errors(exc):
+        code = getattr(item, "code", None)
+        if type(code) is not str:
+            code = "invalid"
+        if code in {"book_busy", "voucher_busy", "book_request_conflict", "book_source_changed"}:
+            return BookApiError(ERROR_STATUS[code][0], code)
+        if code == "snapshot_capacity_exceeded":
+            return BookApiError(422, code, field="book", params=item.params)
+        if code == "voucher_request_conflict" or (code == "voucher_conflict" and field == "request_key"):
+            return BookApiError(409, "voucher_conflict", field="request_key")
+        if code in stable_fields:
+            return BookApiError(409, code, field=stable_fields[code])
+        if public_field(field) is not None and field not in fields:
+            fields[field] = {"code": code}
+    return BookApiError(400, "field_invalid", fields=fields)
 
 
 def _iter_errors(exc):
     if hasattr(exc, "error_dict"):
-        for field, value in exc.error_dict.items():
-            items = value if isinstance(value, (list, tuple)) else [value]
+        for field, items in exc.error_dict.items():
             for item in items:
                 yield field, item
     else:
         for item in exc.error_list:
             yield None, item
-
-
-def _first_error_code(exc):
-    for field, item in _iter_errors(exc):
-        code = getattr(item, "code", None)
-        if code and code != "invalid":
-            return code, field
-    for field, item in _iter_errors(exc):
-        return getattr(item, "code", None), field
-    return None, None
-
-
-def _error_field_map(exc):
-    """Build `{field: {code, message}}` from the service's own field errors."""
-    mapping = {}
-    for field, item in _iter_errors(exc):
-        if not isinstance(field, str):
-            continue
-        code = getattr(item, "code", None)
-        message = str(item)
-        mapping[field] = {
-            "code": code if isinstance(code, str) and code in PUBLIC_REASONS
-            else None,
-            "message": message,
-        }
-    return {k: {kk: vv for kk, vv in v.items() if vv is not None}
-            for k, v in mapping.items()}

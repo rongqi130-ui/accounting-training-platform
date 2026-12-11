@@ -3,7 +3,7 @@
 Never included by `platform_config.urls`; the safety layer this exercises
 registers no production route.
 """
-from django.http import HttpResponse
+from django.urls import path
 
 from . import book_api as api
 
@@ -21,4 +21,4 @@ def echo(request):
     return api._json_response({"page": page, "page_size": page_size}, 200)
 
 
-urlpatterns = [__import__("django.urls", fromlist=["path"]).path("echo/", echo)]
+urlpatterns = [path("echo/", echo)]

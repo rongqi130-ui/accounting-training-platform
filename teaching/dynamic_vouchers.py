@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import F
+from django.db.models import CharField, F, Func
 from django.utils import timezone
 
 from .accounting_books import owned_books
@@ -113,16 +113,26 @@ def get_snapshot(book):
 
 def read_voucher_context(actor, book_id):
     snapshot = get_snapshot(get_book(ready_books(actor, book_id)))
-    metadata = snapshot.document_attachments.values("id", "document_id", "name", "content_type")
-    attachments = {str(item.pop("document_id")): item for item in metadata}
+    attachments = context_attachment_metadata(snapshot.document_attachments)
     parents = {row.get("parent_code") for row in snapshot.accounts}
+    return context_result(
+        snapshot.book_id, snapshot.company["period_start"], snapshot.company["period_end"],
+        [{**row, "postable": row["code"] not in parents} for row in snapshot.accounts],
+        snapshot.transactions, snapshot.source_documents, attachments,
+    )
+
+
+def context_attachment_metadata(attachments):
+    metadata = attachments.values("id", "document_id", "name", "content_type")
+    attachments = {str(item.pop("document_id")): item for item in metadata}
+    return attachments
+
+
+def context_result(book_id, period_start, period_end, accounts, businesses, documents, attachments):
     return {
-        "book_id": snapshot.book_id,
-        "period_start": snapshot.company["period_start"],
-        "period_end": snapshot.company["period_end"],
-        "accounts": [{**row, "postable": row["code"] not in parents} for row in snapshot.accounts],
-        "businesses": snapshot.transactions,
-        "documents": [{**row, "attachment": attachments.get(row["id"])} for row in snapshot.source_documents],
+        "book_id": book_id, "period_start": period_start, "period_end": period_end,
+        "accounts": accounts, "businesses": businesses,
+        "documents": [{**row, "attachment": attachments.get(row["id"])} for row in documents],
     }
 
 
@@ -255,21 +265,56 @@ def encode_lines(lines):
              "credit": encode_amount(row["credit"])} for row in lines]
 
 
-def voucher_result(vouchers, voucher_id):
+class StoredVoucherAmount(Func):
+    """Check SQLite's stored numeric value before converting it to decimal text."""
+
+    output_field = CharField()
+    # SQLite numeric affinity stores valid 14-digit amounts as integer/real.
+    # ROUND is only an equality check on scale; CAST then emits decimal text.
+    template = (
+        "CASE WHEN %(expressions)s IS NULL THEN NULL "
+        "WHEN typeof(%(expressions)s) IN ('integer', 'real') "
+        "AND %(expressions)s > 0 AND %(expressions)s < 1000000000000 "
+        "AND %(expressions)s = round(%(expressions)s, 2) "
+        "THEN CAST(%(expressions)s AS TEXT) ELSE 'invalid' END"
+    )
+
+
+def voucher_line_columns(relation, *, guarded):
+    columns = {"line_id": F(f"{relation}__id"), "account_code": F(f"{relation}__account_code")}
+    for side in ("debit", "credit"):
+        ref = f"{relation}__{side}"
+        columns[side] = StoredVoucherAmount(ref) if guarded else F(ref)
+    if guarded:
+        columns["position"] = F(f"{relation}__position")
+    return columns
+
+
+def _voucher_result(vouchers, voucher_id, *, guarded):
     """Serialize one scoped voucher with its ordered lines from a single statement."""
     # A LEFT JOIN preserves empty drafts. Reading the header or related manager
     # separately would allow a concurrent commit between the two statements.
-    rows = list(vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
-        *RESULT_HEADER,
-        line_id=F("lines__id"),
-        account_code=F("lines__account_code"),
-        debit=F("lines__debit"),
-        credit=F("lines__credit"),
-    ))
+    query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
+        *RESULT_HEADER, **voucher_line_columns("lines", guarded=guarded))
+    rows = list(query[:MAX_ENTRY_ROWS + 1] if guarded else query)
     if not rows:
         raise PermissionDenied("无法访问该账套凭证。")
-    return {**{field: rows[0][field] for field in RESULT_HEADER},
-            "lines": encode_lines(row for row in rows if row["line_id"] is not None)}
+    lines = [row for row in rows if row["line_id"] is not None]
+    return {**{field: rows[0][field] for field in RESULT_HEADER}, "lines": (
+        [stored_line_result(row) for row in lines] if guarded else encode_lines(lines))}
+
+
+def stored_line_result(row):
+    """Preserve empty slots and leave invalid values for the HTTP validator."""
+    result = {"position": row["position"], "account": row["account_code"]}
+    for side in ("debit", "credit"):
+        value = row[side]
+        result[side] = value if value in (None, "invalid") else encode_amount(Decimal(value))
+    return result
+
+
+def voucher_result(vouchers, voucher_id):
+    return _voucher_result(vouchers, voucher_id, guarded=False)
 
 
 def get_voucher(book, voucher_id):
@@ -280,10 +325,29 @@ def get_voucher(book, voucher_id):
 
 
 def read_voucher(actor, book_id, voucher_id):
+    return _read_voucher(actor, book_id, voucher_id, guarded=False)
+
+
+def read_voucher_with_positions(actor, book_id, voucher_id):
+    """HTTP read using the legacy scope and result query, with bounded stored lines."""
+    return _read_voucher(actor, book_id, voucher_id, guarded=True)
+
+
+def _read_voucher(actor, book_id, voucher_id, *, guarded):
     books = ready_books(actor, book_id)
+    if guarded:
+        # Authorize the book before touching voucher rows. The joined voucher
+        # read must never run for a book the actor may not read, even though its
+        # scope would return nothing: the statement is the leak, not the row.
+        get_book(books)
     try:
-        return voucher_result(DynamicVoucher.objects.filter(book__in=books), voucher_id)
+        vouchers = DynamicVoucher.objects.filter(book__in=books)
+        if guarded:
+            return _voucher_result(vouchers, voucher_id, guarded=True)
+        return voucher_result(vouchers, voucher_id)
     except PermissionDenied:
+        if guarded:
+            raise
         # Only reached when nothing matched, so the extra lookup cannot split a
         # successful read. It keeps the book-level error distinct from the
         # voucher-level one.

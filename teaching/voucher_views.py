@@ -1,0 +1,230 @@
+"""Read-only HTTP interfaces for teacher accounting vouchers."""
+import json
+import ntpath
+import re
+import unicodedata
+from decimal import Decimal
+from urllib.parse import quote
+from uuid import UUID
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, FilteredRelation, Func, OuterRef, Q, Subquery, TextField
+from django.db.models.expressions import RawSQL
+from django.db.models.functions import Cast, Length
+from django.http import HttpResponse
+
+from . import book_api as api
+from . import dynamic_vouchers as vouchers
+from .attachment_validation import ATTACHMENT_FORMATS, ATTACHMENT_LIMIT
+from .book_storage import require_sqlite
+from .book_views import _page, _public_accounts, _success, _validated_context
+from .case_design import (
+    BUSINESS_NUMBER_PATTERN, BUSINESS_TYPES, DOCUMENT_FIELDS, DOCUMENT_TYPES, MAX_ENTRY_ROWS,
+    decimal_value, document_fields,
+)
+from .models import CaseDocumentAttachment, DynamicVoucher, DynamicVoucherLine
+
+
+_ATTACHMENT_TYPES = frozenset(spec[0] for spec in ATTACHMENT_FORMATS.values())
+
+
+def _internal_error():
+    return api.BookApiError(500, "internal_error")
+
+
+def _get_actor(request, parameters=()):
+    api.check_method(request, api.METHODS_GET)
+    actor = api.check_identity(request)
+    return actor, api.check_query_guards(request, parameters)
+
+
+def _snapshot_id(row, seen):
+    value = api._uuid_text(row.get("id"))
+    if value is None or value in seen:
+        raise _internal_error()
+    seen.add(value)
+    return value
+
+
+def _snapshot_value(value, field_type):
+    if field_type == "date":
+        value = api._public_date(value)
+    elif field_type == "amount":
+        amount = decimal_value(value)
+        value = vouchers.encode_amount(amount) if amount else None
+    if type(value) is not str or not value:
+        raise _internal_error()
+    return value
+
+
+def _snapshot_records(snapshot):
+    """Check public snapshot records and allow only fields for each document type."""
+    business_ids = set()
+    businesses = []
+    for row in snapshot.transactions:
+        number = row.get("number")
+        kind = row.get("kind")
+        if (type(number) is not str or not re.fullmatch(BUSINESS_NUMBER_PATTERN, number)
+                or type(kind) is not str or kind not in BUSINESS_TYPES):
+            raise _internal_error()
+        businesses.append({
+            "id": _snapshot_id(row, business_ids), "number": number, "kind": kind,
+            "date": _snapshot_value(row.get("date"), "date"),
+            "description": _snapshot_value(row.get("description"), "text"),
+            "amount": _snapshot_value(row.get("amount"), "amount"),
+        })
+    documents = []
+    document_ids = set()
+    for row in snapshot.source_documents:
+        business_id, kind, fields = api._uuid_text(row.get("business_id")), row.get("kind"), row.get("fields")
+        if (business_id not in business_ids or type(kind) is not str or kind not in DOCUMENT_TYPES
+                or type(fields) is not dict):
+            raise _internal_error()
+        documents.append({"id": _snapshot_id(row, document_ids), "business_id": business_id, "kind": kind,
+                          "fields": {name: _snapshot_value(fields.get(name), DOCUMENT_FIELDS[name][1])
+                                     for name in document_fields(kind)}})
+    return businesses, documents
+
+
+def _recording_context(books):
+    book = vouchers.get_book(books)
+    records = None
+
+    def validate(snapshot):
+        nonlocal records
+        records = _snapshot_records(snapshot)
+
+    context = _validated_context(book, validate_extra=validate)
+    return book, context, records
+
+
+def _scoped_attachments(books, snapshot, documents):
+    # JSON is a single bound parameter even when a snapshot has many documents.
+    document_ids = RawSQL("SELECT value FROM json_each(%s)",
+                          (json.dumps([UUID(row["id"]).hex for row in documents]),))
+    return CaseDocumentAttachment.objects.alias(
+        snapshot_documents=Cast("content__source_documents", TextField()),
+    ).filter(
+        content_id=snapshot.content_id, content__book__in=books,
+        snapshot_documents=snapshot.source_documents_storage, document_id__in=document_ids,
+    )
+
+
+def _safe_filename(value):
+    if type(value) is not str:
+        return "attachment"
+    filename = ntpath.basename(value)
+    filename = "".join(char for char in filename if not unicodedata.category(char).startswith("C")).strip()
+    if not filename or filename in {".", ".."} or len(filename) > 180:
+        return "attachment"
+    return filename
+
+
+@api.guarded_view
+def context(request, book_id):
+    actor, _ = _get_actor(request)
+    books = vouchers.ready_books(actor, book_id)
+    book, recording, (businesses, documents) = _recording_context(books)
+    attachments = vouchers.context_attachment_metadata(_scoped_attachments(books, recording.snapshot, documents))
+    for document_id, metadata in attachments.items():
+        metadata.update(document_id=document_id, name=_safe_filename(metadata["name"]))
+    start, end = recording.period
+    return _success(vouchers.context_result(
+        str(book.pk), start.isoformat(), end.isoformat(), _public_accounts(recording),
+        businesses, documents, attachments,
+    ))
+
+
+def _page_items(page):
+    # The unique (voucher, position) constraint caps the join at 30 lines per
+    # voucher. Detect any out-of-range line in the same statement, even when
+    # valid positions are all present. Never return partial statistics.
+    positions = Q(lines__position__range=(1, MAX_ENTRY_ROWS))
+    invalid_lines = DynamicVoucherLine.objects.filter(voucher_id=OuterRef("pk")).exclude(
+        position__range=(1, MAX_ENTRY_ROWS))
+    rows = DynamicVoucher.objects.filter(pk__in=Subquery(page.values("pk"))).annotate(
+        page_lines=FilteredRelation("lines", condition=positions),
+        invalid_lines=Exists(invalid_lines),
+    ).order_by("-created_at", "pk", "page_lines__position").values(
+        *api.VOUCHER_SUMMARY_FIELDS, "invalid_lines", **vouchers.voucher_line_columns("page_lines", guarded=True),
+    )
+
+    items = []
+    from itertools import groupby
+    for _, group in groupby(rows.iterator(chunk_size=256), key=lambda row: row["id"]):
+        group = list(group)
+        item = api.project_voucher_summary(group[0])
+        if item is None or group[0]["invalid_lines"]:
+            raise _internal_error()
+        lines = [vouchers.stored_line_result(row) for row in group if row["line_id"] is not None]
+        if any(api.project_voucher_line(line, index) is None for index, line in enumerate(lines, 1)):
+            raise _internal_error()
+        _check_ready_lines(item, lines)
+        item.update(line_count=len(lines))
+        for side in ("debit", "credit"):
+            total = sum((Decimal(line[side]) for line in lines if line[side] is not None), Decimal("0.00"))
+            item[side + "_total"] = vouchers.encode_amount(total)
+        items.append(item)
+    return items
+
+
+def _check_ready_lines(header, lines):
+    if header["status"] == "ready" and (
+        not all(header[field] for field in ("number", "date", "business_id", "memo"))
+        or len(lines) < 2 or any(not line["account"] or (line["debit"] is None and line["credit"] is None)
+                               for line in lines)
+    ):
+        raise _internal_error()
+
+
+@api.guarded_view
+def collection(request, book_id):
+    actor, query = _get_actor(request, ("page", "page_size", "status", "number"))
+    page, page_size = api.parse_pagination(query, "vouchers")
+    status = query.get("status")
+    if status is not None and status not in DynamicVoucher.Status.values:
+        raise api.BookApiError(400, "invalid_parameters", field="status")
+    require_sqlite()
+    books = vouchers.ready_books(actor, book_id)
+    vouchers.get_book(books)
+    query_set = DynamicVoucher.objects.filter(book__in=books)
+    if status is not None:
+        query_set = query_set.filter(status=status)
+    if "number" in query:
+        query_set = query_set.filter(number=query["number"])
+    rows, pagination = _page(query_set, page, page_size)
+    return _success({"items": [] if rows is None else _page_items(rows), "pagination": pagination})
+
+
+@api.guarded_view(resource="voucher")
+def detail(request, book_id, voucher_id):
+    actor, _ = _get_actor(request)
+    require_sqlite()
+    current = api.project_voucher_detail(vouchers.read_voucher_with_positions(actor, book_id, voucher_id))
+    if current is None:
+        raise _internal_error()
+    _check_ready_lines(current, current["lines"])
+    return _success(current)
+
+
+@api.guarded_view(resource="attachment")
+def attachment(request, book_id, attachment_id):
+    actor, _ = _get_actor(request)
+    books = vouchers.ready_books(actor, book_id)
+    _, recording, (_, documents) = _recording_context(books)
+    # SQLite evaluates these predicates in the statement returning the bytes.
+    # No prior attachment probe can be raced, including by same-length updates.
+    row = _scoped_attachments(books, recording.snapshot, documents).alias(
+        stored_bytes=Length("data"), storage_type=Func("data", function="typeof", output_field=TextField()),
+    ).filter(
+        pk=attachment_id, content_type__in=_ATTACHMENT_TYPES,
+        storage_type="blob", stored_bytes__range=(1, ATTACHMENT_LIMIT),
+    ).values_list("name", "content_type", "data").first()
+    if row is None:
+        raise PermissionDenied
+    name, content_type, data = row
+    response = HttpResponse(data, content_type=content_type)
+    response["Content-Disposition"] = "inline; filename*=UTF-8''" + quote(_safe_filename(name), safe="")
+    response["Content-Length"] = len(data)
+    response["X-Content-Type-Options"] = "nosniff"
+    return api._apply_common_headers(response)

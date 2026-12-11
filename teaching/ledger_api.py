@@ -616,11 +616,13 @@ class GuardedSnapshot:
     and no attribute access can trigger another query.
     """
 
-    __slots__ = SNAPSHOT_FIELDS
+    __slots__ = (*SNAPSHOT_FIELDS, "content_id", "source_documents_storage")
 
-    def __init__(self, values):
+    def __init__(self, values, content_id, source_documents_storage):
         for field in SNAPSHOT_FIELDS:
             setattr(self, field, values[field])
+        self.content_id = content_id
+        self.source_documents_storage = source_documents_storage
 
 
 class SnapshotCapacityExceeded(ValidationError):
@@ -744,7 +746,7 @@ def read_snapshot_guarded(book, *, validate=None):
             raise ledgers.error("book", f"账套内容快照损坏：{field} 不是合法 JSON。",
                                 "ledger_snapshot_damaged",
                                 {"reason": "快照字段不是合法 JSON。"})
-    snapshot = GuardedSnapshot(values)
+    snapshot = GuardedSnapshot(values, row_id, payload[SNAPSHOT_FIELDS.index("source_documents")])
     result = snapshot if validate is None else validate(snapshot)
     exceeded = check_snapshot_storage(values)
     if exceeded is not None:

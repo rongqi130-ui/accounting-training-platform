@@ -408,11 +408,14 @@ def _valid_recovery_amount(value):
     )
 
 
-def project_current(current):
-    """Validate the complete snapshot. A malformed row invalidates all recovery."""
-    if type(current) is not dict or any(name not in current for name in CURRENT_FIELDS):
+VOUCHER_SUMMARY_FIELDS = ("id", "number", "date", "business_id", "memo", "status",
+                          "revision", "created_at", "updated_at")
+
+
+def _project_voucher_header(current, fields):
+    if type(current) is not dict or any(name not in current for name in fields):
         return None
-    projected = {name: current[name] for name in CURRENT_FIELDS}
+    projected = {name: current[name] for name in fields}
     for key in ("id", "business_id"):
         if key == "business_id" and projected[key] is None:
             continue
@@ -438,6 +441,36 @@ def project_current(current):
         projected["date"] = _public_date(projected["date"])
         if projected["date"] is None:
             return None
+    return projected
+
+
+def project_voucher_summary(current):
+    projected = _project_voucher_header(current, VOUCHER_SUMMARY_FIELDS)
+    if projected is None:
+        return None
+    projected["created_at"] = _public_datetime(projected["created_at"])
+    return projected if projected["created_at"] is not None else None
+
+
+def project_voucher_line(row, position):
+    if type(row) is not dict or any(name not in row for name in CURRENT_LINE_FIELDS):
+        return None
+    line = {name: row[name] for name in CURRENT_LINE_FIELDS}
+    account, debit, credit = (line[key] for key in ("account", "debit", "credit"))
+    if (type(line["position"]) is not int or line["position"] != position
+            or type(account) is not str or len(account) > 20
+            or (account and not re.fullmatch(ACCOUNT_CODE_PATTERN, account))
+            or not _valid_recovery_amount(debit) or not _valid_recovery_amount(credit)
+            or (debit is not None and credit is not None)):
+        return None
+    return line
+
+
+def project_current(current):
+    """Validate the complete snapshot. A malformed row invalidates all recovery."""
+    projected = _project_voucher_header(current, CURRENT_FIELDS)
+    if projected is None:
+        return None
     docs, lines = projected["document_ids"], projected["lines"]
     if (type(docs) is not list or len(docs) > MAX_DOCUMENT_IDS
             or type(lines) is not list or len(lines) > MAX_ENTRY_ROWS):
@@ -447,19 +480,26 @@ def project_current(current):
         return None
     clean_lines = []
     for position, row in enumerate(lines, 1):
-        if type(row) is not dict or any(name not in row for name in CURRENT_LINE_FIELDS):
-            return None
-        line = {name: row[name] for name in CURRENT_LINE_FIELDS}
-        account, debit, credit = (line[key] for key in ("account", "debit", "credit"))
-        if (type(line["position"]) is not int or line["position"] != position
-                or type(account) is not str or len(account) > 20
-                or (account and not re.fullmatch(ACCOUNT_CODE_PATTERN, account))
-                or not _valid_recovery_amount(debit) or not _valid_recovery_amount(credit)
-                or (debit is not None and credit is not None)):
+        line = project_voucher_line(row, position)
+        if line is None:
             return None
         clean_lines.append(line)
     projected["document_ids"] = document_ids
     projected["lines"] = clean_lines
+    return projected
+
+
+def project_voucher_detail(current):
+    projected = project_current(current)
+    if projected is None:
+        return None
+    projected["book_id"] = _uuid_text(current.get("book_id"), allow_native=True)
+    projected["created_at"] = _public_datetime(current.get("created_at"))
+    session = current.get("session_id")
+    projected["session_id"] = _uuid_text(session, allow_native=True)
+    if (projected["book_id"] is None or projected["created_at"] is None
+            or (session is not None and projected["session_id"] is None)):
+        return None
     return projected
 
 

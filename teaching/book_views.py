@@ -69,14 +69,12 @@ def _list(request, actor):
     page, page_size = api.parse_pagination(arguments, "books")
     require_sqlite()
     books = _ready_books(actor)
-    total = books.count()
-    pages = (total + page_size - 1) // page_size
+    page_rows, pagination = _page(books, page, page_size)
     items = []
-    if page <= pages:
-        offset = (page - 1) * page_size
-        rows = list(books.select_related("resource").only(
+    if page_rows is not None:
+        rows = list(page_rows.select_related("resource").only(
             "resource__title", "source_version_id", "source_revision", "status", "created_at",
-        ).order_by("-created_at", "pk")[offset:offset + page_size])
+        ))
         ids = [book.pk for book in rows]
         periods, counts = _periods(ids), _voucher_counts(ids)
         for book in rows:
@@ -84,9 +82,17 @@ def _list(request, actor):
             item.update(resource_id=book.resource_id, title=book.resource.title,
                         source_version_id=book.source_version_id, voucher_counts=counts[book.pk])
             items.append(item)
-    return _success({"items": items, "pagination": {
+    return _success({"items": items, "pagination": pagination})
+
+
+def _page(queryset, page, page_size):
+    total = queryset.count()
+    pages = (total + page_size - 1) // page_size
+    offset = (page - 1) * page_size
+    rows = queryset.order_by("-created_at", "pk")[offset:offset + page_size] if page <= pages else None
+    return rows, {
         "page": page, "page_size": page_size, "total": total, "pages": pages,
-    }})
+    }
 
 
 def _max_model_integer(model, name):
@@ -131,9 +137,14 @@ def collection(request):
         raise
 
 
-def _validated_context(book, *, replay=False):
+def _validated_context(book, *, replay=False, validate_extra=None):
+    def validate(snapshot):
+        _validate_snapshot_data(snapshot)
+        if validate_extra is not None:
+            validate_extra(snapshot)
+
     try:
-        return ledger_api.authorized_context(book, validate_snapshot=_validate_snapshot_data)
+        return ledger_api.authorized_context(book, validate_snapshot=validate)
     except ledger_api.SnapshotCapacityExceeded as exc:
         if replay:
             if isinstance(exc, ledger_api.SnapshotStorageExceeded):
@@ -181,21 +192,26 @@ def _context_period(context):
     return {"start": start.isoformat(), "end": end.isoformat()}
 
 
-def _detail_payload(book, context):
-    snapshot = context.snapshot
+def _public_accounts(context):
     accounts, parents = context.chart
-    company = {name: snapshot.company.get(name) for name in _COMPANY_PUBLIC}
-    payload = _summary(book, _context_period(context))
-    del payload["source_revision"]
-    payload.update(resource_id=book.resource_id, title=book.resource.title, company=company, accounts=[
+    return [
         {"code": code, "name": account["name"], "kind": account["kind"],
          "normal_side": account["normal_side"], "parent_code": account["parent"],
          "postable": code not in parents}
         for code, account in accounts.items()
-    ], opening_balances=[
+    ]
+
+
+def _detail_payload(book, context):
+    snapshot = context.snapshot
+    company = {name: snapshot.company.get(name) for name in _COMPANY_PUBLIC}
+    payload = _summary(book, _context_period(context))
+    del payload["source_revision"]
+    payload.update(resource_id=book.resource_id, title=book.resource.title, company=company,
+                   accounts=_public_accounts(context), opening_balances=[
         {"account": code, "debit": money(debit), "credit": money(credit)}
         for code, (debit, credit) in context.openings.items()
-    ], counts={"accounts": len(accounts), "businesses": len(snapshot.transactions),
+    ], counts={"accounts": len(context.chart[0]), "businesses": len(snapshot.transactions),
                "documents": len(snapshot.source_documents), "vouchers": _voucher_counts([book.pk])[book.pk]})
     return payload
 

@@ -4,8 +4,10 @@ from uuid import UUID
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F
+from django.db.models.functions import Length
 
-from .attachment_validation import validate_attachment
+from .attachment_validation import ATTACHMENT_LIMIT, validate_attachment
+from .book_storage import read_source_assessment, read_source_content, require_sqlite
 from .case_design import (
     ACCOUNT_CODE_PATTERN, BUSINESS_FIELDS, BUSINESS_NUMBER_PATTERN, COMPANY_FIELDS, DOCUMENT_FIELDS,
     DOCUMENT_TYPES, completeness_issues, decimal_value, document_fields,
@@ -13,7 +15,7 @@ from .case_design import (
 from .ledger_guards import (
     account_name_problem, check_snapshot_storage, storage_capacity_error,
 )
-from .models import AccountingBook, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
+from .models import AccountingBook, Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource
 from .scoring_rules import bind_rules, default_rules, scoring_issues
 from .services import is_teacher, retry_sqlite_write
 
@@ -122,7 +124,7 @@ def _check_ledger_name(accounts):
     raise invalid(f"{label}的{LEDGER_NAME_REASONS.get(reason, '名称无效')}，请修正后再初始化账套。")
 
 
-def _check_new_book_capacity(snapshot):
+def _check_new_book_capacity(snapshot, *, guarded=False):
     """Apply the ledger read ceilings before the new book is persisted (F04).
 
     Accounts are tested first so a payload over both ceilings always reports the
@@ -143,7 +145,8 @@ def _check_new_book_capacity(snapshot):
                                        for field in BOOK_FIELDS})
     if exceeded is not None:
         scope, limit, actual = exceeded
-        raise storage_capacity_error(scope, limit, actual)
+        code = "snapshot_capacity_exceeded" if guarded else "invalid_book_source"
+        raise storage_capacity_error(scope, limit, actual, code=code)
 
 
 def source_payload(source):
@@ -200,8 +203,9 @@ def source_payload(source):
                        transactions=businesses, source_documents=documents)
 
 
-def validated_assessment(source, snapshot):
-    assessment = CaseAssessment.objects.filter(content=source).first()
+def validated_assessment(source, snapshot, *, guarded=False):
+    candidates = CaseAssessment.objects.filter(content=source)
+    assessment = read_source_assessment(candidates) if guarded else candidates.first()
     answers = assessment.reference_answers if assessment else {}
     business_ids = {business["id"] for business in snapshot.transactions}
     if not isinstance(answers, dict) or answers.keys() - business_ids:
@@ -240,11 +244,16 @@ def normalize_money(snapshot):
                 document["fields"][field] = format(decimal_value(value), ".2f")
 
 
-def validated_attachments(source, snapshot):
+def validated_attachments(source, snapshot, *, guarded=False):
     documents = {doc["id"]: doc for doc in snapshot.source_documents}
-    attachments = list(source.document_attachments.all())
+    attachments = source.document_attachments.all()
+    if guarded:
+        attachments = attachments.annotate(stored_bytes=Length("data"))
+        if attachments.filter(stored_bytes__gt=ATTACHMENT_LIMIT).exists():
+            raise invalid("原始凭证附件超过大小上限。")
+        attachments = attachments.filter(stored_bytes__lte=ATTACHMENT_LIMIT)
     attached = set()
-    for item in attachments:
+    for item in attachments.iterator(chunk_size=1):
         doc = documents.get(str(item.document_id))
         if doc is None:
             raise invalid(f"附件 {item.name} 未关联原始凭证 {item.document_id}。")
@@ -254,14 +263,24 @@ def validated_attachments(source, snapshot):
             reason = " ".join(error.messages)
             raise invalid(f"原始凭证 {doc['fields']['number']} 的附件 {item.name}：{reason}") from error
         attached.add(doc["id"])
+        yield item
     for doc in documents.values():
         if doc.get("has_attachment") and doc["id"] not in attached:
             raise invalid(f"原始凭证 {doc['fields']['number']} 已关联的附件文件缺失。")
-    return attachments
 
 
 def initialize_book(actor, resource_id, request_key, *, draft_revision=None, version_id=None):
     """Initialize one teacher-owned book. Replay the same source and key, or use a new key for a new book."""
+    book, _ = _initialize(actor, resource_id, request_key, draft_revision, version_id, guarded=False)
+    return book
+
+
+def initialize_book_with_result(actor, resource_id, request_key, *, draft_revision=None, version_id=None):
+    """Return the book and the actual transaction's creation flag for W2."""
+    return _initialize(actor, resource_id, request_key, draft_revision, version_id, guarded=True)
+
+
+def _initialize(actor, resource_id, request_key, draft_revision, version_id, *, guarded):
     require_teacher(actor)
     if type(resource_id) is not int or resource_id < 1:
         raise invalid("来源案例标识无效。")
@@ -276,43 +295,53 @@ def initialize_book(actor, resource_id, request_key, *, draft_revision=None, ver
     except (ValueError, AttributeError, TypeError):
         raise invalid("需要有效的初始化请求标识。") from None
 
+    if guarded:
+        require_sqlite()
     return retry_sqlite_write(
-        lambda: _initialize_book(actor, resource_id, request_key, draft_revision, version_id),
+        lambda: _initialize_book(actor, resource_id, request_key, draft_revision, version_id, guarded=guarded),
         busy=ValidationError("账套初始化暂时繁忙，请使用同一请求标识重试。", code="book_busy"),
     )
 
 
-def _initialize_book(actor, resource_id, request_key, draft_revision, version_id):
+def _initialize_book(actor, resource_id, request_key, draft_revision, version_id, *, guarded):
     with transaction.atomic():
         owned = CaseResource.objects.filter(pk=resource_id, creator=actor)
         # Acquire the SQLite writer lock before reading any source rows. On
         # PostgreSQL this UPDATE locks the resource row used by the editor.
         if not owned.update(revision=F("revision")):
             raise PermissionDenied("无法初始化该案例账套。")
+        if guarded and version_id is not None and not Case.objects.filter(
+                pk=version_id, resource_id=resource_id).exists():
+            raise PermissionDenied("无法访问该案例版本。")
         book = AccountingBook.objects.filter(created_by=actor, request_key=request_key).first()
         selection = (resource_id, version_id, draft_revision)
         if book:
             if (book.resource_id, book.source_version_id, book.source_revision) != selection:
                 raise ValidationError("此请求标识已用于其他来源。", code="book_request_conflict")
-            return book
+            return book, False
 
         resource = owned.get()
+        if guarded and resource.status == CaseResource.Status.ARCHIVED:
+            raise ValidationError("来源案例已归档，请重新选择来源。", code="book_source_changed")
         if draft_revision is not None:
             if resource.status != CaseResource.Status.DRAFT or resource.revision != draft_revision:
                 raise ValidationError("草稿已更新或归档，请重新选择修订版本。", code="book_source_changed")
-            source = CaseContent.objects.filter(draft=resource).first()
+            candidates = CaseContent.objects.filter(draft=resource)
         else:
-            source = CaseContent.objects.filter(version_id=version_id, version__resource=resource).first()
+            candidates = CaseContent.objects.filter(version_id=version_id, version__resource=resource)
+        source = read_source_content(candidates) if guarded else candidates.first()
         if source is None:
             raise invalid("所选案例版本没有可用的内容快照。")
 
         snapshot = source_payload(source)
-        answers, rules = validated_assessment(source, snapshot)
+        answers, rules = validated_assessment(source, snapshot, guarded=guarded)
         normalize_money(snapshot)
-        attachments = validated_attachments(source, snapshot)
+        attachments = validated_attachments(source, snapshot, guarded=guarded)
+        if not guarded:
+            attachments = list(attachments)
         # Refuse before any row is written: a rejected book leaves no book, no
         # snapshot, no assessment and no request key behind (F04).
-        _check_new_book_capacity(snapshot)
+        _check_new_book_capacity(snapshot, guarded=guarded)
 
         book, created = AccountingBook.objects.get_or_create(
             created_by=actor, request_key=request_key,
@@ -322,17 +351,23 @@ def _initialize_book(actor, resource_id, request_key, draft_revision, version_id
             # The unique constraint also resolves simultaneous reuse across different resources.
             if (book.resource_id, book.source_version_id, book.source_revision) != selection:
                 raise ValidationError("此请求标识已用于其他来源。", code="book_request_conflict")
-            return book
+            return book, False
         snapshot.book = book
         snapshot.save()
         CaseAssessment.objects.create(content=snapshot, reference_answers=answers,
                                       scoring_rules=bind_rules(snapshot, rules))
-        CaseDocumentAttachment.objects.bulk_create([
-            CaseDocumentAttachment(content=snapshot, document_id=item.document_id, name=item.name,
-                                   content_type=item.content_type, data=item.data)
-            for item in attachments
-        ])
-        return book
+        copies = (CaseDocumentAttachment(content=snapshot, document_id=item.document_id,
+                                         name=item.name, content_type=item.content_type, data=item.data)
+                  for item in attachments)
+        if guarded:
+            # Validate and copy one bounded binary at a time. Any later failure
+            # rolls back the book, content, assessment and earlier copies.
+            for copy in copies:
+                CaseDocumentAttachment.objects.bulk_create([copy])
+        else:
+            CaseDocumentAttachment.objects.bulk_create(list(copies))
+        return book, True
+
 
 
 def owned_books(actor):

@@ -1,0 +1,173 @@
+"""Teacher-only accounting book collection and detail HTTP operations."""
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection
+from django.db.models import Count
+from django.http import HttpResponse
+
+from . import book_api as api
+from . import ledger_api
+from .accounting_books import initialize_book_with_result, owned_books
+from .book_storage import read_period_scalars, require_sqlite
+from .case_design import read_date
+from .dynamic_ledgers import money
+from .ledger_guards import MAX_SNAPSHOT_STORAGE_BYTES
+from .models import AccountingBook, Case, CaseResource, DynamicVoucher
+
+
+_SOURCE_FIELDS = {"resource_id", "request_key", "draft_revision", "version_id"}
+_QUERY_FIELDS = ("page", "page_size")
+_COMPANY_PUBLIC = ("name", "industry", "scope", "background")
+
+
+def _ready_books(actor):
+    return owned_books(actor).filter(status=AccountingBook.Status.READY)
+
+
+def _period(start, end):
+    start, end = read_date(start), read_date(end)
+    if start is None or end is None or start > end:
+        return None
+    return {"start": start.isoformat(), "end": end.isoformat()}
+
+
+def _periods(ids):
+    return {book_id: _period(start, end) for book_id, start, end in read_period_scalars(ids)}
+
+
+def _voucher_counts(ids):
+    counts = {pk: {"draft": 0, "ready": 0} for pk in ids}
+    grouped = DynamicVoucher.objects.filter(book_id__in=ids, status__in=("draft", "ready")
+                                            ).values("book_id", "status").annotate(total=Count("pk"))
+    for row in grouped:
+        counts[row["book_id"]][row["status"]] = row["total"]
+    return counts
+
+
+def _summary(book, period):
+    return {"id": str(book.pk), "status": book.status, "source_revision": book.source_revision,
+            "period": period, "created_at": book.created_at.isoformat().replace("+00:00", "Z")}
+
+
+def _success(payload, status=200):
+    try:
+        body = api._encode_json(payload)
+    except (TypeError, ValueError, OverflowError):
+        raise api.BookApiError(500, "internal_error") from None
+    if len(body) > MAX_SNAPSHOT_STORAGE_BYTES:
+        raise api.BookApiError(422, "snapshot_capacity_exceeded")
+    return api._apply_common_headers(HttpResponse(
+        body, status=status, content_type="application/json; charset=utf-8"))
+
+
+def _list(request, actor):
+    arguments = api.check_query_guards(request, _QUERY_FIELDS)
+    page, page_size = api.parse_pagination(arguments, "books")
+    require_sqlite()
+    books = _ready_books(actor)
+    total = books.count()
+    pages = (total + page_size - 1) // page_size
+    items = []
+    if page <= pages:
+        offset = (page - 1) * page_size
+        rows = list(books.select_related("resource").only(
+            "resource__title", "source_version_id", "source_revision", "status", "created_at",
+        ).order_by("-created_at", "pk")[offset:offset + page_size])
+        ids = [book.pk for book in rows]
+        periods, counts = _periods(ids), _voucher_counts(ids)
+        for book in rows:
+            item = _summary(book, periods.get(book.pk))
+            item.update(resource_id=book.resource_id, title=book.resource.title,
+                        source_version_id=book.source_version_id, voucher_counts=counts[book.pk])
+            items.append(item)
+    return _success({"items": items, "pagination": {
+        "page": page, "page_size": page_size, "total": total, "pages": pages,
+    }})
+
+
+def _max_model_integer(model, name):
+    field = model._meta.get_field(name)
+    return connection.ops.integer_field_range(field.get_internal_type())[1]
+
+
+def _initialize(request, actor):
+    api.check_query_guards(request, ())
+    payload = api.require_object_keys(api.read_json_body(request), _SOURCE_FIELDS, {"resource_id", "request_key"})
+    resource = api.expect_int(payload, "resource_id", minimum=1, maximum=_max_model_integer(CaseResource, "id"))
+    key = api.expect_uuid(payload, "request_key")
+    source_fields = payload.keys() & {"draft_revision", "version_id"}
+    if len(source_fields) != 1:
+        raise api.BookApiError(400, "field_invalid", field="payload")
+    field = next(iter(source_fields))
+    if field == "draft_revision":
+        value = api.expect_int(payload, field, maximum=_max_model_integer(CaseResource, "revision"))
+    else:
+        value = api.expect_int(payload, field, minimum=1, maximum=_max_model_integer(Case, "id"))
+    try:
+        book, created = initialize_book_with_result(actor, resource, key, **{field: value})
+    except PermissionDenied as exc:
+        raise api.from_permission_denied(exc, resource="source") from None
+    # The receipt fetches only bounded scalars. Historical oversized books
+    # remain replayable with an unavailable period and the original ID.
+    period = _periods([book.pk]).get(book.pk)
+    return _success({"book": _summary(book, period), "replayed": not created}, 201 if created else 200)
+
+
+@api.guarded_view
+def collection(request):
+    api.check_method(request, api.METHODS_GET_POST)
+    actor = api.check_identity(request)
+    try:
+        return _list(request, actor) if request.method == "GET" else _initialize(request, actor)
+    except ValidationError as exc:
+        if getattr(exc, "code", None) == "internal_error":
+            raise api.BookApiError(500, "internal_error") from None
+        raise
+
+
+def _validated_context(book):
+    try:
+        return ledger_api.authorized_context(book)
+    except ValidationError as exc:
+        for _, item in api._iter_errors(exc):
+            params = getattr(item, "params", None) or {}
+            if getattr(item, "code", None) == "ledger_capacity_exceeded":
+                storage = params if params.get("scope") in {"snapshot_accounts", "snapshot_total"} else None
+                raise api.BookApiError(422, "snapshot_capacity_exceeded",
+                                       field="book", params=storage) from None
+        raise api.BookApiError(500, "internal_error") from None
+
+
+def _detail_payload(book, context):
+    snapshot = context.snapshot
+    accounts, parents = context.chart
+    company = {name: snapshot.company.get(name) for name in _COMPANY_PUBLIC}
+    if any(value is not None and type(value) is not str for value in company.values()):
+        raise api.BookApiError(500, "internal_error")
+    if any(not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
+           for rows in (snapshot.transactions, snapshot.source_documents)):
+        raise api.BookApiError(500, "internal_error")
+    start, end = context.period
+    payload = _summary(book, {"start": start.isoformat(), "end": end.isoformat()})
+    del payload["source_revision"]
+    payload.update(resource_id=book.resource_id, title=book.resource.title, company=company, accounts=[
+        {"code": code, "name": account["name"], "kind": account["kind"],
+         "normal_side": account["normal_side"], "parent_code": account["parent"],
+         "postable": code not in parents}
+        for code, account in accounts.items()
+    ], opening_balances=[
+        {"account": code, "debit": money(debit), "credit": money(credit)}
+        for code, (debit, credit) in context.openings.items()
+    ], counts={"accounts": len(accounts), "businesses": len(snapshot.transactions),
+               "documents": len(snapshot.source_documents), "vouchers": _voucher_counts([book.pk])[book.pk]})
+    return payload
+
+
+@api.guarded_view(resource="book")
+def detail(request, book_id):
+    api.check_method(request, api.METHODS_GET)
+    actor = api.check_identity(request)
+    api.check_query_guards(request, ())
+    book = _ready_books(actor).select_related("resource").filter(pk=book_id).first()
+    if book is None:
+        raise PermissionDenied
+    return _success(_detail_payload(book, _validated_context(book)))

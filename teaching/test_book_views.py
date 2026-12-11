@@ -1,0 +1,427 @@
+"""Exercise the W2 product routes and their real SQLite storage predicates."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.db import connection, connections
+from django.test import Client, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from . import accounting_books as books
+from . import book_views
+from .attachment_test_data import PDF
+from .ledger_api import LOAD_SQL, PROBE_SQL
+from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES, SNAPSHOT_FIELDS
+from .models import AccountingBook, Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource, DynamicVoucher
+from .services import TEACHER_GROUP
+from .test_accounting_books import source_case, teacher
+from .test_dynamic_vouchers import payload_for
+from .dynamic_vouchers import create_voucher
+
+
+def post(client, payload):
+    return client.post(reverse("books:collection"), payload, content_type="application/json")
+
+
+def update_storage(snapshot_id, *, company=None, accounts=None):
+    for field, value in (("company", company), ("accounts", accounts)):
+        if value is not None:
+            with connection.cursor() as cursor:
+                cursor.execute(f"UPDATE teaching_casecontent SET {field}=%s WHERE id=%s",
+                               [value, snapshot_id])
+
+
+def ledger_lengths(snapshot):
+    return [len(json.dumps(getattr(snapshot, field)).encode()) for field in SNAPSHOT_FIELDS]
+
+
+class TeacherBookHTTPTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = teacher("owner")
+        cls.other = teacher("other")
+        cls.student = get_user_model().objects.create_user("student", is_staff=True)
+        cls.resource, cls.source = source_case(cls.owner, "HTTP-BOOK")
+        cls.foreign, _ = source_case(cls.other, "FOREIGN")
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+        self.collection = reverse("books:collection")
+        self.payload = {"resource_id": self.resource.pk, "draft_revision": 4,
+                        "request_key": str(uuid4())}
+
+    def create(self):
+        response = post(self.client, self.payload)
+        self.assertEqual(response.status_code, 201, response.content)
+        return AccountingBook.objects.get(pk=response.json()["book"]["id"])
+
+    def detail(self, book):
+        return self.client.get(reverse("books:detail", args=[book.pk]))
+
+    def assert_error(self, response, status, code):
+        self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(response.json()["error"]["code"], code)
+        self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertIn("Cookie", response["Vary"])
+
+    def test_lifecycle_and_copy_integrity(self):
+        book = self.create()
+        replay = post(self.client, self.payload)
+        self.assertEqual(replay.status_code, 200)
+        self.assertTrue(replay.json()["replayed"])
+        self.assertEqual(replay.json()["book"]["id"], str(book.pk))
+        self.assertEqual(replay.json()["book"]["period"], {"start": "2026-12-01", "end": "2026-12-31"})
+        snapshot = book.content_snapshot
+        self.assertEqual(snapshot.draft_id, None)
+        self.assertEqual(snapshot.accounts, self.source.accounts)
+        self.assertEqual(snapshot.transactions, self.source.transactions)
+        self.assertEqual(snapshot.assessment.reference_answers, self.source.assessment.reference_answers)
+        self.assertEqual(snapshot.assessment.scoring_rules["scope"], {"book": str(book.pk)})
+        self.assertEqual(bytes(snapshot.document_attachments.get().data), PDF)
+        self.assertEqual(self.source.assessment.scoring_rules["scope"], {"draft": self.resource.pk})
+        DynamicVoucher.objects.create(book=book, request_key=uuid4())
+        create_voucher(self.owner, book.pk, uuid4(), payload_for(self.source), ready=True)
+        detail = self.detail(book).json()
+        self.assertEqual(set(detail), {"id", "resource_id", "title", "status", "period",
+                                       "company", "accounts", "opening_balances", "counts", "created_at"})
+        self.assertEqual(detail["counts"], {"accounts": 2, "businesses": 1, "documents": 1,
+                                            "vouchers": {"draft": 1, "ready": 1}})
+        self.assertEqual(detail["opening_balances"][0]["debit"], "5000.00")
+        self.assertEqual(self.client.get(self.collection).json()["items"][0]["voucher_counts"],
+                         {"draft": 1, "ready": 1})
+        self.assertNotIn("request_key", detail)
+        second = post(self.client, {**self.payload, "request_key": str(uuid4())})
+        self.assertEqual(second.status_code, 201)
+        self.assertFalse(second.json()["replayed"])
+
+    def test_draft_zero_and_concrete_version(self):
+        CaseResource.objects.filter(pk=self.resource.pk).update(revision=0)
+        self.assertEqual(post(self.client, {**self.payload, "draft_revision": 0}).status_code, 201)
+        case = Case.objects.create(resource=self.resource, code="W2-VERSION", title="Fixed",
+                                   instructions="", mode=Case.Mode.INDIVIDUAL)
+        content = CaseContent.objects.create(**{field: getattr(self.source, field) for field in SNAPSHOT_FIELDS},
+                                             version=case)
+        CaseAssessment.objects.create(content=content, reference_answers=self.source.assessment.reference_answers)
+        version_request = {"resource_id": self.resource.pk, "version_id": case.pk,
+                           "request_key": str(uuid4())}
+        response = post(self.client, version_request)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(AccountingBook.objects.get(pk=response.json()["book"]["id"]).source_version, case)
+        CaseResource.objects.filter(pk=self.resource.pk).update(status=CaseResource.Status.ARCHIVED)
+        self.assertEqual(post(self.client, version_request).status_code, 200)
+        self.assert_error(post(self.client, {**version_request, "request_key": str(uuid4())}),
+                          409, "book_source_changed")
+
+    def test_request_schema_rejects_types_ranges_and_unknown_keys(self):
+        for field, value in (("resource_id", True), ("resource_id", 2**64), ("resource_id", 0),
+                             ("draft_revision", -1), ("draft_revision", None),
+                             ("draft_revision", "4"), ("draft_revision", 4.0),
+                             ("draft_revision", 2**64), ("request_key", "not uuid"), ("teacher_id", 1)):
+            with self.subTest(field=field, value=value):
+                self.assert_error(post(self.client, {**self.payload, field: value}), 400, "field_invalid")
+        for payload in ({**self.payload, "version_id": 1},
+                        {k: v for k, v in self.payload.items() if k != "draft_revision"},
+                        {"resource_id": self.resource.pk, "request_key": self.payload["request_key"],
+                         "version_id": 2**64}):
+            self.assert_error(post(self.client, payload), 400, "field_invalid")
+        self.assertFalse(AccountingBook.objects.exists())
+
+    def test_source_conflicts_and_archived_draft_replay(self):
+        book = self.create()
+        other, _ = source_case(self.owner, "SECOND-SOURCE")
+        self.assert_error(post(self.client, {**self.payload, "resource_id": other.pk}),
+                          409, "book_request_conflict")
+        CaseResource.objects.filter(pk=self.resource.pk).update(status="archived")
+        self.assert_error(post(self.client, {**self.payload, "request_key": str(uuid4())}),
+                          409, "book_source_changed")
+        replay = post(self.client, self.payload)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["book"]["id"], str(book.pk))
+
+    def test_unknown_and_unauthorized_source_are_identical(self):
+        unknown = post(self.client, {**self.payload, "resource_id": 999999})
+        with CaptureQueriesContext(connection) as queries:
+            forbidden = post(self.client, {**self.payload, "resource_id": self.foreign.pk})
+        self.assert_error(unknown, 404, "resource_not_found")
+        self.assertEqual(unknown.content, forbidden.content)
+        self.assertEqual(dict(unknown.headers), dict(forbidden.headers))
+        self.assertFalse(any("teaching_casecontent" in row["sql"] for row in queries))
+        self.assertFalse(AccountingBook.objects.exists())
+
+    def test_detail_never_reads_other_nonready_or_inconsistent_ownership(self):
+        book = self.create()
+        urls = [reverse("books:detail", args=[uuid4()])]
+        foreign = books.initialize_book(self.other, self.foreign.pk, uuid4(), draft_revision=4)
+        urls.append(reverse("books:detail", args=[foreign.pk]))
+        foreign.content_snapshot.accounts = ["x" * MAX_ACCOUNTS_STORAGE_BYTES]
+        foreign.content_snapshot.save(update_fields=["accounts"])
+        mismatch = AccountingBook.objects.create(resource=self.foreign, source_revision=4,
+                                                 created_by=self.owner, request_key=uuid4())
+        urls.append(reverse("books:detail", args=[mismatch.pk]))
+        AccountingBook.objects.filter(pk=book.pk).update(status="unready")
+        urls.append(reverse("books:detail", args=[book.pk]))
+        with CaptureQueriesContext(connection) as queries:
+            results = [self.client.get(url) for url in urls]
+        self.assertFalse(any("teaching_casecontent" in row["sql"] for row in queries))
+        for response in results:
+            self.assert_error(response, 404, "book_not_found")
+            self.assertEqual(response.content, results[0].content)
+            self.assertEqual(dict(response.headers), dict(results[0].headers))
+        self.assertEqual(self.client.get(self.collection).json()["items"], [])
+        self.client.force_login(self.other)
+        self.assert_error(self.client.get(urls[2]), 404, "book_not_found")
+        self.assertNotIn(str(mismatch.pk),
+                         [item["id"] for item in self.client.get(self.collection).json()["items"]])
+
+    def test_identity_method_csrf_and_stale_session(self):
+        book = self.create()
+        urls = (self.collection, reverse("books:detail", args=[book.pk]))
+        for url, allow in zip(urls, ("GET, POST", "GET")):
+            for method in ("head", "options"):
+                response = getattr(self.client, method)(url)
+                self.assertEqual((response.status_code, response["Allow"]), (405, allow))
+                if method == "head":
+                    self.assertEqual(response.content, b"")
+            self.assert_error(Client().get(url), 401, "not_authenticated")
+        self.assert_error(post(Client(), self.payload), 401, "not_authenticated")
+        for user in (self.student, self.other):
+            self.client.force_login(user)
+            self.assert_error(post(self.client, {**self.payload, "request_key": str(uuid4())}),
+                              403 if user == self.student else 404,
+                              "not_teacher" if user == self.student else "resource_not_found")
+        self.client.force_login(self.owner)
+        self.owner.groups.filter(name=TEACHER_GROUP).first().user_set.remove(self.owner)
+        self.assert_error(self.client.get(self.collection), 403, "not_teacher")
+        self.owner.is_active = False
+        self.owner.save(update_fields=["is_active"])
+        self.assert_error(self.client.get(self.collection), 401, "not_authenticated")
+        self.assertEqual(Client(enforce_csrf_checks=True).post(self.collection, "{}", content_type="application/json").status_code, 403)
+        self.assertEqual(AccountingBook.objects.count(), 1)
+
+    def test_pagination_and_query_byte_boundaries(self):
+        empty = self.client.get(self.collection).json()
+        self.assertEqual(empty["pagination"], {"page": 1, "page_size": 20, "total": 0, "pages": 0})
+        for size in (4095, 4096, 4097):
+            response = self.client.get(self.collection + "?x=" + "x" * (size - 2))
+            self.assertEqual(response.status_code, 200 if size <= 4096 else 400)
+        for query in ("page=1&page=2", "page=1&%70age=2", "page=" + "1" * 257,
+                      "page=2147483648", "page_size=101", "page_size=0"):
+            self.assert_error(self.client.get(self.collection + "?" + query), 400, "invalid_parameters")
+        self.assertEqual(self.client.get(self.collection + "?page=2147483647").json()["items"], [])
+
+    def test_pagination_query_count_and_stable_sort(self):
+        rows = [AccountingBook(resource=self.resource, source_revision=4, created_by=self.owner,
+                               request_key=uuid4()) for _ in range(100)]
+        AccountingBook.objects.bulk_create(rows)
+        AccountingBook.objects.update(created_at=rows[0].created_at)
+        expected = sorted(str(row.pk) for row in rows)
+        totals = []
+        for size in (1, 20, 100):
+            with CaptureQueriesContext(connection) as captured:
+                response = self.client.get(self.collection, {"page_size": size})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual([row["id"] for row in response.json()["items"]], expected[:size])
+            totals.append(len(captured))
+        self.assertEqual(totals, [totals[0]] * 3)
+        response = self.client.get(self.collection, {"page": 6, "page_size": 20})
+        self.assertEqual(response.json()["items"], [])
+        last = self.client.get(self.collection, {"page": 5, "page_size": 20}).json()
+        self.assertEqual(last["pagination"], {"page": 5, "page_size": 20, "total": 100, "pages": 5})
+        self.assertEqual([item["id"] for item in last["items"]], expected[-20:])
+
+    def test_oversized_snapshot_is_listed_but_detail_refuses_and_replay_succeeds(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        update_storage(snapshot.pk, accounts=json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1))
+        self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+        self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
+        replay = post(self.client, self.payload)
+        self.assertEqual(replay.status_code, 200)
+        self.assertTrue(replay.json()["replayed"])
+        self.assertIsNone(replay.json()["book"]["period"])
+        self.assertEqual(replay.json()["book"]["id"], str(book.pk))
+
+    def test_stored_exact_limits_and_one_byte_over(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        accounts = json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES)
+        normal_company = json.dumps(snapshot.company)
+        remaining = sum(ledger_lengths(snapshot)[2:])
+        company = normal_company.ljust(MAX_SNAPSHOT_STORAGE_BYTES - len(accounts) - remaining)
+        update_storage(snapshot.pk, accounts=accounts, company=company)
+        response = self.detail(book)
+        self.assertEqual(response.status_code, 200, response.content)
+        update_storage(snapshot.pk, company=company + " ")
+        self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+        update_storage(snapshot.pk, accounts=accounts + " ", company=normal_company)
+        self.assertEqual(self.detail(book).json()["error"]["params"]["scope"], "snapshot_accounts")
+
+    def test_historical_damage_returns_fixed_500(self):
+        book = self.create()
+        for attr, value in (("accounts", [{"name": "\ud800"}]), ("company", ["private"]),
+                            ("source_documents", {"private": "name"})):
+            with self.subTest(attr=attr):
+                snapshot = CaseContent.objects.get(book=book)
+                original = getattr(snapshot, attr)
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{attr: value})
+                self.assert_error(self.detail(book), 500, "internal_error")
+                CaseContent.objects.filter(pk=snapshot.pk).update(**{attr: original})
+        snapshot = book.content_snapshot
+        with connection.cursor() as cursor:
+            cursor.execute("PRAGMA ignore_check_constraints = ON")
+            try:
+                update_storage(snapshot.pk, company="{malformed")
+                self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
+                self.assert_error(self.detail(book), 500, "internal_error")
+            finally:
+                update_storage(snapshot.pk, company=json.dumps(snapshot.company))
+                cursor.execute("PRAGMA ignore_check_constraints = OFF")
+        snapshot.document_attachments.all().delete()
+        CaseAssessment.objects.filter(content=snapshot).delete()
+        snapshot.delete()
+        self.assert_error(self.detail(book), 500, "internal_error")
+        self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
+
+    def test_chart_count_name_and_depth_are_separate_from_storage_limits(self):
+        book = self.create()
+        snapshot = book.content_snapshot
+        base = snapshot.accounts
+        added = [{"code": f"X{i}", "name": "辅助", "kind": "asset", "normal_side": "debit"}
+                 for i in range(1999)]
+        chart = [dict(base[0], name="😀" * 120), base[1], *added[:1998]]
+        CaseContent.objects.filter(pk=snapshot.pk).update(accounts=chart)
+        self.assertEqual(self.detail(book).status_code, 200)
+        CaseContent.objects.filter(pk=snapshot.pk).update(accounts=[*chart, added[-1]])
+        self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+        chart[0]["name"] += "😀"
+        CaseContent.objects.filter(pk=snapshot.pk).update(accounts=chart)
+        self.assert_error(self.detail(book), 500, "internal_error")
+        chain = [dict(row, parent_code=added[i - 1]["code"] if i else None)
+                 for i, row in enumerate(added[:66])]
+        CaseContent.objects.filter(pk=snapshot.pk).update(accounts=[*base, *chain[:65]])
+        response = self.detail(book)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["accounts"][2]["postable"])
+        self.assertTrue(response.json()["accounts"][-1]["postable"])
+        CaseContent.objects.filter(pk=snapshot.pk).update(accounts=[*base, *chain])
+        self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
+
+    def test_source_capacity_refused_before_loading_and_key_remains_available(self):
+        source = self.source
+        normal = json.dumps(source.accounts)
+        update_storage(source.pk, accounts=normal.ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1))
+        with CaptureQueriesContext(connection) as captured:
+            response = post(self.client, self.payload)
+        self.assert_error(response, 422, "snapshot_capacity_exceeded")
+        storage = [row["sql"] for row in captured if "teaching_casecontent" in row["sql"]]
+        self.assertEqual(len(storage), 1)
+        self.assertIn("LENGTH", storage[0].upper())
+        self.assertFalse(AccountingBook.objects.exists())
+        update_storage(source.pk, accounts=normal)
+        self.assertEqual(post(self.client, self.payload).status_code, 201)
+
+    def test_bad_attachment_rolls_back_all_records_and_same_key_retries(self):
+        self.source.document_attachments.update(data=b"bad pdf")
+        response = post(self.client, self.payload)
+        self.assert_error(response, 400, "field_invalid")
+        self.assertFalse(AccountingBook.objects.exists())
+        self.assertFalse(CaseContent.objects.filter(book__isnull=False).exists())
+        self.assertFalse(CaseAssessment.objects.filter(content__book__isnull=False).exists())
+        self.assertFalse(CaseDocumentAttachment.objects.filter(content__book__isnull=False).exists())
+        self.source.document_attachments.update(data=PDF)
+        self.assertEqual(post(self.client, self.payload).status_code, 201)
+
+    def test_oversized_assessment_and_attachment_do_not_load_payloads(self):
+        saved = self.source.assessment.reference_answers
+        CaseAssessment.objects.filter(content=self.source).update(reference_answers={"private": "x" * MAX_SNAPSHOT_STORAGE_BYTES})
+        self.assert_error(post(self.client, self.payload), 422, "snapshot_capacity_exceeded")
+        self.assertFalse(AccountingBook.objects.exists())
+        CaseAssessment.objects.filter(content=self.source).update(reference_answers=saved)
+        self.source.document_attachments.update(data=b"x" * (2 * 1024 * 1024 + 1))
+        self.assert_error(post(self.client, self.payload), 400, "field_invalid")
+        self.assertFalse(AccountingBook.objects.exists())
+        self.source.document_attachments.update(data=PDF)
+        self.assertEqual(post(self.client, self.payload).status_code, 201)
+
+    def test_response_limit_whole_entity_and_sqlite_guard(self):
+        encode = book_views.api._encode_json
+        for size in (MAX_SNAPSHOT_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES + 1):
+            def expanded(payload):
+                body = encode(payload)
+                return body.ljust(size) if "items" in payload else body
+            with patch.object(book_views.api, "_encode_json", expanded):
+                response = self.client.get(self.collection)
+            self.assertEqual(response.status_code, 200 if size == MAX_SNAPSHOT_STORAGE_BYTES else 422)
+        with patch.object(connection, "vendor", "unsupported"):
+            self.assert_error(self.client.get(self.collection), 500, "internal_error")
+            self.assert_error(post(self.client, self.payload), 500, "internal_error")
+
+    def test_body_limit_from_actual_route(self):
+        base = json.dumps(self.payload).encode()
+        for size in (65535, 65536, 65537):
+            response = self.client.post(self.collection, base.ljust(size), content_type="application/json")
+            self.assertEqual(response.status_code, {65535: 201, 65536: 200, 65537: 413}[size])
+
+
+class GuardedBookRaceTests(TransactionTestCase):
+    def test_conditionally_reloads_in_same_request_after_probe(self):
+        owner = teacher("race")
+        resource, _ = source_case(owner, "RACE")
+        client = Client()
+        client.force_login(owner)
+        for mode, expected in (("accounts", 500), ("total", 500), ("update", 200), ("replace", 500)):
+            book = books.initialize_book(owner, resource.pk, uuid4(), draft_revision=4)
+            snapshot = book.content_snapshot
+            values = {field: getattr(snapshot, field) for field in SNAPSHOT_FIELDS}
+            company = {**values["company"], "name": "changed after probe"}
+
+            def mutate():
+                try:
+                    if mode == "replace":
+                        CaseDocumentAttachment.objects.filter(content_id=snapshot.pk).delete()
+                        CaseAssessment.objects.filter(content_id=snapshot.pk).delete()
+                        CaseContent.objects.filter(pk=snapshot.pk).delete()
+                        replacement = CaseContent.objects.create(book_id=book.pk, **values)
+                        return replacement.pk
+                    elif mode == "accounts":
+                        update_storage(snapshot.pk, accounts=json.dumps(values["accounts"]).ljust(
+                            MAX_ACCOUNTS_STORAGE_BYTES + 1))
+                    elif mode == "total":
+                        update_storage(snapshot.pk, company=json.dumps(company).ljust(MAX_SNAPSHOT_STORAGE_BYTES))
+                    else:
+                        CaseContent.objects.filter(pk=snapshot.pk).update(company=company)
+                    return snapshot.pk
+                finally:
+                    connections.close_all()
+
+            seen = []
+            mutations = []
+
+            def observe(execute, sql, params, many, context):
+                if sql == PROBE_SQL:
+                    seen.append(sql)
+                if sql == LOAD_SQL:
+                    self.assertEqual(seen, [PROBE_SQL])
+                    self.assertEqual(params, [snapshot.pk, book.pk.hex, MAX_ACCOUNTS_STORAGE_BYTES,
+                                              MAX_SNAPSHOT_STORAGE_BYTES])
+                    seen.append(sql)
+                    with ThreadPoolExecutor(1) as pool:
+                        mutations.append(pool.submit(mutate).result(timeout=15))
+                return execute(sql, params, many, context)
+
+            with self.subTest(mode=mode), connection.execute_wrapper(observe):
+                response = client.get(reverse("books:detail", args=[book.pk]))
+                self.assertEqual(seen, [PROBE_SQL, LOAD_SQL])
+                self.assertEqual(len(mutations), 1)
+                if mode == "replace":
+                    self.assertNotEqual(mutations[0], snapshot.pk)
+                    self.assertEqual(CaseContent.objects.get(book=book).pk, mutations[0])
+                self.assertEqual(response.status_code, expected, response.content)
+                if expected == 200:
+                    self.assertEqual(response.json()["company"]["name"], company["name"])
+                else:
+                    self.assertEqual(response.json()["error"]["code"], "internal_error")

@@ -23,13 +23,14 @@
   // ---------------------------------------------------------------- 公共
 
   class RequestError extends Error {
-    constructor(status, code, fields, field, current) {
+    constructor(status, code, fields, field, current, params) {
       super(code || "Unexpected response");
       this.status = status;
       this.code = code || "";
       this.fields = fields || null;
       this.field = field || "";
       this.current = current;
+      this.params = params;
     }
   }
 
@@ -49,7 +50,7 @@
       const data = await response.json();
       if (!response.ok) {
         const detail = data && data.error ? data.error : {};
-        throw new RequestError(response.status, detail.code, detail.fields, detail.field, data?.current);
+        throw new RequestError(response.status, detail.code, detail.fields, detail.field, data?.current, detail.params);
       }
       return { data, status: response.status };
     } finally {
@@ -506,6 +507,17 @@
       renderBusiness();
     }
 
+    function workingCopy() {
+      return {
+        number: numberInput.value,
+        date: dateInput.value,
+        business_id: businessSelect.value,
+        memo: memoInput.value,
+        document_ids: documentIds.slice(),
+        lines: readRows().map(({ account, debit, credit }) => ({ account, debit, credit })),
+      };
+    }
+
     function signature() {
       return JSON.stringify({
         number: numberInput.value.trim().toUpperCase(),
@@ -959,7 +971,7 @@
     function restoreUpdate(entry) {
       let message;
       if (entry.conflict) {
-        showWorkingCopy(entry.body);
+        showWorkingCopy(entry.local || entry.body);
         beginConflict(entry, voucher);
         return;
       }
@@ -984,7 +996,7 @@
       if (error instanceof RequestError && error.status === 409) {
         if (error.code === "voucher_conflict") {
           if (kind === "update" && error.field === "revision") {
-            beginConflict(frozen, error.current);
+            beginConflict(frozen, error.current, error.params?.current);
             return;
           }
           blocked = true;
@@ -1159,8 +1171,9 @@
     };
 
     function holdState(entry) {
-      holdForConfirmation(entry, stateNames[entry.action] +
-        "结果待确认。当前显示上次操作的凭证副本，请先核对服务器结果。");
+      pending = { ...entry, message: stateNames[entry.action] +
+        "结果待确认。当前显示上次操作时的本机内容，请先核对服务器结果。" };
+      showWorkingCopy(entry.local || entry.body);
     }
 
     async function changeState(entry, verifyFirst = false) {
@@ -1219,7 +1232,7 @@
         setNotice("success", data.already_draft ? "服务器凭证当前为草稿。" : "凭证已退回草稿。");
       } catch (error) {
         if (error.status === 409 && ["voucher_conflict", "voucher_locked"].includes(error.code)) {
-          beginConflict(entry, error.current);
+          beginConflict(entry, error.current, error.params?.current);
         } else if (!verifyFirst && [400, 401, 403, 404, 413].includes(error.status)) {
           drop(updateKey(voucher.id));
           pending = null;
@@ -1241,33 +1254,38 @@
       byId(action).onclick = () => {
         if (!voucher || saving || blocked || pending || editingReady) return;
         if (action === "reopen" ? voucher.status !== "ready" : voucher.status !== "draft") return;
-        const entry = { action, expected: voucher.revision, originalStatus: voucher.status, body: voucher };
+        const entry = {
+          action, expected: voucher.revision, originalStatus: voucher.status, body: voucher, local: workingCopy(),
+        };
         confirmOperation(stateNames[action], (voucher.number || "未编号凭证") + " · 修订 " +
           voucher.revision + "。" + message + (isDirty() ? "当前未保存的修改也将丢弃。" : ""),
         () => changeState(entry));
       };
     }
 
-    function beginConflict(entry, current) {
+    function beginConflict(entry, current, reportedRevision) {
       pending = null;
       blocked = true;
-      showWorkingCopy(entry.body);
-      conflict = { entry, current: validVersion(current) ? current : null };
-      store(updateKey(voucher.id), { actor, ...entry, conflict: true });
+      const local = entry.local || workingCopy();
+      const minimumRevision = Math.max(voucher.revision, entry.minimumRevision || 0,
+        validVersion(current) ? current.revision : 0, isCount(reportedRevision) ? reportedRevision : 0);
+      const saved = { ...entry, local, minimumRevision, conflict: true };
+      conflict = { entry: saved, current: null };
+      store(updateKey(voucher.id), { actor, ...saved });
       setNotice("error", "凭证已在服务器上更新（修订冲突）。当前录入内容已保留，请比较版本后选择下一步。");
       setControls();
     }
 
-    function renderComparison() {
-      const { entry, current } = conflict;
+    function renderComparison(message = "") {
+      const { entry, current, reading } = conflict;
       byId("comparison-note").textContent = "本机基于修订 " + entry.expected + "。"
         + (current ? "服务器最新修订 " + current.revision + " · "
           + (current.status === "ready" ? "正式凭证" : "草稿") + " · " + shortStamp(current.updated_at)
-          : "尚未取得可比较的服务器版本。本机内容已保留。");
-      byId("reload-comparison").hidden = Boolean(current);
+          : "") + message;
+      byId("reload-comparison").hidden = Boolean(current) || Boolean(reading);
       byId("use-server").disabled = !current;
       byId("keep-local").disabled = !current || Boolean(entry.action);
-      const rows = current ? window.VoucherDifference.compare(entry.body, current, (id) => {
+      const rows = current ? window.VoucherDifference.compare(entry.local, current, (id) => {
         if (!id) return "—";
         return businesses.find((row) => row.id === id)?.number || id;
       }, parseAmount) : [];
@@ -1284,44 +1302,55 @@
       }));
     }
 
-    async function loadComparison() {
+    const comparisonDialog = byId("comparison");
+
+    async function loadComparison(choice) {
       const active = conflict;
-      const button = byId("reload-comparison");
-      button.disabled = true;
+      if (!active || (choice && (!active.current || (choice === "local" && active.entry.action)))) return;
+      const compared = active.current;
+      const reading = Symbol();
+      active.reading = reading;
+      active.current = null;
+      renderComparison("正在读取服务器最新版本…");
+      const stillOpen = () => conflict === active && active.reading === reading && comparisonDialog.open;
+      let data;
       try {
-        const { data } = await request(voucherUrl(voucher.id));
-        if (!validVersion(data)) throw new Error("Invalid comparison readback");
-        if (conflict === active) {
-          conflict.current = data;
-          renderComparison();
+        ({ data } = await request(voucherUrl(voucher.id)));
+        if (!validVersion(data) || data.revision < active.entry.minimumRevision) {
+          throw new Error("Invalid comparison readback");
         }
       } catch (error) {
-        if (conflict === active) byId("comparison-note").textContent =
-          describe(error, "服务器最新版本") + "本机内容已保留，写入仍锁定。";
-      } finally {
-        button.disabled = false;
+        if (!stillOpen()) return;
+        active.reading = null;
+        renderComparison(describe(error, "服务器最新版本") + "本机内容已保留，写入仍锁定。");
+        return;
       }
+      if (!stillOpen()) return;
+      active.reading = null;
+      active.current = data;
+      active.entry.minimumRevision = data.revision;
+      store(updateKey(voucher.id), { actor, ...active.entry });
+      if (choice && data.revision === compared.revision) resolveConflict(choice === "local");
+      else renderComparison(choice ? "。服务器再次更新，请核对后重新选择。" : "");
     }
 
     byId("open-comparison").onclick = () => {
       if (!conflict) return;
-      renderComparison();
-      byId("comparison").showModal();
-      if (!conflict.current) loadComparison();
+      comparisonDialog.showModal();
+      loadComparison();
     };
-    byId("reload-comparison").onclick = loadComparison;
-    byId("close-comparison").onclick = () => byId("comparison").close();
+    byId("reload-comparison").onclick = () => loadComparison();
+    byId("close-comparison").onclick = () => comparisonDialog.close();
 
     function resolveConflict(keep) {
-      if (!conflict?.current || (keep && conflict.entry.action)) return;
       const { entry, current } = conflict;
       drop(updateKey(voucher.id));
       conflict = null;
       blocked = false;
-      byId("comparison").close();
+      comparisonDialog.close();
       adopt(current);
       if (keep) {
-        showWorkingCopy(entry.body);
+        showWorkingCopy(entry.local);
         editableReady();
         setNotice("info", "本机内容已放回编辑器。请逐项核对，再明确选择保存或提交。");
       } else {
@@ -1329,8 +1358,8 @@
       }
       refresh();
     }
-    byId("use-server").onclick = () => resolveConflict(false);
-    byId("keep-local").onclick = () => resolveConflict(true);
+    byId("use-server").onclick = () => loadComparison("server");
+    byId("keep-local").onclick = () => loadComparison("local");
 
 
     // The explicit button keeps its native keyboard activation. Form submission
@@ -1446,7 +1475,8 @@
           if (storedUpdate?.action === "discard" && error.status === 404) {
             voucher = { ...storedUpdate.body, id: initialId, revision: storedUpdate.expected, status: "draft" };
             readonly = true;
-            holdState(storedUpdate);
+            if (storedUpdate.conflict) restoreUpdate(storedUpdate);
+            else holdState(storedUpdate);
             feedback("凭证详情不可用。可核对上次废弃结果。", "info");
             setControls();
             refresh();

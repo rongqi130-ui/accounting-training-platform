@@ -159,6 +159,11 @@
   .accounting-ui .au-editor-grid { grid-template-columns: minmax(0, 1fr); }
   .accounting-ui .au-docs { max-height: 220px; }
 }
+@media (max-width: 480px) {
+  .accounting-ui #au-date { padding-inline: 3px; }
+  .accounting-ui #au-date::-webkit-datetime-edit { padding: 0; }
+  .accounting-ui #au-date::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+}
 .accounting-ui .au-dialog {
   box-sizing: border-box;
   width: min(460px, calc(100vw - 24px));

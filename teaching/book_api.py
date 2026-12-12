@@ -28,14 +28,12 @@ from email.message import Message
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, SuspiciousOperation, ValidationError
-from django.db import connection
 from django.http import Http404, HttpResponse, UnreadablePostError
 from django.utils.cache import patch_vary_headers
 
 from .case_design import ACCOUNT_CODE_PATTERN, BUSINESS_NUMBER_PATTERN, DECIMAL_PATTERN, MAX_ENTRY_ROWS
-from .dynamic_vouchers import MAX_DRAFT_PAYLOAD_BYTES, VoucherConflict, VoucherDiscarded, VoucherLocked
+from .dynamic_vouchers import MAX_DRAFT_PAYLOAD_BYTES, MAX_REVISION, VoucherConflict, VoucherDiscarded, VoucherLocked
 from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES
-from .models import DynamicVoucher
 from .services import is_teacher
 
 # ---------------------------------------------------------------- constants
@@ -60,10 +58,6 @@ MAX_CONFLICT_BODY_BYTES = 65536
 # Pagination (F04).
 PAGE_DEFAULT = 1
 PAGE_MAX = 2147483647
-# Use the backend range for the actual voucher revision field.
-MAX_REVISION = connection.ops.integer_field_range(
-    DynamicVoucher._meta.get_field("revision").get_internal_type()
-)[1]
 # A compact JSON UUID array needs 39 bytes per element except the first.
 MAX_DOCUMENT_IDS = (MAX_REQUEST_BODY_BYTES - 1) // 39
 PAGE_SIZE_DEFAULTS = {"books": 20, "vouchers": 50}
@@ -958,6 +952,8 @@ def from_validation_error(exc):
             return BookApiError(ERROR_STATUS[code][0], code)
         if code == "snapshot_capacity_exceeded":
             return BookApiError(422, code, field="book", params=item.params)
+        if code == "payload_too_large_business":
+            return BookApiError(400, code, field="payload", params=item.params)
         if code == "voucher_request_conflict" or (code == "voucher_conflict" and field == "request_key"):
             return BookApiError(409, "voucher_conflict", field="request_key")
         if code in stable_fields:

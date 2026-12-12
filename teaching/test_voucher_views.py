@@ -1,17 +1,17 @@
-"""3B-2W-W3: real HTTP behaviour of the four read-only teacher book routes.
+"""3B-2W-W3: Django Client coverage of the four teacher book read routes.
 
 Every assertion goes through the production URLConf and the shared safety
 layer. Where a claim is about SQL, the test captures the statements the view
 actually issued instead of trusting the ORM's intent.
 """
 import json
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from threading import Barrier, Thread
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connection
+from django.db import connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -278,11 +278,12 @@ class MethodAndQueryTests(VoucherReadTests):
 
     def test_allow_header_matches_the_route_whitelist(self):
         book, _ = self.make_book("W3-MTH")
-        for path in (self.url(book), self.url(book, "vouchers"),
-                     self.url(book, f"vouchers/{uuid4()}"), self.url(book, "attachments/1")):
-            response = self.client.post(path, {}, content_type="application/json")
+        for path, allow in ((self.url(book), "GET"), (self.url(book, "vouchers"), "GET, POST"),
+                            (self.url(book, f"vouchers/{uuid4()}"), "GET, PATCH"),
+                            (self.url(book, "attachments/1"), "GET")):
+            response = self.client.put(path, {}, content_type="application/json")
             self.assertEqual(response.status_code, 405, path)
-            self.assertEqual(response["Allow"], "GET")
+            self.assertEqual(response["Allow"], allow)
             self.assert_safe_error(response, 405, "method_not_allowed")
 
     def test_head_and_options_are_not_derived(self):
@@ -291,7 +292,7 @@ class MethodAndQueryTests(VoucherReadTests):
             with self.subTest(verb=verb.__name__):
                 response = verb(self.url(book, "vouchers"))
                 self.assertEqual(response.status_code, 405)
-                self.assertEqual(response["Allow"], "GET")
+                self.assertEqual(response["Allow"], "GET, POST")
 
     def test_pagination_defaults_and_limits(self):
         book, _ = self.make_book("W3-PAGE")
@@ -654,36 +655,33 @@ class AttachmentRaceTests(TransactionTestCase):
         book = AccountingBook.objects.get(pk=result.json()["book"]["id"])
         attachment = attachment_of(book)
         original = bytes(attachment.data)
-        barrier = Barrier(2)
+        reader_connection = connection.connection
 
         from . import voucher_views
         real = voucher_views._scoped_attachments
 
-        def paused(*args, **kwargs):
-            query = real(*args, **kwargs)
-            barrier.wait(timeout=20)
-            return query
-
         def grow():
-            close_old_connections()
             try:
-                barrier.wait(timeout=20)
                 with connection.cursor() as cursor:
+                    self.assertIsNot(connection.connection, reader_connection)
                     cursor.execute("UPDATE teaching_casedocumentattachment SET data=%s WHERE id=%s",
                                    [b"%PDF-1.4\n" + b"0" * (ATTACHMENT_LIMIT + 500) + b"\n%%EOF\n", attachment.pk])
+                    self.assertEqual(cursor.rowcount, 1)
             finally:
-                close_old_connections()
+                connections.close_all()
 
         try:
-            with patch.object(voucher_views, "_scoped_attachments", paused):
-                thread = Thread(target=grow)
-                thread.start()
-                response = client.get(f"/api/books/{book.pk}/attachments/{attachment.pk}/")
-                thread.join(timeout=30)
-            self.assertFalse(thread.is_alive())
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(len(response.content), len(original))
-            self.assertLessEqual(len(response.content), ATTACHMENT_LIMIT)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                def after_scope(*args, **kwargs):
+                    query = real(*args, **kwargs)
+                    pool.submit(grow).result(timeout=20)
+                    return query
+
+                with patch.object(voucher_views, "_scoped_attachments", after_scope):
+                    response = client.get(f"/api/books/{book.pk}/attachments/{attachment.pk}/")
+            self.assertGreater(len(CaseDocumentAttachment.objects.get(pk=attachment.pk).data), ATTACHMENT_LIMIT)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.json()["error"]["code"], "attachment_not_found")
         finally:
             CaseDocumentAttachment.objects.filter(pk=attachment.pk).update(data=original)
 

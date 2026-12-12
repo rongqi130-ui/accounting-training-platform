@@ -1,0 +1,560 @@
+"""W4 Django Client coverage through the production URLConf and SQLite."""
+import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from django.db import IntegrityError, OperationalError, connection, connections, transaction
+from django.db.models import F
+from django.test import Client, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
+
+from . import book_api as api, dynamic_vouchers as vouchers, ledger_api
+from .accounting_books import initialize_book
+from .models import AccountingBook, CaseContent, DiscardedVoucherRequest, DynamicVoucher
+from .test_accounting_books import source_case, teacher
+from .test_dynamic_vouchers import payload_for
+
+
+JSON = "application/json"
+EMPTY = {"number": "", "date": None, "business_id": "", "memo": "", "document_ids": [], "lines": []}
+
+
+class VoucherWriteFixture:
+    def setUp(self):
+        super().setUp()
+        self.owner = teacher("w4_owner")
+        self.book, self.source = self.make_book(self.owner, "W4")
+        self.client.force_login(self.owner)
+        self.collection = f"/api/books/{self.book.pk}/vouchers/"
+
+    def make_book(self, owner, tag):
+        resource, source = source_case(owner, tag)
+        return initialize_book(owner, resource.pk, uuid4(), draft_revision=4), source
+
+    def path(self, key):
+        return f"{self.collection}{key}/"
+
+    def post(self, payload=None, *, key=None, client=None, **controls):
+        return (client or self.client).post(self.collection, {
+            "request_key": str(key or uuid4()), **(EMPTY if payload is None else payload), **controls,
+        }, content_type=JSON)
+
+    def edit(self, key, revision=0, payload=None, *, client=None, **controls):
+        return (client or self.client).patch(self.path(key), {
+            "expected_revision": revision, **(EMPTY if payload is None else payload), **controls,
+        }, content_type=JSON)
+
+    def assert_error(self, response, status, code, field=None):
+        self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(response.json()["error"]["code"], code)
+        if field is not None:
+            self.assertEqual(response.json()["error"]["field"], field)
+        self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertIn("Cookie", response["Vary"])
+        self.assertLessEqual(len(response.content), 65536 if "current" in response.json() else 16384)
+
+
+class VoucherWriteTests(VoucherWriteFixture, TestCase):
+    def test_create_replay_after_edit_keeps_original_fingerprint(self):
+        key, first_session, second_session = uuid4(), uuid4(), uuid4()
+        original = payload_for(self.source, number=" dz-01 ", memo=" original ")
+        first = self.post(original, key=key, session_id=str(first_session))
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertIs(first.json()["replayed"], False)
+        initial = first.json()["voucher"]
+        row = DynamicVoucher.objects.get(pk=initial["id"])
+        fingerprint = row.creation_fingerprint
+        edited = self.edit(row.pk, payload={**EMPTY, "memo": "revised"}, session_id=str(second_session))
+        self.assertEqual(edited.status_code, 200, edited.content)
+        normalized = {**original, "number": "DZ-01", "memo": "original"}
+        replay = self.post(normalized, key=key, session_id=str(first_session))
+        self.assertEqual(replay.status_code, 200)
+        self.assertIs(replay.json()["replayed"], True)
+        self.assertEqual(replay.json()["voucher"], edited.json()["voucher"])
+        row.refresh_from_db()
+        self.assertEqual((row.creation_fingerprint, row.session_id, row.revision), (fingerprint, second_session, 1))
+        conflict = self.post({**original, "memo": "revised"}, key=key)
+        self.assert_error(conflict, 409, "voucher_conflict", "request_key")
+        self.assertEqual(conflict.json()["error"]["params"], {"reason": "request_key"})
+        self.assertNotIn("current", conflict.json())
+
+    def test_tombstone_beats_active_record_and_never_resurrects(self):
+        key = uuid4()
+        row = self.post(key=key).json()["voucher"]
+        vouchers.discard_draft(self.owner, self.book.pk, row["id"], 0)
+        tombstone = DiscardedVoucherRequest.objects.get(book=self.book, request_key=key)
+        for memo in ("", "different"):
+            result = self.post({**EMPTY, "memo": memo}, key=key)
+            self.assert_error(result, 409, "voucher_discarded", "request_key")
+            params = result.json()["error"]["params"]
+            self.assertIs(params["same_content"], memo == "")
+            self.assertEqual(params["discarded_at"], tombstone.discarded_at.isoformat())
+            self.assertNotIn("current", result.json())
+        self.assertFalse(self.book.vouchers.exists())
+        self.assertEqual(self.post().status_code, 201)
+        # A synthetic inconsistent pair proves which lookup has priority.
+        self.book.vouchers.create(request_key=key, creation_fingerprint=tombstone.creation_fingerprint)
+        self.assert_error(self.post(key=key), 409, "voucher_discarded", "request_key")
+
+    def test_missing_fields_never_clear_a_saved_value(self):
+        base = payload_for(self.source)
+        row = self.post(base).json()["voucher"]
+        for missing in ({name} for name in EMPTY):
+            with self.subTest(missing=missing):
+                result = self.edit(row["id"], payload={name: val for name, val in base.items() if name not in missing})
+                self.assert_error(result, 400, "field_invalid")
+                self.assertEqual(set(result.json()["error"]["fields"]), missing)
+                self.assertEqual(self.client.get(self.path(row["id"])).json(), row)
+        replaced = self.edit(row["id"])
+        self.assertEqual(replaced.status_code, 200, replaced.content)
+        current = replaced.json()["voucher"]
+        self.assertEqual({name: current[name] for name in EMPTY}, {**EMPTY, "business_id": None})
+        self.assertEqual(current["revision"], 1)
+        formal_missing_memo = {name: value for name, value in base.items() if name != "memo"}
+        response = self.edit(row["id"], 1, formal_missing_memo, ready=True)
+        self.assert_error(response, 400, "field_invalid")
+        self.assertEqual(set(response.json()["error"]["fields"]), {"memo"})
+
+    def test_controls_and_business_types_are_strict(self):
+        row = self.post().json()["voucher"]
+        for name, value in (("ready", 0), ("replay", "true"), ("expected_revision", True),
+                            ("expected_revision", -1), ("expected_revision", 0.0),
+                            ("expected_revision", api.MAX_REVISION + 1), ("session_id", 9),
+                            ("business_id", 1), ("document_ids", [False]), ("lines", None),
+                            ("number", False), ("date", 20261212), ("memo", None)):
+            with self.subTest(field=name, value=value):
+                response = self.edit(row["id"], **{name: value})
+                self.assert_error(response, 400, "field_invalid")
+        for payload in ({"request_key": str(uuid4())}, {"raw-user-field": True}, {"lines": [{"raw-user-field": True}]}):
+            response = self.edit(row["id"], **payload)
+            self.assert_error(response, 400, "field_invalid")
+            self.assertNotIn(b"raw-user-field", response.content)
+        self.assert_error(self.post(request_key="not-a-uuid"), 400, "field_invalid", "request_key")
+        response = self.client.patch(self.path(row["id"]), EMPTY, content_type=JSON)
+        self.assert_error(response, 400, "field_invalid")
+        self.assertEqual(set(response.json()["error"]["fields"]), {"expected_revision"})
+        self.assertEqual(self.client.get(self.path(row["id"])).json(), row)
+
+    def test_strict_amounts_with_positive_precision_boundaries(self):
+        for amount in (True, 1, 200.00, "1.005", "1000000000000", "-1", "0", "1e2"):
+            with self.subTest(amount=amount):
+                self.assert_error(self.post({**EMPTY, "lines": [{"debit": amount}]}),
+                                  400, "field_invalid", "lines.0.debit")
+        self.assert_error(self.post({**EMPTY, "lines": [{"debit": "0.01", "credit": "1"}]}), 400, "field_invalid")
+        pair = [{"account": "", "debit": " 999999999999.99\t"}, {"credit": "0.01"}, {"debit": "", "credit": None}]
+        response = self.post({**EMPTY, "lines": pair})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual([(line["debit"], line["credit"]) for line in response.json()["voucher"]["lines"]],
+                         [("999999999999.99", None), (None, "0.01"), (None, None)])
+
+    def test_draft_validation_number_date_memo_and_line_limits(self):
+        for changes in ({"number": "x" * 31}, {"number": "凭证-1"}, {"date": "2027-01-01"}, {"memo": "字" * 121},
+                        {"lines": [{}] * 31}, {"lines": [{"account": "MISSING"}]},
+                        {"business_id": str(uuid4())}, {"document_ids": [str(uuid4())]}):
+            with self.subTest(changes=changes):
+                self.assert_error(self.post({**EMPTY, **changes}), 400, "field_invalid")
+        self.assertFalse(self.book.vouchers.exists())
+
+    def test_ready_stage_gate_and_legacy_formal_writes(self):
+        complete = payload_for(self.source)
+        self.assert_error(self.post(complete, ready=True), 400, "field_invalid", "ready")
+        self.assertFalse(self.book.vouchers.exists())
+        key = uuid4()
+        row = self.post(complete, key=key).json()["voucher"]
+        self.assert_error(self.post(complete, key=key, ready=True), 400, "field_invalid", "ready")
+        self.assert_error(self.edit(row["id"], payload=complete, ready=True), 400, "field_invalid", "ready")
+        upgraded = vouchers.update_voucher(self.owner, self.book.pk, row["id"], 0, complete, ready=True)
+        self.assertEqual((upgraded["status"], upgraded["revision"]), ("ready", 1))
+        self.assert_error(self.edit(row["id"], 1, complete, ready=True), 400, "field_invalid", "ready")
+        locked = self.edit(row["id"], 1)
+        self.assert_error(locked, 409, "voucher_locked", "status")
+        self.assertEqual(locked.json()["current"]["status"], "ready")
+        modified = vouchers.update_voucher(self.owner, self.book.pk, row["id"], 1, complete, ready=True)
+        self.assertEqual((modified["status"], modified["revision"]), ("ready", 2))
+        vouchers.reopen_voucher(self.owner, self.book.pk, row["id"], 2)
+        replayed = self.post(complete, key=key)
+        self.assertEqual(replayed.status_code, 200, replayed.content)
+        self.assertEqual((replayed.json()["voucher"]["revision"], replayed.json()["voucher"]["status"]), (3, "draft"))
+        formal = vouchers.create_voucher(self.owner, self.book.pk, uuid4(),
+                                         {**complete, "number": "FORMAL"}, ready=True)
+        self.assertEqual(formal["status"], "ready")
+        self.assertNotIn("position", formal["lines"][0])
+
+    def test_lost_response_replay_and_exact_cas(self):
+        row = self.post().json()["voucher"]
+        saved = self.edit(row["id"], payload={**EMPTY, "memo": "accepted"}, session_id=str(uuid4()))
+        self.assertEqual(saved.status_code, 200, saved.content)
+        replay = self.edit(row["id"], payload={**EMPTY, "memo": " accepted "}, replay=True, session_id=str(uuid4()))
+        self.assertEqual(replay.json(), saved.json())
+        for revision, memo, replay_flag in ((0, "accepted", False), (0, "different", True), (2, "accepted", True)):
+            response = self.edit(row["id"], revision, {**EMPTY, "memo": memo}, replay=replay_flag)
+            self.assert_error(response, 409, "voucher_conflict", "revision")
+            self.assertEqual(response.json()["error"]["params"], {"current": 1})
+            self.assertEqual(set(response.json()["current"]), set(api.CURRENT_FIELDS))
+        self.assertEqual(self.client.get(self.path(row["id"])).json(), saved.json()["voucher"])
+        self.assertEqual(self.edit(row["id"], 1, replay=True).json()["voucher"]["revision"], 2)
+
+    def test_revision_at_storage_ceiling_cannot_overflow_on_save(self):
+        row = self.post().json()["voucher"]
+        DynamicVoucher.objects.filter(pk=row["id"]).update(revision=api.MAX_REVISION)
+        replay = self.edit(row["id"], api.MAX_REVISION - 1, replay=True)
+        self.assertEqual(replay.json()["voucher"]["revision"], api.MAX_REVISION)
+        response = self.edit(row["id"], api.MAX_REVISION, {**EMPTY, "memo": "cannot increment"})
+        self.assert_error(response, 400, "field_invalid")
+        persisted = DynamicVoucher.objects.get(pk=row["id"])
+        self.assertEqual((persisted.revision, persisted.memo), (api.MAX_REVISION, ""))
+
+    def test_conflict_projection_and_malformed_line_fallback(self):
+        row = self.post(payload_for(self.source)).json()["voucher"]
+        response = self.edit(row["id"], 1)
+        self.assert_error(response, 409, "voucher_conflict")
+        current = response.json()["current"]
+        self.assertEqual(set(current), set(api.CURRENT_FIELDS))
+        self.assertEqual([set(line) for line in current["lines"]], [set(api.CURRENT_LINE_FIELDS)] * 4)
+        DynamicVoucher.objects.get(pk=row["id"]).lines.filter(position=4).update(position=31)
+        response = self.edit(row["id"], 1)
+        self.assert_error(response, 409, "voucher_conflict")
+        self.assertNotIn("current", response.json())
+        self.assertEqual(response.json()["error"]["params"], {"current": 0})
+        self.assertIn("重新获取", response.json()["error"]["message"])
+
+    def test_recovery_capacity_exact_boundary(self):
+        row = self.post({**EMPTY, "lines": [{"debit": "999999999999.99"}] * 30}).json()["voucher"]
+        voucher = DynamicVoucher.objects.get(pk=row["id"])
+        response = self.edit(row["id"], 1).json()
+        header_bytes = len(api._encode_json(response))
+        n = (65536 - header_bytes) // 39
+        documents = [str(UUID(int=i)) for i in range(1, n + 1)]
+        response["current"]["document_ids"] = documents
+        memo_bytes = 65536 - len(api._encode_json(response))
+        for offset in (-1, 0, 1):
+            DynamicVoucher.objects.filter(pk=voucher.pk).update(document_ids=documents, memo="x" * (memo_bytes + offset))
+            result = self.edit(row["id"], 1)
+            self.assert_error(result, 409, "voucher_conflict")
+            if offset <= 0:
+                self.assertEqual(len(result.content), 65536 + offset)
+                self.assertEqual(result.json()["current"]["document_ids"], documents)
+                self.assertEqual(len(result.json()["current"]["lines"]), 30)
+            else:
+                self.assertNotIn("current", result.json())
+                self.assertEqual(result.json()["error"]["params"], {"current": 0})
+
+    def test_forged_exception_current_is_never_recovered(self):
+        row = self.post(payload_for(self.source)).json()["voucher"]
+        injected = vouchers.VoucherConflict(current=row)
+        injected.authorized = True
+        with patch.object(vouchers, "update_draft_with_recovery", side_effect=injected):
+            response = self.edit(row["id"], 1)
+        self.assert_error(response, 409, "voucher_conflict")
+        self.assertNotIn("current", response.json())
+        self.assertIsNone(response.json()["error"]["params"])
+
+    def test_raw_and_business_capacity_have_independent_boundaries(self):
+        key = str(uuid4())
+        raw = json.dumps({"request_key": key}, separators=(",", ":")).encode()
+        for size, status in ((65535, 201), (65536, 200), (65537, 413)):
+            response = self.client.post(self.collection, raw.ljust(size), content_type=JSON)
+            self.assertEqual(response.status_code, status, response.content)
+        payload = {"document_ids": [UUID(int=index).hex for index in range(1850)]}
+        body = json.dumps({"request_key": key, **payload}, separators=(",", ":")).encode()
+        self.assertLessEqual(len(body), 65536)
+        self.assertGreater(len(json.dumps(payload).encode()), 65536)
+        self.assert_error(self.client.post(self.collection, body, content_type=JSON),
+                          400, "payload_too_large_business", "payload")
+
+    def test_short_document_ids_expand_past_the_normalized_budget(self):
+        snapshot = self.book.content_snapshot
+        document = snapshot.source_documents[0]
+        ids = [UUID(int=index + 1) for index in range(1750)]
+        CaseContent.objects.filter(pk=snapshot.pk).update(
+            source_documents=[{**document, "id": str(key)} for key in ids],
+        )
+        payload = {"business_id": document["business_id"], "document_ids": [key.hex for key in ids]}
+        body = json.dumps({"request_key": str(uuid4()), **payload}, separators=(",", ":")).encode()
+        self.assertLessEqual(len(body), 65536)
+        self.assertLessEqual(len(json.dumps(payload).encode()), 65536)
+        self.assert_error(self.client.post(self.collection, body, content_type=JSON),
+                          400, "payload_too_large_business", "payload")
+        self.assertFalse(self.book.vouchers.exists())
+
+    def test_w1_raw_guards_run_on_real_write_routes(self):
+        row = self.post().json()["voucher"]
+        for write, path in ((self.client.post, self.collection), (self.client.patch, self.path(row["id"]))):
+            for body, media, status, code in (
+                (b'{"lines":[{"debit":null,"debit":null}]}', JSON, 400, "duplicate_json_key"),
+                (b'{"memo":"\\ud800"}', JSON, 400, "invalid_payload"),
+                (b'{"memo":"\xff"}', JSON, 400, "invalid_json"),
+                (b'{"memo":NaN}', JSON, 400, "invalid_payload"),
+                (b'{}', "text/plain", 415, "unsupported_media_type"),
+            ):
+                with self.subTest(write=write.__name__, code=code):
+                    self.assert_error(write(path, body, content_type=media), status, code)
+
+    def test_unauthorized_writes_never_load_snapshot_or_lines(self):
+        row = self.post().json()["voucher"]
+        other = teacher("w4_other")
+        rival = Client()
+        rival.force_login(other)
+        another_book, _ = self.make_book(self.owner, "W4-CROSS")
+        for client, collection, status, code in (
+            (rival, self.collection, 404, "voucher_not_found"),
+            (self.client, f"/api/books/{another_book.pk}/vouchers/", 404, "voucher_not_found"),
+            (Client(), self.collection, 401, "not_authenticated"),
+        ):
+            with CaptureQueriesContext(connection) as captured:
+                response = client.patch(f"{collection}{row['id']}/", {**EMPTY, "expected_revision": 5}, content_type=JSON)
+            self.assert_error(response, status, code)
+            self.assertNotIn("current", response.json())
+            self.assertFalse(any("teaching_casecontent" in q["sql"] or "teaching_dynamicvoucherline" in q["sql"]
+                                 for q in captured))
+        self.assert_error(self.post(client=rival), 404, "book_not_found")
+        # Each ownership leg is necessary, independently of the ready condition.
+        resource = self.book.resource
+        resource.creator = other
+        resource.save(update_fields=["creator"])
+        self.assert_error(self.edit(row["id"]), 404, "voucher_not_found")
+        resource.creator = self.owner
+        resource.save(update_fields=["creator"])
+        AccountingBook.objects.filter(pk=self.book.pk).update(status="draft")
+        self.assert_error(self.post(), 404, "book_not_found")
+
+    def test_csrf_and_role_revocation(self):
+        row = self.post().json()["voucher"]
+        enforced = Client(enforce_csrf_checks=True)
+        enforced.force_login(self.owner)
+        response = self.edit(row["id"], 1, client=enforced)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response["Content-Type"].startswith("text/html"))
+        self.owner.groups.clear()
+        self.assert_error(self.post(), 403, "not_teacher")
+        self.assert_error(self.edit(row["id"], 1), 403, "not_teacher")
+        self.assertEqual(DynamicVoucher.objects.get(pk=row["id"]).revision, 0)
+
+    def test_transaction_snapshot_guard_on_first_write_and_both_replays(self):
+        key = uuid4()
+        row = self.post(key=key).json()["voucher"]
+        self.assertEqual(self.edit(row["id"]).status_code, 200)
+        snapshot = self.book.content_snapshot
+        for data, status, code in (({"broken": "x" * (4 * 1024 * 1024)}, 422, "snapshot_capacity_exceeded"),
+                                   ({"broken": True}, 500, "internal_error")):
+            CaseContent.objects.filter(pk=snapshot.pk).update(accounts=data)
+            for action in (lambda: self.post(), lambda: self.post(key=key),
+                           lambda: self.edit(row["id"], 1), lambda: self.edit(row["id"], 0, replay=True)):
+                with CaptureQueriesContext(connection) as captured:
+                    response = action()
+                self.assert_error(response, status, code)
+                sql = [query["sql"] for query in captured]
+                probe = next(i for i, query in enumerate(sql) if query.startswith(ledger_api.PROBE_SQL[:34]))
+                self.assertTrue(any(query.startswith('UPDATE "teaching_accountingbook"') for query in sql[:probe]))
+                loads = [i for i, query in enumerate(sql) if query.startswith(ledger_api.LOAD_SQL[:70])]
+                self.assertEqual(len(loads), 0 if status == 422 else 1)
+                if loads:
+                    self.assertGreater(loads[0], probe)
+                self.assertNotIn("current", response.json())
+        self.assertEqual(list(self.book.vouchers.values_list("revision", flat=True)), [1])
+
+    def test_failed_line_replacement_rolls_back_whole_create_and_edit(self):
+        key = uuid4()
+        initial = self.post(payload_for(self.source, number="BEFORE")).json()["voucher"]
+        real_replace = vouchers.replace_lines
+
+        def partial_write(row, lines):
+            real_replace(row, lines[:1])
+            raise RuntimeError("fault after insert")
+
+        with patch.object(vouchers, "replace_lines", side_effect=partial_write):
+            self.assert_error(self.post(payload_for(self.source, number="NEW"), key=key), 500, "internal_error")
+            self.assert_error(self.edit(initial["id"], payload={**EMPTY, "memo": "would replace"}), 500, "internal_error")
+        self.assertEqual(self.client.get(self.path(initial["id"])).json(), initial)
+        self.assertEqual(self.book.vouchers.count(), 1)
+        self.assertFalse(self.book.vouchers.filter(request_key=key).exists())
+        self.assertEqual(self.post(key=key).status_code, 201)
+
+
+class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
+    def run_pair(self, operations):
+        clients = [Client(), Client()]
+        for client in clients:
+            client.force_login(self.owner)
+        barrier = Barrier(2)
+
+        def perform(operation, client):
+            try:
+                with connection.cursor():
+                    native = connection.connection
+                barrier.wait(timeout=10)
+                response = operation(client)
+                return native, response
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(perform, op, client) for op, client in zip(operations, clients)]
+            first, second = [future.result(timeout=30) for future in futures]
+        self.assertIsNot(first[0], second[0])
+        self.assertIsNot(first[0], connection.connection)
+        return first[1], second[1]
+
+    def test_same_key_transactions_commit_one_complete_voucher(self):
+        key = uuid4()
+        payload = payload_for(self.source)
+
+        def create(client):
+            return self.post(payload, key=key, client=client)
+
+        replies = self.run_pair((create, create))
+        self.assertEqual(sorted(res.status_code for res in replies), [200, 201])
+        self.assertEqual([res.json()["replayed"] for res in sorted(replies, key=lambda r: r.status_code)], [True, False])
+        self.assertEqual(replies[0].json()["voucher"], replies[1].json()["voucher"])
+        row = self.book.vouchers.get(request_key=key)
+        self.assertEqual(row.lines.count(), 4)
+        self.assertEqual((row.revision, self.book.vouchers.count()), (0, 1))
+
+    def test_same_revision_transactions_commit_exactly_one_edit(self):
+        row = self.post().json()["voucher"]
+
+        def edit(memo):
+            return lambda client: self.edit(row["id"], 0, {**EMPTY, "memo": memo}, client=client)
+
+        saved, conflict = sorted(self.run_pair((edit("left"), edit("right"))), key=lambda r: r.status_code)
+        self.assertEqual((saved.status_code, conflict.status_code), (200, 409))
+        committed = DynamicVoucher.objects.get(pk=row["id"])
+        self.assertEqual((committed.revision, committed.memo), (1, saved.json()["voucher"]["memo"]))
+        self.assertEqual(conflict.json()["current"]["memo"], committed.memo)
+
+    def independent_change_before_lock(self, change, write):
+        paused, committed = Event(), Event()
+        actor_connection = connection.connection
+
+        def change_in_other_connection():
+            try:
+                self.assertTrue(paused.wait(timeout=10))
+                with transaction.atomic():
+                    other_connection = connection.connection
+                    change()
+                self.assertIsNot(actor_connection, other_connection)
+                committed.set()
+            finally:
+                connections.close_all()
+
+        def pause(execute, sql, params, many, context):
+            if sql.startswith("BEGIN"):
+                paused.set()
+                self.assertTrue(committed.wait(timeout=10))
+            return execute(sql, params, many, context)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(change_in_other_connection)
+            with connection.execute_wrapper(pause):
+                response = write()
+            future.result(timeout=15)
+        self.assertTrue(committed.is_set())
+        return response
+
+    def test_committed_snapshot_replacement_before_lock_is_refused(self):
+        row = self.post().json()["voucher"]
+        content = self.book.content_snapshot
+        with CaptureQueriesContext(connection) as captured:
+            response = self.independent_change_before_lock(
+                lambda: CaseContent.objects.filter(pk=content.pk).update(accounts={"x": "y" * (4 * 1024 * 1024)}),
+                lambda: self.edit(row["id"], 0, {**EMPTY, "memo": "should fail after replacement"}),
+            )
+        self.assert_error(response, 422, "snapshot_capacity_exceeded")
+        self.assertTrue(any(ledger_api.PROBE_SQL[:34] in q["sql"] for q in captured))
+        self.assertFalse(any(q["sql"].startswith(ledger_api.LOAD_SQL[:70]) for q in captured))
+        self.assertGreater(len(CaseContent.objects.get(pk=content.pk).accounts["x"]), 4000000)
+        self.assertEqual(DynamicVoucher.objects.get(pk=row["id"]).revision, 0)
+
+    def test_committed_teacher_revocation_before_lock_prevents_recovery(self):
+        row = self.post().json()["voucher"]
+        with CaptureQueriesContext(connection) as captured:
+            response = self.independent_change_before_lock(self.owner.groups.clear, lambda: self.edit(row["id"], 1))
+        self.assert_error(response, 404, "voucher_not_found")
+        self.assertNotIn("current", response.json())
+        self.assertFalse(any("teaching_casecontent" in q["sql"] or "teaching_dynamicvoucherline" in q["sql"]
+                             for q in captured))
+
+    def test_actual_sqlite_writer_contention_ends_before_response(self):
+        held, release = Event(), Event()
+
+        def hold_writer():
+            try:
+                with transaction.atomic():
+                    AccountingBook.objects.filter(pk=self.book.pk).update(status=F("status"))
+                    held.set()
+                    self.assertTrue(release.wait(timeout=15))
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(hold_writer)
+            self.assertTrue(held.wait(timeout=10))
+            try:
+                self.assertIsNotNone(connection.connection)
+                with connection.cursor() as cursor:
+                    cursor.execute("PRAGMA busy_timeout=100")
+                try:
+                    response = self.post()
+                finally:
+                    with connection.cursor() as cursor:
+                        cursor.execute("PRAGMA busy_timeout=5000")
+            finally:
+                release.set()
+                future.result(timeout=20)
+        self.assert_error(response, 503, "voucher_busy")
+        self.assertFalse(self.book.vouchers.exists())
+        self.assertEqual(self.post().status_code, 201)
+
+    def test_failed_commit_never_acknowledges_creation(self):
+        key = uuid4()
+        with patch.object(connection, "commit", side_effect=IntegrityError("synthetic commit failure")):
+            response = self.post(payload_for(self.source), key=key)
+        self.assert_error(response, 500, "internal_error")
+        self.assertFalse(self.book.vouchers.exists())
+        self.assertEqual(self.post(payload_for(self.source), key=key).status_code, 201)
+
+    def test_competing_snapshot_writer_cannot_commit_between_probe_and_load(self):
+        content = self.book.content_snapshot
+        attempted = Event()
+
+        def contend():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("PRAGMA busy_timeout=100")
+                with self.assertRaises(OperationalError) as failure:
+                    with transaction.atomic():
+                        CaseContent.objects.filter(pk=content.pk).update(accounts={"damaged": True})
+                self.assertIn("locked", str(failure.exception))
+                attempted.set()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = None
+
+            def at_load(execute, sql, params, many, context):
+                nonlocal future
+                if sql.startswith(ledger_api.LOAD_SQL[:70]):
+                    future = pool.submit(contend)
+                    future.result(timeout=10)
+                return execute(sql, params, many, context)
+
+            with connection.execute_wrapper(at_load):
+                response = self.post()
+            self.assertIsNotNone(future)
+        self.assertTrue(attempted.is_set())
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(CaseContent.objects.get(pk=content.pk).accounts, content.accounts)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            def after_commit():
+                try:
+                    with transaction.atomic():
+                        return CaseContent.objects.filter(pk=content.pk).update(accounts={"damaged": True})
+                finally:
+                    connections.close_all()
+
+            self.assertEqual(pool.submit(after_commit).result(timeout=10), 1)
+        self.assert_error(self.post(), 500, "internal_error")

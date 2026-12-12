@@ -1,4 +1,4 @@
-"""Read-only HTTP interfaces for teacher accounting vouchers."""
+"""HTTP interfaces for teacher accounting vouchers."""
 import json
 import ntpath
 import re
@@ -32,8 +32,8 @@ def _internal_error():
     return api.BookApiError(500, "internal_error")
 
 
-def _get_actor(request, parameters=()):
-    api.check_method(request, api.METHODS_GET)
+def _get_actor(request, parameters=(), *, allowed=api.METHODS_GET):
+    api.check_method(request, allowed)
     actor = api.check_identity(request)
     return actor, api.check_query_guards(request, parameters)
 
@@ -179,7 +179,9 @@ def _check_ready_lines(header, lines):
 
 @api.guarded_view
 def collection(request, book_id):
-    actor, query = _get_actor(request, ("page", "page_size", "status", "number"))
+    actor, query = _get_actor(request, ("page", "page_size", "status", "number"), allowed=api.METHODS_GET_POST)
+    if request.method == "POST":
+        return _create(request, actor, book_id)
     page, page_size = api.parse_pagination(query, "vouchers")
     status = query.get("status")
     if status is not None and status not in DynamicVoucher.Status.values:
@@ -198,13 +200,84 @@ def collection(request, book_id):
 
 @api.guarded_view(resource="voucher")
 def detail(request, book_id, voucher_id):
-    actor, _ = _get_actor(request)
+    actor, _ = _get_actor(request, allowed=api.METHODS_GET_PATCH)
+    if request.method == "PATCH":
+        return _update(request, actor, book_id, voucher_id)
     require_sqlite()
     current = api.project_voucher_detail(vouchers.read_voucher_with_positions(actor, book_id, voucher_id))
     if current is None:
         raise _internal_error()
     _check_ready_lines(current, current["lines"])
     return _success(current)
+
+
+def _write_payload(request, *, editing):
+    body = api.read_json_body(request)
+    controls = {"expected_revision", "replay"} if editing else {"request_key"}
+    required = vouchers.VOUCHER_FIELDS | {"expected_revision"} if editing else {"request_key"}
+    api.require_object_keys(body, vouchers.VOUCHER_FIELDS | controls | {"ready", "session_id"}, sorted(required))
+    if api.expect_bool(body, "ready"):
+        # W5 opens formal writes on these routes.
+        raise api.BookApiError(400, "field_invalid", field="ready")
+    session = api.expect_uuid(body, "session_id", required=False)
+    payload = {name: value for name, value in body.items() if name in vouchers.VOUCHER_FIELDS}
+    vouchers.check_payload_size(payload, guarded=True)
+
+    if payload.get("business_id") not in (None, ""):
+        api.expect_uuid(payload, "business_id")
+    if "document_ids" in payload:
+        documents = payload["document_ids"]
+        if type(documents) is not list:
+            raise api.BookApiError(400, "field_invalid", field="document_ids")
+        for index, value in enumerate(documents):
+            field = f"document_ids.{index}"
+            api.expect_uuid({field: value}, field)
+    rows = payload.get("lines", [])
+    if type(rows) is not list:
+        raise api.BookApiError(400, "field_invalid", field="lines")
+    for index, row in enumerate(rows):
+        if type(row) is not dict or row.keys() - vouchers.LINE_FIELDS:
+            raise api.BookApiError(400, "field_invalid", field=f"lines.{index}")
+        for side in ("debit", "credit"):
+            api.expect_decimal_string(row.get(side), field=f"lines.{index}.{side}", allow_blank=True)
+    return body, payload, session
+
+
+def _saved_voucher(result):
+    projected = api.project_voucher_detail(result)
+    if projected is None:
+        raise _internal_error()
+    _check_ready_lines(projected, projected["lines"])
+    return projected
+
+
+def _create(request, actor, book_id):
+    body, payload, session = _write_payload(request, editing=False)
+    key = api.expect_uuid(body, "request_key")
+    result, created = vouchers.create_voucher_with_result(actor, book_id, key, payload, session_id=session)
+    return _success({"voucher": _saved_voucher(result), "replayed": not created}, 201 if created else 200)
+
+
+def _update(request, actor, book_id, voucher_id):
+    body, payload, session = _write_payload(request, editing=True)
+    revision = api.expect_revision(body)
+    replay = api.expect_bool(body, "replay")
+    kind, result = vouchers.update_draft_with_recovery(
+        actor, book_id, voucher_id, revision, payload, session_id=session, replay=replay,
+    )
+    if kind == "saved":
+        return _success({"voucher": _saved_voucher(result)})
+
+    def load_authorized_conflict(current_actor, current_book_id, current_voucher_id):
+        # The result originated from the very operation that checked revision
+        # and locked the authorized book. Do not query or trust an exception.
+        if (current_actor.pk, current_book_id, current_voucher_id) != (actor.pk, book_id, voucher_id):
+            raise PermissionDenied
+        return kind, result
+
+    return api.recover_voucher_conflict(
+        request, book_id=book_id, voucher_id=voucher_id, load_authorized_conflict=load_authorized_conflict,
+    )
 
 
 @api.guarded_view(resource="attachment")

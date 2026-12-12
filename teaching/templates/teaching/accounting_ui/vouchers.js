@@ -338,9 +338,13 @@
     let pending = null;
     let notice = null;
     let allowLeave = false;
+    let tabId = null;
 
-    const CREATE_KEY = "accounting-ui.voucher-create." + bookId;
-    const updateKey = (id) => "accounting-ui.voucher-update." + bookId + "." + id;
+    const TAB_KEY = "accounting-ui.voucher-tab";
+    const CREATE_PREFIX = "accounting-ui.voucher-create.";
+    const UPDATE_PREFIX = "accounting-ui.voucher-update.";
+    const CREATE_KEY = CREATE_PREFIX + bookId;
+    const updateKey = (id) => UPDATE_PREFIX + bookId + "." + id;
     const scopedKey = (key) => key + "." + actor;
     const fieldsLocked = () => readonly || !ready || saving || Boolean(pending);
 
@@ -795,15 +799,72 @@
 
     // -------------------------------------------------- 待确认请求的本地记录
 
+    function copiedFromOpener(id) {
+      if (!window.opener) return false;
+      // Older editors did not store an identity. A linked tab cannot prove
+      // ownership of those copied records.
+      if (!id) return true;
+      try {
+        return window.opener.sessionStorage.getItem(TAB_KEY) === id;
+      } catch {
+        // A cross-origin opener cannot be inspected. A live editor can still
+        // be detected by the lock below.
+        return false;
+      }
+    }
+
+    function claimTab(id) {
+      if (!navigator.locks) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const controller = new AbortController();
+        // A preceding document may still be releasing the lock on navigation.
+        const timer = setTimeout(() => controller.abort(), 250);
+        navigator.locks.request(TAB_KEY + "." + id, { signal: controller.signal }, () => {
+          clearTimeout(timer);
+          resolve(true);
+          return new Promise((release) => window.addEventListener("pagehide", release, { once: true }));
+        }).catch(() => {
+          clearTimeout(timer);
+          resolve(!controller.signal.aborted);
+        });
+      });
+    }
+
+    async function identifyTab() {
+      try {
+        const stored = sessionStorage.getItem(TAB_KEY);
+        const id = isUuid(stored) ? stored : null;
+        if (!copiedFromOpener(id) && id && await claimTab(id)) return id;
+        // Chrome may clone storage for window.open() and Duplicate. Remove
+        // only voucher intents in this copy, before allowing any recovery.
+        if (window.opener || id) {
+          for (const key of Object.keys(sessionStorage)) {
+            if (key.startsWith(CREATE_PREFIX) || key.startsWith(UPDATE_PREFIX)) {
+              sessionStorage.removeItem(key);
+            }
+          }
+        }
+        const freshId = newKey();
+        sessionStorage.setItem(TAB_KEY, freshId);
+        await claimTab(freshId);
+        return freshId;
+      } catch {
+        return null;
+      }
+    }
+
     function readStored(key) {
-      // I2 used the unscoped key. Restore only the matching actor's older entry.
+      // I2 used the unscoped key. Untagged entries remain readable in their
+      // original tab after the copy check.
       return readEntry(scopedKey(key)) || readEntry(key);
     }
 
     function readEntry(key) {
+      if (!tabId) return null;
       try {
         const entry = JSON.parse(sessionStorage.getItem(key));
         if (entry?.actor === actor && Array.isArray(entry.body?.document_ids) &&
+            (entry.tabId === undefined || entry.tabId === tabId) &&
             Array.isArray(entry.body.lines)) return entry;
       } catch {
         // Browser storage may be disabled or contain an incomplete entry.
@@ -812,8 +873,9 @@
     }
 
     function store(key, value) {
+      if (!tabId) return false;
       try {
-        sessionStorage.setItem(scopedKey(key), JSON.stringify(value));
+        sessionStorage.setItem(scopedKey(key), JSON.stringify({ ...value, tabId }));
         return true;
       } catch {
         return false;
@@ -1045,6 +1107,7 @@
 
     async function boot() {
       feedback("正在读取账套科目与业务…", "info");
+      tabId = await identifyTab();
       try {
         const { data: context } = await request(contextUrl);
         accounts = Array.isArray(context.accounts) ? context.accounts : [];

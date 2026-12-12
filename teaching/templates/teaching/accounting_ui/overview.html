@@ -1,0 +1,29 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}账套概览 · 动态会计工作台{% endblock %}
+{% block accounting_title %}账套概览{% endblock %}
+{% block accounting_data %} data-detail="{{ book_detail }}" data-book-id="{{ book_id }}"{% endblock %}
+{% block toolbar_actions %}<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>{% endblock %}
+{% block accounting_content %}
+{% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套概览…" %}
+<button id="au-retry" class="wb-button au-retry" type="button" hidden>重新读取概览</button>
+<div id="au-overview" hidden>
+  <section class="au-panel au-summary">
+    <div class="au-summary-heading"><h2 id="au-company"></h2><span id="au-book-status" class="au-badge"></span></div>
+    <dl class="au-facts">
+      <div><dt>会计期间</dt><dd id="au-period"></dd></div>
+      <div><dt>来源案例</dt><dd><a id="au-source"></a></dd></div>
+      <div><dt>创建时间</dt><dd id="au-created"></dd></div>
+    </dl>
+  </section>
+  <section class="au-panel au-summary">
+    <h2>账套统计</h2>
+    <dl class="au-facts au-totals">
+      <div><dt>科目</dt><dd id="au-accounts"></dd></div>
+      <div><dt>原始业务</dt><dd id="au-businesses"></dd></div>
+      <div><dt>单据</dt><dd id="au-documents"></dd></div>
+      <div><dt>草稿凭证</dt><dd id="au-draft"></dd></div>
+      <div><dt>正式凭证</dt><dd id="au-ready"></dd></div>
+    </dl>
+  </section>
+</div>
+{% endblock %}

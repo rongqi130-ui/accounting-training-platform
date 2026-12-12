@@ -6,6 +6,9 @@
   <h1>{{ resource.title }}</h1>
   <span class="status{% if resource.status == 'builtin' %} status--approved{% endif %}">{{ resource.get_status_display }}</span>
 </div>
+{% if resource.creator_id == user.pk and resource.status == 'draft' %}
+<p><a class="button" href="{% url 'accounting_ui:initialize' resource.pk %}">以此案例初始化账套</a></p>
+{% endif %}
 {% if can_edit %}
 <nav class="jump-nav" aria-label="案例操作">
   <a class="button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
@@ -40,7 +43,7 @@
 {% if versions %}
 <section>
   <h2>实训版本</h2>
-  <ul>{% for version in versions %}<li>{{ version.code }} · 第 {{ version.version }} 版</li>{% endfor %}</ul>
+  <ul>{% for version in versions %}<li id="case-version-{{ version.pk }}">{{ version.code }} · 第 {{ version.version }} 版</li>{% endfor %}</ul>
   <p>我的班级已发布 {{ publication_count }} 批，生成 {{ task_count }} 项任务。</p>
 </section>
 {% endif %}

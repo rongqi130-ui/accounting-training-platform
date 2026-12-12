@@ -9,15 +9,7 @@
     <span class="wb-brand-mark" aria-hidden="true">账</span>
     <span>大数据与会计综合实训<small>教学平台</small></span>
   </a>
-  <nav class="wb-main-nav" aria-label="主导航">
-    <a href="{% url 'dashboard' %}" aria-current="page">工作台</a>
-    {% if can_manage_resources %}
-    <a href="{% url 'resources:index' %}">教学资源中心</a>
-    {% endif %}
-    {% if can_self_practice %}
-    <a href="{% url 'practice:home' %}">自主实训</a>
-    {% endif %}
-  </nav>
+  <nav class="wb-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
   <nav class="wb-page-nav" aria-label="本页导航">
     <h2>本页</h2>
     <a href="#wb-tasks">近期实训任务</a>

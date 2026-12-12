@@ -1,0 +1,43 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}账套管理 · 动态会计工作台{% endblock %}
+{% block accounting_title %}账套管理{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button wb-button--primary" href="{% url 'resources:index' %}">初始化账套</a>
+{% endblock %}
+{% block accounting_content %}
+<aside class="au-feedback" aria-label="进入账套指引">
+  从列表进入已有账套，或到教学资源中心打开本人案例，选择草稿修订或正式版本初始化。
+</aside>
+<section class="au-panel" aria-label="账套列表">
+  <div class="au-bar">
+    <label for="au-filter">筛选本页案例标题</label>
+    <input id="au-filter" type="search" maxlength="120" placeholder="输入案例标题" disabled>
+    <button id="au-clear" class="wb-button" type="button" disabled>清空</button>
+    <p id="au-count" class="au-note" role="status"></p>
+  </div>
+  {% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套…" %}
+  <div id="au-table" class="scroll-table au-scroll" tabindex="0" role="region" aria-label="账套表格" hidden>
+    <table>
+      <thead><tr>
+        <th scope="col">来源案例</th><th scope="col">来源修订／版本</th><th scope="col">会计期间</th>
+        <th scope="col">草稿／正式凭证</th><th scope="col">创建时间</th><th scope="col">状态</th><th scope="col">操作</th>
+      </tr></thead>
+      <tbody id="au-rows"></tbody>
+    </table>
+  </div>
+  <button id="au-retry" class="wb-button au-retry" type="button" hidden>重新加载</button>
+  <nav id="au-pagination" class="au-pager" aria-label="账套分页" hidden>
+    <span id="au-page-label"></span>
+    <button id="au-previous" class="wb-button" type="button">上一页</button>
+    <button id="au-next" class="wb-button" type="button">下一页</button>
+  </nav>
+</section>
+<template id="au-book-row">
+  <tr>
+    <th scope="row" data-field="title"></th><td><span data-field="source"></span> <a data-version hidden>查看版本</a></td><td data-field="period"></td>
+    <td data-field="vouchers"></td><td data-field="created"></td>
+    <td><span class="au-badge" data-field="status"></span></td>
+    <td><a class="wb-button" data-enter>进入账套</a></td>
+  </tr>
+</template>
+{% endblock %}

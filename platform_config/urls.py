@@ -5,6 +5,7 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("api/books/", include("teaching.book_urls")),
+    path("accounting/", include("teaching.accounting_ui_urls")),
     path("ledgers/", include("teaching.ledger_urls")),
     path("tasks/", include("basic_accounting.urls")),
     path("tasks/", include("finance_roles.urls")),

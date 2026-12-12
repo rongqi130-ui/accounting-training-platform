@@ -1,0 +1,49 @@
+{% extends "teaching/base.html" %}
+{% block title %}动态会计工作台{% endblock %}
+{% block body_class %}teacher-workbench accounting-ui{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}</style>{% endblock %}
+{% block site_header %}
+<aside class="wb-rail" aria-label="教师工作区">
+  <a class="wb-brand" href="{% url 'dashboard' %}">
+    <span class="wb-brand-mark" aria-hidden="true">账</span>
+    <span>大数据与会计综合实训<small>教学平台</small></span>
+  </a>
+  <nav class="wb-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
+  <nav class="wb-page-nav" aria-label="账套导航">
+    <h2>账套</h2>
+    <a href="{% url 'accounting_ui:index' %}"{% if accounting_page == 'index' %} aria-current="page"{% endif %}>账套管理</a>
+    {% if accounting_page == 'overview' %}
+    <a href="{% url 'accounting_ui:overview' book_id %}" aria-current="page">账套概览</a>
+    {% elif accounting_page == 'initialize' %}
+    <a href="{% url 'accounting_ui:initialize' resource.pk %}" aria-current="page">账套初始化</a>
+    {% endif %}
+  </nav>
+  <div class="wb-account">
+    <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="wb-account-name">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="wb-button wb-button--rail" type="submit">退出</button>
+    </form>
+  </div>
+</aside>
+{% endblock %}
+{% block content %}
+<div data-accounting-page="{{ accounting_page }}"
+     data-collection="{{ book_collection }}" data-overview-pattern="{{ overview_pattern }}"
+     data-initialize-pattern="{{ initialize_pattern }}" data-resource-pattern="{{ resource_pattern }}"
+     data-actor-scope="{{ actor_scope }}"{% block accounting_data %}{% endblock %}>
+  <header class="au-toolbar">
+    <div class="au-heading">
+      <a href="{% url 'accounting_ui:index' %}">动态会计工作台</a>
+      <span aria-hidden="true">/</span>
+      <h1>{% block accounting_title %}{% endblock %}</h1>
+    </div>
+    <div class="au-actions">{% block toolbar_actions %}{% endblock %}</div>
+  </header>
+  <div class="au-content">
+    {% block accounting_content %}{% endblock %}
+    <noscript><p class="au-feedback au-error">请启用 JavaScript 后使用动态会计工作台。</p></noscript>
+  </div>
+</div>
+<script>{% include "teaching/accounting_ui/workspace.js" %}</script>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}账套初始化 · 动态会计工作台{% endblock %}
+{% block accounting_title %}账套初始化{% endblock %}
+{% block accounting_data %} data-resource-id="{{ resource.pk }}"{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
+<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
+{% endblock %}
+{% block accounting_content %}
+{{ source_options|json_script:"au-source-options" }}
+{% include "teaching/accounting_ui/feedback.html" %}
+<div id="au-completion" class="au-actions au-completion" hidden>
+  <button class="wb-button" id="au-another" type="button" hidden>另建独立账套</button>
+  <a class="wb-button wb-button--primary" id="au-enter-created">进入已初始化账套</a>
+  <a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
+</div>
+<p class="au-completion" id="au-resume" hidden><a class="wb-button" id="au-resume-link">回到原初始化确认页</a></p>
+<div class="au-init">
+  <section class="au-panel au-summary">
+    <h2>选择案例快照</h2>
+    <p>{{ resource.title }} <span class="au-note">· {{ resource.code }}</span></p>
+    <form id="au-initialize">
+      {% csrf_token %}
+      <fieldset id="au-source-fields" disabled>
+        <legend>初始化来源</legend>
+        {% for source in source_options %}
+        <label class="au-choice">
+          <input type="radio" name="source" value="{{ forloop.counter0 }}"{% if forloop.first %} checked{% endif %}>
+          <span>{{ source.label }}</span>
+        </label>
+        {% empty %}
+        <p>当前案例没有可选快照。请返回案例详情检查来源状态和会计内容。</p>
+        {% endfor %}
+      </fieldset>
+      <div id="au-existing" class="au-feedback" hidden></div>
+      <div class="au-confirm">
+        <label class="au-check"><input type="checkbox" id="au-confirm" required disabled> 确认基于所选快照创建独立账套</label>
+        <button id="au-start" class="wb-button wb-button--primary" type="submit" disabled>初始化账套</button>
+      </div>
+    </form>
+    <button id="au-retry-init" class="wb-button" type="button" hidden>确认原初始化结果</button>
+  </section>
+  <section class="au-panel au-summary">
+    <h2>来源预览</h2>
+    <dl class="au-facts au-preview">
+      <div><dt>案例来源</dt><dd>{{ resource.title }}</dd></div>
+      <div><dt>所选快照</dt><dd id="au-selected">—</dd></div>
+      <div><dt>企业</dt><dd id="au-company">—</dd></div>
+      <div><dt>会计期间</dt><dd id="au-period">—</dd></div>
+    </dl>
+    <p class="au-feedback">初始化需要本人案例、可用快照及完整会计内容，以提交时的校验结果为准。后续修改案例不会改变已建账套。</p>
+  </section>
+</div>
+{% endblock %}

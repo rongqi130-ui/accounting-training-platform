@@ -1,0 +1,8 @@
+<a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>工作台</a>
+{% if can_manage_resources %}
+<a href="{% url 'resources:index' %}"{% if request.resolver_match.namespace == 'resources' %} aria-current="page"{% endif %}>教学资源中心</a>
+<a href="{% url 'accounting_ui:index' %}"{% if request.resolver_match.namespace == 'accounting_ui' %} aria-current="{% if accounting_page == 'index' %}page{% else %}location{% endif %}"{% endif %}>动态会计工作台</a>
+{% endif %}
+{% if can_self_practice %}
+<a href="{% url 'practice:home' %}"{% if request.resolver_match.namespace == 'practice' %} aria-current="page"{% endif %}>自主实训</a>
+{% endif %}

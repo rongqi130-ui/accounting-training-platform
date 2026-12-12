@@ -1,0 +1,86 @@
+.accounting-ui [hidden] { display: none !important; }
+.accounting-ui .wb-main-nav [aria-current="location"] { color: var(--wb-rail-text); background: var(--wb-rail-active); }
+.accounting-ui .au-toolbar, .accounting-ui .au-bar, .accounting-ui .au-actions,
+.accounting-ui .au-heading, .accounting-ui .au-pager, .accounting-ui .au-summary-heading {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.accounting-ui .au-toolbar {
+  min-height: 48px; justify-content: space-between; padding: 6px 16px;
+  background: #fff; border-bottom: 1px solid #e2e5eb;
+}
+.accounting-ui .au-heading { color: #444652; }
+.accounting-ui h1, .accounting-ui h2 { font-size: 14px; font-weight: 650; }
+.accounting-ui .au-heading a, .accounting-ui .au-content a:not(.wb-button) { color: #0d368b; }
+.accounting-ui .au-content { padding: 12px 16px; }
+.accounting-ui .au-panel {
+  min-width: 0; margin: 0 0 12px; padding: 0;
+  background: #fff; border: 1px solid #e2e5eb; border-radius: 4px;
+}
+.accounting-ui .au-summary { padding: 12px; }
+.accounting-ui .au-summary-heading { margin-bottom: 10px; }
+.accounting-ui .au-summary-heading h2, .accounting-ui .au-bar p { margin: 0; }
+.accounting-ui .au-feedback {
+  padding: 8px 10px; margin: 0 0 12px; border: 1px solid #e2e5eb;
+  border-radius: 4px; background: #fff; color: #444652;
+}
+.accounting-ui .au-panel > .au-feedback { margin: 8px 12px; }
+.accounting-ui .au-info { background: #e6f0fc; color: #234f7d; }
+.accounting-ui .au-error { border-color: #ba1a1a; background: #fff6f5; color: #8b2a23; }
+.accounting-ui .au-success { background: #dcfce7; color: #14532d; }
+.accounting-ui .au-pending { background: #fef3c7; color: #78350f; }
+.accounting-ui .au-note { color: #444652; overflow-wrap: anywhere; }
+.accounting-ui .au-bar { padding: 8px 12px; }
+.accounting-ui .au-bar input {
+  width: min(220px, 100%); min-height: 28px; margin: 0; padding: 3px 6px;
+  font-size: 12px; border: 1px solid #969baa; border-radius: 4px;
+}
+.accounting-ui .au-bar p { margin-inline-start: auto; }
+.accounting-ui .au-scroll { max-height: max(16rem, calc(100dvh - 235px)); overflow: auto; }
+.accounting-ui table { width: 100%; min-width: 690px; margin: 0; border-collapse: collapse; }
+.accounting-ui th, .accounting-ui td {
+  padding: 7px 8px; border-bottom: 1px solid #e2e5eb; font-size: 12px; line-height: 18px;
+}
+.accounting-ui thead th { position: sticky; top: 0; background: #f1f2f6; color: #444652; font-weight: 550; }
+.accounting-ui tbody tr:hover { background: #f6f7f9; }
+.accounting-ui tbody th { max-width: 25ch; overflow-wrap: anywhere; }
+.accounting-ui th:last-child, .accounting-ui td:last-child { text-align: right; white-space: nowrap; }
+.accounting-ui [data-field="period"], .accounting-ui [data-field="created"],
+.accounting-ui [data-field="vouchers"], .accounting-ui .au-totals dd {
+  font-family: Consolas, ui-monospace, monospace; font-variant-numeric: tabular-nums;
+}
+.accounting-ui .au-badge { background: #dcfce7; color: #14532d; border-radius: 2px; padding: 1px 6px; }
+.accounting-ui .au-pager { justify-content: flex-end; padding: 8px 12px; }
+.accounting-ui .au-pager span { margin-right: auto; }
+.accounting-ui .au-retry { margin: 0 12px 10px; }
+.accounting-ui .au-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 8px;
+  margin: 0;
+}
+.accounting-ui .au-facts > div { background: #f6f7f9; padding: 8px; border-radius: 4px; min-width: 0; }
+.accounting-ui .au-facts dt { color: #444652; font-size: 12px; }
+.accounting-ui .au-facts dd { margin: 3px 0 0; overflow-wrap: anywhere; font-weight: 600; }
+.accounting-ui .au-totals dd { font-size: 16px; }
+.accounting-ui .au-init { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.accounting-ui .au-init > section { align-self: start; }
+.accounting-ui .au-preview { grid-template-columns: minmax(0, 1fr); margin-bottom: 10px; }
+.accounting-ui .au-summary > .au-feedback { margin: 0; }
+.accounting-ui fieldset { margin: 0 0 12px; min-width: 0; border: 1px solid #e2e5eb; border-radius: 4px; }
+.accounting-ui .au-choice, .accounting-ui .au-check {
+  display: flex; align-items: baseline; gap: 8px; margin: 0;
+  padding: 6px 8px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere;
+}
+.accounting-ui .au-choice:has(input:checked) { background: #eef0ff; border-radius: 4px; }
+.accounting-ui input:is([type="checkbox"], [type="radio"]) {
+  margin: 0; width: auto; min-height: 0; flex: none; accent-color: #0d368b;
+}
+.accounting-ui .au-confirm {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding-top: 8px; border-top: 1px solid #e2e5eb;
+}
+.accounting-ui button:disabled { background: #f1f2f6; color: #565961; border-color: #e2e5eb; cursor: default; }
+.accounting-ui .au-completion { margin: 0 0 12px; }
+.accounting-ui #au-retry-init { margin-top: 8px; }
+@media (max-width: 880px) {
+  .accounting-ui .au-init { grid-template-columns: minmax(0, 1fr); }
+  .accounting-ui .au-content { padding-inline: 12px; }
+}

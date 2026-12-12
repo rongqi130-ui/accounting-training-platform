@@ -8,13 +8,7 @@
     <span class="resource-brand-mark" aria-hidden="true">账</span>
     <span>大数据与会计综合实训<small>教学平台</small></span>
   </a>
-  <nav class="resource-main-nav" aria-label="主导航">
-    <a href="{% url 'dashboard' %}">工作台</a>
-    <a href="{% url 'resources:index' %}" aria-current="page">教学资源中心</a>
-    {% if can_self_practice %}
-    <a href="{% url 'practice:home' %}">自主实训</a>
-    {% endif %}
-  </nav>
+  <nav class="resource-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
   <div class="resource-account">
     <span class="resource-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
     <span class="resource-account-name">{{ user.get_username }}</span>

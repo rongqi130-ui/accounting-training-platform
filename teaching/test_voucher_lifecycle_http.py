@@ -403,6 +403,59 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
         self.assert_ledgers("0.00", count=0)
         self.assertEqual(len(self.saved(self.edit(draft["id"], 0, short, ready=True), 1, "ready")["lines"]), 2)
 
+    def test_replacement_position_mismatch_rolls_back_all_write_entries(self):
+        formal = self.balanced("7.83", number="POSITION-READY")
+        draft = self.balanced("2.72", number="POSITION-DRAFT")
+        formal_row = self.saved(self.post(formal, ready=True), 0, "ready", http_status=201)
+        draft_row = self.saved(self.post(draft), 0, "draft", http_status=201)
+        before = self.state()
+        session_id = uuid4()
+        edited = self.balanced("4.19", number="POSITION-READY")
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TRIGGER w5_wrong_position AFTER INSERT ON teaching_dynamicvoucherline "
+                           "WHEN NEW.position=2 BEGIN UPDATE teaching_dynamicvoucherline "
+                           "SET position=3 WHERE id=NEW.id; END")
+        try:
+            self.assert_error(self.edit(formal_row["id"], 0, edited, ready=True,
+                                        session_id=str(session_id)), 500, "internal_error")
+            self.assertEqual(self.state(), before)
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.update_voucher(self.owner, self.book.pk, formal_row["id"], 0, edited,
+                                                 ready=True, session_id=session_id)
+            self.assertEqual(self.state(), before)
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.save_draft(self.owner, self.book.pk, {**draft, "memo": "different"},
+                                           voucher_id=draft_row["id"], expected_revision=0, session_id=session_id)
+            self.assertEqual(self.state(), before)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER w5_wrong_position")
+        self.assert_ledgers("7.83", count=1)
+
+    def test_creation_rejects_stored_amount_drift_with_the_correct_line_count(self):
+        key = uuid4()
+        payload = self.balanced("2.10", number="WRONG-SCALE")
+        before = self.state()
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TRIGGER w5_wrong_scale AFTER INSERT ON teaching_dynamicvoucherline "
+                           "WHEN NEW.position=1 BEGIN UPDATE teaching_dynamicvoucherline "
+                           "SET debit=2.101 WHERE id=NEW.id; END")
+        try:
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.create_voucher(self.owner, self.book.pk, key, payload, ready=True)
+            self.assertEqual(self.state(), before)
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.create_voucher_with_result(self.owner, self.book.pk, key, payload, ready=True)
+            self.assertEqual(self.state(), before)
+            self.assert_error(self.post(payload, key=key, ready=True), 500, "internal_error")
+            self.assertEqual(self.state(), before)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER w5_wrong_scale")
+        self.assert_ledgers("0.00", count=0)
+        created = self.saved(self.post(payload, key=key, ready=True), 0, "ready", http_status=201)
+        self.assertEqual(self.post(payload, key=key, ready=True).json(), {"voucher": created, "replayed": True})
+
     def test_ledger_read_limit_does_not_block_formal_creation_or_reopen(self):
         ready = self.saved(self.post(self.balanced(), ready=True), 0, "ready", http_status=201)
         with patch.object(dynamic_ledgers, "MAX_LEDGER_VOUCHERS", 1):

@@ -293,28 +293,40 @@ class StoredVoucherAmount(Func):
     )
 
 
-def voucher_line_columns(relation, *, guarded):
+def voucher_line_columns(relation, *, guarded, include_position=False):
     columns = {"line_id": F(f"{relation}__id"), "account_code": F(f"{relation}__account_code")}
     for side in ("debit", "credit"):
         ref = f"{relation}__{side}"
         columns[side] = StoredVoucherAmount(ref) if guarded else F(ref)
-    if guarded:
+    if guarded or include_position:
         columns["position"] = F(f"{relation}__position")
     return columns
 
 
-def _voucher_result(vouchers, voucher_id, *, guarded):
+def _voucher_result(vouchers, voucher_id, *, guarded, expected_lines=None):
     """Serialize one scoped voucher with its ordered lines from a single statement."""
+    verify_lines = expected_lines is not None
+    include_position = guarded or verify_lines
+    # SQLite's DecimalField conversion can round off unexpected stored precision.
+    check_stored_amounts = guarded or (verify_lines and connection.vendor == "sqlite")
     # A LEFT JOIN preserves empty drafts. Reading the header or related manager
     # separately would allow a concurrent commit between the two statements.
     query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
-        *RESULT_HEADER, **voucher_line_columns("lines", guarded=guarded))
-    rows = list(query[:MAX_ENTRY_ROWS + 1] if guarded else query)
+        *RESULT_HEADER, **voucher_line_columns(
+            "lines", guarded=check_stored_amounts, include_position=include_position))
+    rows = list(query[:MAX_ENTRY_ROWS + 1] if include_position else query)
     if not rows:
         raise PermissionDenied("无法访问该账套凭证。")
     lines = [row for row in rows if row["line_id"] is not None]
-    return {**{field: rows[0][field] for field in RESULT_HEADER}, "lines": (
-        [stored_line_result(row) for row in lines] if guarded else encode_lines(lines))}
+    saved_lines = ([stored_line_result(row) for row in lines] if check_stored_amounts
+                   else encode_lines(lines, include_position=include_position))
+    if verify_lines and saved_lines != encode_lines(expected_lines, include_position=True):
+        raise DatabaseError("Stored voucher lines differ from the requested write.")
+    if verify_lines and not guarded:
+        # The legacy services expose the same line dictionaries as before.
+        for line in saved_lines:
+            del line["position"]
+    return {**{field: rows[0][field] for field in RESULT_HEADER}, "lines": saved_lines}
 
 
 def stored_line_result(row):
@@ -470,7 +482,7 @@ def _create_voucher(actor, book_id, request_key, payload, *, ready, session_id, 
             request_key=key, creation_fingerprint=fingerprint, session_id=session, **header,
         )
         replace_lines(voucher, lines)
-        return _voucher_result(book.vouchers, voucher.pk, guarded=guarded), True
+        return _voucher_result(book.vouchers, voucher.pk, guarded=guarded, expected_lines=lines), True
 
     return write_voucher(books, create, actor=actor if guarded else None, prepare=prepare)
 
@@ -704,10 +716,7 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                     raise DatabaseError("Voucher update affected no row at the expected revision.")
             return conflict("revision")
         replace_lines(voucher, lines)
-        saved = result()
-        if saved["lines"] != encode_lines(lines, include_position=guarded):
-            raise DatabaseError("Stored voucher lines differ from the requested replacement.")
-        return success(saved)
+        return success(_voucher_result(book.vouchers, voucher.pk, guarded=guarded, expected_lines=lines))
 
     return write_voucher(books, update, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 

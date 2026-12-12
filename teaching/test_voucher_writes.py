@@ -221,6 +221,141 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         self.assertEqual(response.json()["error"]["params"], {"current": 0})
         self.assertIn("重新获取", response.json()["error"]["message"])
 
+    def assert_recovery_omitted(self, response, revision, code="voucher_conflict"):
+        self.assert_error(response, 409, code)
+        self.assertNotIn("current", response.json())
+        self.assertEqual(response.json()["error"]["params"], {"current": revision})
+        self.assertIn("重新获取", response.json()["error"]["message"])
+
+    def raw_voucher_state(self, voucher_id):
+        key = UUID(voucher_id).hex
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT revision, hex(memo), hex(date), hex(updated_at), hex(session_id)"
+                " FROM teaching_dynamicvoucher WHERE id=%s", [key],
+            )
+            header = cursor.fetchone()
+            cursor.execute("SELECT * FROM teaching_dynamicvoucherline WHERE voucher_id=%s ORDER BY position", [key])
+            return header, cursor.fetchall()
+
+    def test_invalid_utf8_preserves_scoped_revision_without_a_second_body_read(self):
+        row = self.post(payload_for(self.source)).json()["voucher"]
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT), revision=7 WHERE id=%s",
+                           [UUID(row["id"]).hex])
+        before = self.raw_voucher_state(row["id"])
+        self.assertEqual(before[0][:2], (7, "80"))
+        with CaptureQueriesContext(connection) as captured:
+            response = self.edit(row["id"], 0)
+        self.assert_recovery_omitted(response, 7)
+        statements = [item["sql"] for item in captured]
+        metadata = next(i for i, sql in enumerate(statements) if 'FROM "teaching_dynamicvoucher"' in sql)
+        bodies = [i for i, sql in enumerate(statements) if 'LEFT OUTER JOIN "teaching_dynamicvoucherline"' in sql]
+        self.assertEqual(len(bodies), 1)
+        self.assertLess(metadata, bodies[0])
+        self.assertNotIn('"memo"', statements[metadata])
+        self.assertTrue(any("ROLLBACK TO SAVEPOINT" in sql for sql in statements[bodies[0] + 1:]))
+        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+
+    def test_locked_ready_with_invalid_utf8_in_a_line_still_reports_locked(self):
+        row = vouchers.create_voucher(self.owner, self.book.pk, uuid4(), payload_for(self.source), ready=True)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE teaching_dynamicvoucherline SET account_code=CAST(X'80' AS TEXT)"
+                " WHERE voucher_id=%s AND position=1", [row["id"].hex],
+            )
+        self.assert_recovery_omitted(self.edit(row["id"], 0), 0, "voucher_locked")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT hex(account_code) FROM teaching_dynamicvoucherline WHERE voucher_id=%s AND position=1",
+                [row["id"].hex],
+            )
+            self.assertEqual(cursor.fetchone(), ("80",))
+
+    def test_unreadable_or_unprojectable_body_is_not_a_successful_replay(self):
+        for assignment in ("memo=CAST(X'80' AS TEXT)", "updated_at='invalid timestamp'", "date='invalid date'"):
+            with self.subTest(assignment=assignment):
+                row = self.post().json()["voucher"]
+                with connection.cursor() as cursor:
+                    cursor.execute(f"UPDATE teaching_dynamicvoucher SET {assignment}, revision=3 WHERE id=%s",
+                                   [UUID(row["id"]).hex])
+                before = self.raw_voucher_state(row["id"])
+                with CaptureQueriesContext(connection) as captured:
+                    response = self.edit(row["id"], 2, replay=True)
+                self.assert_recovery_omitted(response, 3)
+                self.assertEqual(self.raw_voucher_state(row["id"]), before)
+                self.assertEqual(sum('LEFT OUTER JOIN "teaching_dynamicvoucherline"' in q["sql"] for q in captured), 1)
+                self.assert_recovery_omitted(self.edit(row["id"], 1), 3)
+
+    def test_matching_revision_keeps_regular_save_and_rollback_behavior(self):
+        row = self.post(payload_for(self.source)).json()["voucher"]
+        key = UUID(row["id"]).hex
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT) WHERE id=%s", [key])
+        repaired = self.edit(row["id"], payload={**EMPTY, "memo": "replaced corrupt memo"})
+        self.assertEqual(repaired.status_code, 200, repaired.content)
+        self.assertEqual(repaired.json()["voucher"]["revision"], 1)
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET session_id=CAST(X'80' AS TEXT) WHERE id=%s", [key])
+        before = self.raw_voucher_state(row["id"])
+        failed = self.edit(row["id"], 1, {**EMPTY, "memo": "would be a partial change", "lines": [{"debit": "1"}]})
+        self.assert_error(failed, 500, "internal_error")
+        self.assertNotIn("current", failed.json())
+        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+
+    def test_unrelated_database_error_is_not_optional_body_corruption(self):
+        row = self.post().json()["voucher"]
+        before = self.raw_voucher_state(row["id"])
+
+        def fail_body_load(execute, sql, params, many, context):
+            if 'LEFT OUTER JOIN "teaching_dynamicvoucherline"' in sql:
+                return execute("SELECT * FROM w4_r1_missing_table", None, False, context)
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(fail_body_load):
+            response = self.edit(row["id"], 1)
+        self.assert_error(response, 500, "internal_error")
+        self.assertNotIn("current", response.json())
+        self.assertIsNone(response.json()["error"]["params"])
+        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+
+    def test_zero_updated_rows_without_a_revision_change_do_not_confirm_conflict(self):
+        row = self.post().json()["voucher"]
+        before = self.raw_voucher_state(row["id"])
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TRIGGER w4_r1_ignore_voucher_update BEFORE UPDATE ON teaching_dynamicvoucher"
+                           " BEGIN SELECT RAISE(IGNORE); END")
+        try:
+            response = self.edit(row["id"], 0)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER w4_r1_ignore_voucher_update")
+        self.assert_error(response, 500, "internal_error")
+        self.assertIsNone(response.json()["error"]["params"])
+        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+
+    def test_corrupt_body_neither_overrides_a_bad_snapshot_nor_expands_scope(self):
+        row = self.post().json()["voucher"]
+        key = UUID(row["id"]).hex
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT), revision=7 WHERE id=%s", [key])
+        before = self.raw_voucher_state(row["id"])
+        other_book, _ = self.make_book(self.owner, "W4-R1-CROSS")
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.patch(f"/api/books/{other_book.pk}/vouchers/{row['id']}/",
+                                         {**EMPTY, "expected_revision": 0}, content_type=JSON)
+        self.assert_error(response, 404, "voucher_not_found")
+        self.assertNotIn("current", response.json())
+        self.assertIsNone(response.json()["error"]["params"])
+        self.assertFalse(any("teaching_dynamicvoucherline" in q["sql"] for q in captured))
+
+        CaseContent.objects.filter(book=self.book).update(accounts={"damaged": True})
+        with CaptureQueriesContext(connection) as captured:
+            response = self.edit(row["id"], 0)
+        self.assert_error(response, 500, "internal_error")
+        self.assertFalse(any("teaching_dynamicvoucherline" in q["sql"] for q in captured))
+        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+
     def test_recovery_capacity_exact_boundary(self):
         row = self.post({**EMPTY, "lines": [{"debit": "999999999999.99"}] * 30}).json()["voucher"]
         voucher = DynamicVoucher.objects.get(pk=row["id"])

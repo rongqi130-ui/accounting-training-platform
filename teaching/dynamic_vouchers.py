@@ -1,5 +1,6 @@
 import json
 import re
+import sqlite3
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -7,8 +8,9 @@ from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import connection, transaction
+from django.db import DatabaseError, OperationalError, connection, transaction
 from django.db.models import CharField, F, Func
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from .accounting_books import owned_books
@@ -298,15 +300,20 @@ def voucher_line_columns(relation, *, guarded):
     return columns
 
 
-def _voucher_result(vouchers, voucher_id, *, guarded):
+def _voucher_result(vouchers, voucher_id, *, guarded, recovery=False):
     """Serialize one scoped voucher with its ordered lines from a single statement."""
     # A LEFT JOIN preserves empty drafts. Reading the header or related manager
     # separately would allow a concurrent commit between the two statements.
-    query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
-        *RESULT_HEADER, **voucher_line_columns("lines", guarded=guarded))
+    columns = voucher_line_columns("lines", guarded=guarded)
+    if recovery:
+        # SQLite's date converter can turn malformed stored dates into None.
+        columns["stored_date"] = Cast("date", CharField())
+    query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(*RESULT_HEADER, **columns)
     rows = list(query[:MAX_ENTRY_ROWS + 1] if guarded else query)
     if not rows:
         raise PermissionDenied("无法访问该账套凭证。")
+    if recovery and rows[0]["date"] is None and rows[0]["stored_date"] is not None:
+        raise ValueError("Invalid stored voucher date.")
     lines = [row for row in rows if row["line_id"] is not None]
     return {**{field: rows[0][field] for field in RESULT_HEADER}, "lines": (
         [stored_line_result(row) for row in lines] if guarded else encode_lines(lines))}
@@ -499,6 +506,25 @@ def update_draft_with_recovery(actor, book_id, voucher_id, expected_revision, pa
                            ready=False, session_id=session_id, replay=replay, guarded=True)
 
 
+def _conflict_snapshot(book, voucher):
+    """Read optional recovery data after the locked, scoped metadata established a conflict."""
+    metadata = {"book_id": book.pk, "id": voucher.pk, "revision": voucher.revision}
+    try:
+        saved = _voucher_result(book.vouchers, voucher.pk, guarded=True, recovery=True)
+    except ValueError:
+        # A stored field conversion failed before projection could validate it.
+        return metadata
+    except OperationalError as error:
+        cause = error.__cause__
+        # CPython sqlite3 raises an unnumbered OperationalError when fetching
+        # invalid TEXT. Engine errors and unrelated failures must propagate.
+        if (type(cause) is sqlite3.OperationalError and getattr(cause, "sqlite_errorcode", None) is None
+                and str(cause).startswith("Could not decode to UTF-8 column ")):
+            return metadata
+        raise
+    return saved if saved["revision"] == voucher.revision else metadata
+
+
 def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                     ready, session_id, replay, guarded):
     books = ready_books(actor, book_id)
@@ -507,10 +533,14 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
     session = session_identifier(session_id)
 
     def update(book):
-        if guarded:
-            voucher = book.vouchers.only("id", "status", "revision").filter(pk=identifier(voucher_id)).first()
-            if voucher is None:
+        def guarded_target():
+            target = book.vouchers.only("id", "book_id", "status", "revision").filter(pk=identifier(voucher_id)).first()
+            if target is None:
                 raise PermissionDenied("无法访问该账套凭证。")
+            return target
+
+        if guarded:
+            voucher = guarded_target()
         else:
             voucher = get_voucher(book, voucher_id)
         snapshot = _write_snapshot(book) if guarded else get_snapshot(book)
@@ -530,12 +560,7 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                 error = VoucherLocked if kind == "locked" else VoucherConflict
                 raise error(current=result())
             if saved is None:
-                try:
-                    saved = result()
-                except ValueError:
-                    # A malformed stored header can fail conversion before
-                    # projection. Keep only the already authorized metadata.
-                    saved = {"book_id": book.pk, "id": voucher.pk, "revision": voucher.revision}
+                saved = _conflict_snapshot(book, voucher)
             transaction.set_rollback(True)
             return kind, saved
 
@@ -545,14 +570,15 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                 if not guarded and matches_saved(voucher, header, lines):
                     return success(result(), replayed=True)
                 if guarded:
-                    try:
-                        saved = result()
-                    except ValueError:
-                        return conflict("revision")
+                    from .book_api import project_voucher_detail
+
+                    saved = _conflict_snapshot(book, voucher)
                     expected_lines = [
                         {"position": position, **line} for position, line in enumerate(encode_lines(lines), 1)
                     ]
-                    if all(saved[name] == value for name, value in header.items()) and saved["lines"] == expected_lines:
+                    if (project_voucher_detail(saved) is not None
+                            and all(saved[name] == value for name, value in header.items())
+                            and saved["lines"] == expected_lines):
                         return success(saved, replayed=True)
                     return conflict("revision", saved)
             return conflict("revision")
@@ -567,6 +593,10 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
             changes["session_id"] = session
         changed = book.vouchers.filter(pk=voucher.pk, revision=expected_revision).update(**changes)
         if not changed:
+            if guarded:
+                voucher = guarded_target()
+                if voucher.revision == expected_revision:
+                    raise DatabaseError("Voucher update affected no row at the expected revision.")
             return conflict("revision")
         replace_lines(voucher, lines)
         return success(result())

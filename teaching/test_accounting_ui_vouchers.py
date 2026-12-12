@@ -167,7 +167,7 @@ class VoucherWorkspaceTests(TestCase):
         self.assertContains(page, 'name="csrfmiddlewaretoken"')
         # Controls stay disabled until the API supplies a book period and accounts.
         self.assertContains(page, 'id="au-add" class="wb-button" type="button" disabled')
-        self.assertContains(page, 'id="au-save" class="wb-button wb-button--primary" type="submit" disabled')
+        self.assertContains(page, 'id="au-save" class="wb-button wb-button--primary" type="button" disabled')
         self.assertContains(page, '<option value="">未选择</option>')
         self.assertEqual(page.content.decode().count("<option"), 1)
         # No account, business or amount is baked into the shell.
@@ -226,6 +226,29 @@ class VoucherWorkspaceTests(TestCase):
         page = self.client.get(reverse("accounting_ui:voucher-edit", args=[self.book.pk, self.draft["id"]]))
         self.assertContains(page, f'data-voucher-id="{self.draft["id"]}"')
         self.assertNotContains(page, "未完成草稿")
+
+    def test_draft_amount_without_account_is_normalized_but_cannot_become_ready(self):
+        data = payload_for(self.source, number="R1-INCOMPLETE")
+        data["lines"][0].update(account="", debit=".25")
+        response = self.client.post(
+            self.collection,
+            {**data, "ready": False, "request_key": str(uuid4())},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201)
+        draft = response.json()["voucher"]
+        detail_url = reverse("books:voucher-detail", args=[self.book.pk, draft["id"]])
+        self.assertEqual(self.client.get(detail_url).json()["lines"][0], {
+            "position": 1, "account": "", "debit": "0.25", "credit": None,
+        })
+
+        response = self.client.patch(
+            detail_url, {**data, "ready": True, "expected_revision": draft["revision"]},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("lines.0.account", response.json()["error"]["fields"])
+        self.assertEqual(self.client.get(detail_url).json(), draft)
 
     # ---------------------------------------------------------------- F06 copy
 

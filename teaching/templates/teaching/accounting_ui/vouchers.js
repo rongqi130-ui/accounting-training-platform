@@ -341,6 +341,8 @@
 
     const CREATE_KEY = "accounting-ui.voucher-create." + bookId;
     const updateKey = (id) => "accounting-ui.voucher-update." + bookId + "." + id;
+    const scopedKey = (key) => key + "." + actor;
+    const fieldsLocked = () => readonly || !ready || saving || Boolean(pending);
 
     const csrf = () => (form.elements.csrfmiddlewaretoken ? form.elements.csrfmiddlewaretoken.value : "");
     const jsonHeaders = () => ({ "Content-Type": "application/json", "X-CSRFToken": csrf() });
@@ -358,9 +360,9 @@
 
     /** 与接口 DECIMAL_PATTERN 一致：正数、最多 12 位整数、最多两位小数。 */
     function parseAmount(raw) {
-      const text = String(raw == null ? "" : raw).trim();
+      const text = String(raw == null ? "" : raw).replace(/^[ \t]+|[ \t]+$/g, "");
       if (text === "") return { kind: "empty" };
-      if (!/^\d+(?:\.\d+)?$/.test(text)) return { kind: "error", reason: "format" };
+      if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return { kind: "error", reason: "format" };
       const [whole, fraction = ""] = text.split(".");
       if (fraction.length > 2) return { kind: "error", reason: "scale" };
       if (whole.length > 12) return { kind: "error", reason: "range" };
@@ -450,7 +452,7 @@
         const remove = tr.querySelector(".au-remove");
         remove.setAttribute("aria-label", "移除第 " + (index + 1) + " 行分录");
       });
-      byId("add").disabled = readonly || !ready || list.length >= MAX_ROWS;
+      byId("add").disabled = fieldsLocked() || list.length >= MAX_ROWS;
     }
 
     function fillFields(source) {
@@ -467,6 +469,13 @@
       }
       if (!lines.length) createRow();
       renumber();
+    }
+
+    function showWorkingCopy(source) {
+      documentIds = source.document_ids.slice();
+      fillFields(source);
+      renderLines(source.lines);
+      renderBusiness();
     }
 
     function signature() {
@@ -493,27 +502,27 @@
       const dirty = isDirty();
       let text;
       if (readonly) text = "正式凭证只读，不可修改";
-      else if (pending) text = "保存结果待确认，请确认上次保存结果。";
+      else if (saving) text = pending ? "正在确认上次保存结果…" : "正在保存…";
+      else if (pending) text = pending.message;
       // A blocked save keeps the specific server explanation visible instead of
       // collapsing it into the generic stop notice.
       else if (blocked) text = notice ? notice.text : "已停止保存：服务器上的凭证已有更新。";
-      else if (saving) text = "正在保存…";
       else if (notice) text = notice.text;
       else if (dirty) text = "本地存在修改，尚未保存。";
       else if (voucher) text = "无未保存修改。";
       else text = "尚未保存。";
       node.textContent = text;
-      node.dataset.state = readonly ? "readonly" : pending ? "pending" : blocked ? "conflict"
-        : saving ? "saving" : notice ? notice.kind : dirty ? "dirty" : "clean";
+      node.dataset.state = readonly ? "readonly" : saving ? "saving" : pending ? "pending"
+        : blocked ? "conflict" : notice ? notice.kind : dirty ? "dirty" : "clean";
       save.hidden = readonly;
       save.disabled = readonly || saving || blocked || Boolean(pending) || !dirty || !ready;
       save.textContent = saving ? "正在保存…" : "保存草稿";
-      retry.hidden = !pending;
-      retry.disabled = saving;
+      retry.hidden = readonly || !pending;
+      retry.disabled = readonly || saving || blocked;
     }
 
     function setControls() {
-      const locked = readonly || !ready;
+      const locked = fieldsLocked();
       // The stylesheet keys the read-only presentation off this attribute, so the
       // remove/add affordances disappear for a ready voucher.
       form.dataset.readonly = String(readonly);
@@ -645,14 +654,14 @@
       }
     }
 
-    function collect() {
+    function collectDraft() {
       const errors = {};
-      const number = numberInput.value.trim().toUpperCase();
+      const number = numberInput.value.trim();
       if (number && !NUMBER_PATTERN.test(number)) {
         errors.number = "凭证编号最多 30 位，使用字母、数字、短横线或下划线。";
       }
       const memo = memoInput.value.trim();
-      if (memo.length > 120) errors.memo = "摘要最多 120 个字符。";
+      if (Array.from(memo).length > 120) errors.memo = "摘要最多 120 个字符。";
       const date = dateInput.value;
       if (date && period && (date < period.start || date > period.end)) {
         errors.date = "凭证日期须在账套会计期间内。";
@@ -675,9 +684,6 @@
         if (row.account && !postable.has(row.account)) {
           errors["lines." + index + ".account"] = "请选择末级科目录入分录。";
         }
-        if (!row.account && (debit.kind === "ok" || credit.kind === "ok")) {
-          errors["lines." + index + ".account"] = "请选择本账套内的会计科目。";
-        }
         const empty = !row.account && debit.kind === "empty" && credit.kind === "empty";
         lines.push({
           account: row.account,
@@ -687,7 +693,7 @@
         });
       });
       const body = {
-        number,
+        number: number.toUpperCase(),
         date: date || null,
         business_id: business || null,
         memo,
@@ -777,19 +783,12 @@
       renderDocuments();
     }
 
-    function adopt(source, sentSignature) {
-      const current = signature();
-      const changedDuringSave = sentSignature !== undefined && current !== sentSignature;
+    function adopt(source) {
       voucher = source;
-      documentIds = Array.isArray(source.document_ids) ? source.document_ids.slice() : [];
-      if (!changedDuringSave) {
-        fillFields(source);
-        renderLines(source.lines || []);
-        savedSignature = signature();
-      }
       readonly = source.status === "ready";
+      showWorkingCopy(source);
+      savedSignature = signature();
       renderStatus();
-      renderBusiness();
       setControls();
       refresh();
     }
@@ -797,25 +796,24 @@
     // -------------------------------------------------- 待确认请求的本地记录
 
     function readStored(key) {
-      let raw = null;
+      // I2 used the unscoped key. Restore only the matching actor's older entry.
+      return readEntry(scopedKey(key)) || readEntry(key);
+    }
+
+    function readEntry(key) {
       try {
-        raw = sessionStorage.getItem(key);
+        const entry = JSON.parse(sessionStorage.getItem(key));
+        if (entry?.actor === actor && Array.isArray(entry.body?.document_ids) &&
+            Array.isArray(entry.body.lines)) return entry;
       } catch {
-        return null;
+        // Browser storage may be disabled or contain an incomplete entry.
       }
-      if (!raw) return null;
-      try {
-        const entry = JSON.parse(raw);
-        if (!entry || entry.actor !== actor) return null;
-        return entry;
-      } catch {
-        return null;
-      }
+      return null;
     }
 
     function store(key, value) {
       try {
-        sessionStorage.setItem(key, JSON.stringify(value));
+        sessionStorage.setItem(scopedKey(key), JSON.stringify(value));
         return true;
       } catch {
         return false;
@@ -824,10 +822,44 @@
 
     function drop(key) {
       try {
-        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(scopedKey(key));
+        if (readEntry(key)) sessionStorage.removeItem(key);
       } catch {
         // Storage is optional; the in-memory copy still protects this visit.
       }
+    }
+
+    function holdForConfirmation(frozen, message) {
+      pending = {
+        ...frozen,
+        message: message || "保存结果待确认。当前显示上次请求的内容，请核对后确认。",
+      };
+      showWorkingCopy(frozen.body);
+    }
+
+    function matchesPendingBody(source, body) {
+      return source.number === body.number && source.date === body.date &&
+        source.business_id === body.business_id && source.memo === body.memo &&
+        JSON.stringify(source.document_ids) === JSON.stringify(body.document_ids) &&
+        source.lines.length === body.lines.length &&
+        source.lines.every((line, index) => {
+          const sent = body.lines[index];
+          return line.account === sent.account &&
+            (line.debit || "") === (sent.debit || "") &&
+            (line.credit || "") === (sent.credit || "");
+        });
+    }
+
+    function restoreUpdate(entry) {
+      let message;
+      if (voucher.revision === entry.expected) {
+        message = "服务器仍为修订 " + entry.expected + "。当前显示上次请求的内容，确认后会尝试保存。";
+      } else if (voucher.revision === entry.expected + 1 && matchesPendingBody(voucher, entry.body)) {
+        message = "服务器修订 " + voucher.revision + " 与上次请求一致。请核对当前内容后确认保存结果。";
+      } else {
+        message = "服务器修订 " + voucher.revision + " 与上次请求不匹配。当前显示上次请求的内容，确认时将检查修订冲突。";
+      }
+      holdForConfirmation({ kind: "update", body: entry.body, expected: entry.expected }, "保存结果待确认。" + message);
     }
 
     // -------------------------------------------------- 保存
@@ -860,12 +892,10 @@
         return;
       }
       if (error instanceof RequestError && (error.status === 401 || error.status === 403)) {
-        pending = frozen;
-        setNotice("error", "登录状态或权限已变化。请重新登录后确认上次保存结果。");
+        holdForConfirmation(frozen, "登录状态或权限已变化。当前显示上次请求的内容，请重新登录后确认。");
         return;
       }
-      pending = frozen;
-      setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
+      holdForConfirmation(frozen);
     }
 
     async function create(body, key) {
@@ -877,8 +907,7 @@
       }
       saving = true;
       notice = null;
-      refresh();
-      const sentSignature = signature();
+      setControls();
       try {
         const { data, status } = await request(collection, {
           method: "POST",
@@ -891,7 +920,7 @@
         drop(CREATE_KEY);
         pending = null;
         blocked = false;
-        adopt(data.voucher, sentSignature);
+        adopt(data.voucher);
         history.replaceState(null, "", editorUrl(data.voucher.id));
         setNotice("success", status === 201 ? "草稿已保存。" : "草稿已保存（同一请求的重放回执）。");
       } catch (error) {
@@ -914,8 +943,7 @@
       }
       saving = true;
       notice = null;
-      refresh();
-      const sentSignature = signature();
+      setControls();
       try {
         const { data } = await request(voucherUrl(voucher.id), {
           method: "PATCH",
@@ -925,7 +953,7 @@
         if (!data || !data.voucher || !isUuid(data.voucher.id)) throw new Error("Invalid update receipt");
         drop(updateKey(voucher.id));
         pending = null;
-        adopt(data.voucher, sentSignature);
+        adopt(data.voucher);
         setNotice("success", replay ? "已确认上次保存结果。" : "草稿已保存。");
       } catch (error) {
         handleWriteError(error, "update", frozen);
@@ -936,10 +964,12 @@
       }
     }
 
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
+    // The explicit button keeps its native keyboard activation. Form submission
+    // (including implicit Enter from an input or IME) never writes a draft.
+    form.addEventListener("submit", (event) => event.preventDefault());
+    byId("save").addEventListener("click", () => {
       if (saving || blocked || readonly || pending || !ready) return;
-      const { body, errors } = collect();
+      const { body, errors } = collectDraft();
       if (Object.keys(errors).length) {
         showErrors(errors);
         setNotice("error", "存在需要修正的录入内容，尚未提交。");
@@ -952,13 +982,13 @@
     });
 
     byId("retry-save").addEventListener("click", () => {
-      if (!pending || saving) return;
+      if (!pending || saving || readonly || blocked) return;
       if (pending.kind === "create") create(pending.body, pending.key);
       else update(pending.body, { replay: true, expected: pending.expected });
     });
 
     byId("add").addEventListener("click", () => {
-      if (readonly || !ready || readRows().length >= MAX_ROWS) return;
+      if (fieldsLocked() || readRows().length >= MAX_ROWS) return;
       const row = createRow();
       row.querySelector("select").focus();
       refresh();
@@ -990,16 +1020,20 @@
     });
 
     // 离开未保存内容的页面时提示；页面内链接先确认再放行。
+    const needsLeaveConfirmation = () => saving || Boolean(pending) || isDirty();
     window.addEventListener("beforeunload", (event) => {
-      if (allowLeave || !isDirty()) return;
+      if (allowLeave || !needsLeaveConfirmation()) return;
       event.preventDefault();
       event.returnValue = "";
     });
     document.addEventListener("click", (event) => {
       const link = event.target.closest ? event.target.closest("a[href]") : null;
-      if (!link || allowLeave || !isDirty()) return;
+      if (!link || allowLeave || !needsLeaveConfirmation()) return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-      if (!window.confirm("当前凭证有未保存的修改，离开将丢失这些内容。确定离开吗？")) {
+      const message = pending || saving
+        ? "保存结果仍待确认。可在本标签页重新打开此录入页确认。确定离开吗？"
+        : "当前凭证有未保存的修改，离开将丢失这些内容。确定离开吗？";
+      if (!window.confirm(message)) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -1048,24 +1082,24 @@
         renderBusiness();
       }
 
-      const storedCreate = readStored(CREATE_KEY);
-      if (storedCreate && storedCreate.body) {
-        pending = { kind: "create", body: storedCreate.body, key: storedCreate.key };
-        fillFields(storedCreate.body);
-        renderLines(storedCreate.body.lines || []);
-        setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
-      } else if (voucher) {
-        const storedUpdate = readStored(updateKey(voucher.id));
-        if (storedUpdate && storedUpdate.body) {
-          pending = { kind: "update", body: storedUpdate.body, expected: storedUpdate.expected };
-          setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
+      if (!initialId) {
+        const storedCreate = readStored(CREATE_KEY);
+        if (isUuid(storedCreate?.key)) {
+          holdForConfirmation({ kind: "create", body: storedCreate.body, key: storedCreate.key });
         }
+      } else if (!readonly) {
+        const storedUpdate = readStored(updateKey(voucher.id));
+        if (isCount(storedUpdate?.expected)) restoreUpdate(storedUpdate);
       }
       feedback("");
       setControls();
       refresh();
     }
 
+    // A history-cached editor may show a previous session or a settled request.
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) location.reload();
+    });
     fillBookBar();
     boot();
   }

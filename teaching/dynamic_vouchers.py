@@ -374,7 +374,7 @@ def replace_lines(voucher, lines):
     DynamicVoucherLine.objects.bulk_create([DynamicVoucherLine(voucher=voucher, **row) for row in lines])
 
 
-def write_voucher(books, operation, *, actor=None):
+def write_voucher(books, operation, *, actor=None, prepare=None):
     def with_book_lock():
         with transaction.atomic():
             # The first statement obtains the SQLite writer lock (or the book row lock on PostgreSQL).
@@ -386,7 +386,9 @@ def write_voucher(books, operation, *, actor=None):
                 principal = get_user_model()._default_manager.only("id", "is_active").filter(pk=actor.pk).first()
                 if principal is None or not is_teacher(principal):
                     raise PermissionDenied("无法访问该动态账套。")
-            return operation(get_book(books))
+            result = operation(get_book(books))
+            # HTTP prepares the success response before the write can commit.
+            return prepare(*result) if prepare is not None else result
 
     return retry_sqlite_write(with_book_lock, busy=ValidationError(
         {"book": ValidationError("账套暂时繁忙，请重试保存。", code="voucher_busy")}
@@ -417,13 +419,14 @@ def create_voucher(actor, book_id, request_key, payload, *, ready=False, session
     return result
 
 
-def create_voucher_with_result(actor, book_id, request_key, payload, *, ready=False, session_id=None):
+def create_voucher_with_result(actor, book_id, request_key, payload, *, ready=False, session_id=None,
+                               prepare=None):
     """Return the guarded voucher result and whether this transaction created it."""
     return _create_voucher(actor, book_id, request_key, payload,
-                           ready=ready, session_id=session_id, guarded=True)
+                           ready=ready, session_id=session_id, guarded=True, prepare=prepare)
 
 
-def _create_voucher(actor, book_id, request_key, payload, *, ready, session_id, guarded):
+def _create_voucher(actor, book_id, request_key, payload, *, ready, session_id, guarded, prepare=None):
     books = ready_books(actor, book_id)
     key = identifier(request_key)
     if key is None:
@@ -465,7 +468,7 @@ def _create_voucher(actor, book_id, request_key, payload, *, ready, session_id, 
         replace_lines(voucher, lines)
         return _voucher_result(book.vouchers, voucher.pk, guarded=guarded), True
 
-    return write_voucher(books, create, actor=actor if guarded else None)
+    return write_voucher(books, create, actor=actor if guarded else None, prepare=prepare)
 
 
 def matches_saved(voucher, header, lines):
@@ -495,9 +498,15 @@ def update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
 
 def update_draft_with_recovery(actor, book_id, voucher_id, expected_revision, payload, *,
                                session_id=None, replay=False):
+    return update_voucher_with_recovery(actor, book_id, voucher_id, expected_revision, payload,
+                                        session_id=session_id, replay=replay)
+
+
+def update_voucher_with_recovery(actor, book_id, voucher_id, expected_revision, payload, *,
+                                 ready=False, session_id=None, replay=False, prepare=None):
     """Return (kind, result) from the authorized write transaction."""
     return _update_voucher(actor, book_id, voucher_id, expected_revision, payload,
-                           ready=False, session_id=session_id, replay=replay, guarded=True)
+                           ready=ready, session_id=session_id, replay=replay, guarded=True, prepare=prepare)
 
 
 class _InvalidRecoveryBody(Exception):
@@ -605,8 +614,27 @@ def _conflict_snapshot(book, voucher):
         return metadata
 
 
+def _guarded_target(book, voucher_id):
+    return book.vouchers.only("id", "book_id", "status", "revision").filter(pk=identifier(voucher_id)).first()
+
+
+def _guarded_conflict(book, voucher, kind, saved=None):
+    if saved is None:
+        saved = _conflict_snapshot(book, voucher)
+    transaction.set_rollback(True)
+    return kind, saved
+
+
+def _guarded_outcome(prepare):
+    """Prepare a success while rollback is still possible. Conflicts carry their scoped snapshot."""
+    def finish(kind, result):
+        return kind, prepare(*result) if kind == "saved" else result
+
+    return finish if prepare is not None else None
+
+
 def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
-                    ready, session_id, replay, guarded):
+                    ready, session_id, replay, guarded, prepare=None):
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError({"revision": "请提供有效的凭证修订号。"})
@@ -614,7 +642,7 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
 
     def update(book):
         def guarded_target():
-            target = book.vouchers.only("id", "book_id", "status", "revision").filter(pk=identifier(voucher_id)).first()
+            target = _guarded_target(book, voucher_id)
             if target is None:
                 raise PermissionDenied("无法访问该账套凭证。")
             return target
@@ -632,17 +660,14 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
             if guarded:
                 if replayed:
                     transaction.set_rollback(True)
-                return "saved", saved
+                return "saved", (saved,) if prepare is not None else saved
             return saved
 
         def conflict(kind, saved=None):
             if not guarded:
                 error = VoucherLocked if kind == "locked" else VoucherConflict
                 raise error(current=result())
-            if saved is None:
-                saved = _conflict_snapshot(book, voucher)
-            transaction.set_rollback(True)
-            return kind, saved
+            return _guarded_conflict(book, voucher, kind, saved)
 
         if voucher.revision != expected_revision:
             if replay and voucher.revision == expected_revision + 1:
@@ -679,22 +704,48 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
         replace_lines(voucher, lines)
         return success(result())
 
-    return write_voucher(books, update, actor=actor if guarded else None)
+    return write_voucher(books, update, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 
 
 def reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id=None):
     """把已校验凭证明确退回未完成，内容与分录保持不变。已是草稿时直接返回当前版本。"""
+    return _reopen_voucher(actor, book_id, voucher_id, expected_revision, session_id=session_id, guarded=False)
+
+
+def reopen_voucher_with_recovery(actor, book_id, voucher_id, expected_revision, *, session_id=None, prepare=None):
+    return _reopen_voucher(actor, book_id, voucher_id, expected_revision, session_id=session_id,
+                           guarded=True, prepare=prepare)
+
+
+def _reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id, guarded, prepare=None):
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError({"revision": "请提供有效的凭证修订号。"})
     session = session_identifier(session_id)
 
     def reopen_book(book):
-        voucher = get_voucher(book, voucher_id)
+        voucher = _guarded_target(book, voucher_id) if guarded else get_voucher(book, voucher_id)
+        if voucher is None:
+            raise PermissionDenied("无法访问该账套凭证。")
+
+        def result(already_draft):
+            saved = _voucher_result(book.vouchers, voucher.pk, guarded=guarded)
+            if guarded:
+                if already_draft:
+                    transaction.set_rollback(True)
+                return "saved", (saved, already_draft)
+            return saved
+
         if voucher.status == DynamicVoucher.Status.DRAFT:
-            return voucher_result(book.vouchers, voucher.pk)
+            return result(True)
+        if guarded and voucher.status != DynamicVoucher.Status.READY:
+            raise DatabaseError("Invalid stored voucher status.")
         if voucher.revision != expected_revision:
+            if guarded:
+                return _guarded_conflict(book, voucher, "revision")
             raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
+        if guarded and voucher.revision == MAX_REVISION:
+            raise ValidationError({"revision": "凭证修订号已达到上限。"})
         changes = {"status": DynamicVoucher.Status.DRAFT, "revision": F("revision") + 1,
                    "updated_at": timezone.now()}
         if session is not None:
@@ -703,10 +754,12 @@ def reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id=
             pk=voucher.pk, revision=expected_revision, status=DynamicVoucher.Status.READY,
         ).update(**changes)
         if not changed:
+            if guarded:
+                raise DatabaseError("Reopen did not update the locked voucher.")
             raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
-        return voucher_result(book.vouchers, voucher.pk)
+        return result(False)
 
-    return write_voucher(books, reopen_book)
+    return write_voucher(books, reopen_book, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 
 
 def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=None):
@@ -715,37 +768,66 @@ def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=N
     删除分录与写入请求键墓碑在同一个事务里完成：要么草稿与留痕一起生效，要么
     两者都不变。墓碑只保留请求键、内容指纹与放弃时间，不保留被放弃的会计数据。
     """
+    return _discard_draft(actor, book_id, voucher_id, expected_revision, session_id=session_id, guarded=False)
+
+
+def discard_draft_with_recovery(actor, book_id, voucher_id, expected_revision, *, session_id=None, prepare=None):
+    return _discard_draft(actor, book_id, voucher_id, expected_revision, session_id=session_id,
+                          guarded=True, prepare=prepare)
+
+
+def _discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id, guarded, prepare=None):
     books = ready_books(actor, book_id)
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError({"revision": "请提供有效的凭证修订号。"})
-    session = session_identifier(session_id)
+    session_identifier(session_id)
     voucher_key = identifier(voucher_id)
     if voucher_key is None:
         raise PermissionDenied("无法访问该账套凭证。")
 
     def discard(book):
-        voucher = book.vouchers.filter(pk=voucher_key).first()
+        def result(deleted):
+            saved = {"id": voucher_key, "deleted": deleted}
+            return ("saved", (saved,)) if guarded else saved
+
+        voucher = _guarded_target(book, voucher_key) if guarded else book.vouchers.filter(pk=voucher_key).first()
         if voucher is None:
             # 已放弃、从未存在或属于其他账套，都按“没有删除任何内容”处理，
             # 使重复放弃请求可以安全重试且不泄露其他账套的凭证归属。
-            return {"id": voucher_key, "deleted": False}
+            if guarded:
+                transaction.set_rollback(True)
+            return result(False)
         if voucher.status != DynamicVoucher.Status.DRAFT:
+            if guarded:
+                if voucher.status != DynamicVoucher.Status.READY:
+                    raise DatabaseError("Invalid stored voucher status.")
+                return _guarded_conflict(book, voucher, "locked")
             raise VoucherLocked("有效凭证不能放弃，请先恢复为未完成状态。",
                                 current=voucher_result(book.vouchers, voucher.pk))
         if voucher.revision != expected_revision:
+            if guarded:
+                return _guarded_conflict(book, voucher, "revision")
             raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
-        deleted, _ = book.vouchers.filter(
+        target = book.vouchers.filter(
             pk=voucher.pk, revision=expected_revision, status=DynamicVoucher.Status.DRAFT,
-        ).delete()
+        )
+        if guarded:
+            request_key, fingerprint = target.values_list("request_key", "creation_fingerprint").get()
+            deleted, by_model = target.only("pk").delete()
+            if by_model.get(DynamicVoucher._meta.label) != 1 or book.vouchers.filter(pk=voucher.pk).exists():
+                raise DatabaseError("Discard did not delete the locked voucher.")
+        else:
+            request_key, fingerprint = voucher.request_key, voucher.creation_fingerprint
+            deleted, _ = target.delete()
         if deleted:
             # 与删除处于同一事务。只有真正删掉草稿才留痕，重复放弃不会重复写入。
             DiscardedVoucherRequest.objects.get_or_create(
-                book=book, request_key=voucher.request_key,
-                defaults={"creation_fingerprint": voucher.creation_fingerprint},
+                book=book, request_key=request_key,
+                defaults={"creation_fingerprint": fingerprint},
             )
-        return {"id": voucher_key, "deleted": bool(deleted)}
+        return result(bool(deleted))
 
-    return write_voucher(books, discard)
+    return write_voucher(books, discard, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 
 
 def save_draft(actor, book_id, payload, *, voucher_id=None, request_key=None,

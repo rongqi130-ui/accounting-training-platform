@@ -158,17 +158,13 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
                 self.assert_error(self.post({**EMPTY, **changes}), 400, "field_invalid")
         self.assertFalse(self.book.vouchers.exists())
 
-    def test_ready_stage_gate_and_legacy_formal_writes(self):
+    def test_legacy_formal_writes_and_draft_key_replay(self):
         complete = payload_for(self.source)
-        self.assert_error(self.post(complete, ready=True), 400, "field_invalid", "ready")
-        self.assertFalse(self.book.vouchers.exists())
         key = uuid4()
         row = self.post(complete, key=key).json()["voucher"]
-        self.assert_error(self.post(complete, key=key, ready=True), 400, "field_invalid", "ready")
-        self.assert_error(self.edit(row["id"], payload=complete, ready=True), 400, "field_invalid", "ready")
+        self.assert_error(self.post(complete, key=key, ready=True), 409, "voucher_conflict", "request_key")
         upgraded = vouchers.update_voucher(self.owner, self.book.pk, row["id"], 0, complete, ready=True)
         self.assertEqual((upgraded["status"], upgraded["revision"]), ("ready", 1))
-        self.assert_error(self.edit(row["id"], 1, complete, ready=True), 400, "field_invalid", "ready")
         locked = self.edit(row["id"], 1)
         self.assert_error(locked, 409, "voucher_locked", "status")
         self.assertEqual(locked.json()["current"]["status"], "ready")
@@ -471,7 +467,7 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         row = self.post(payload_for(self.source)).json()["voucher"]
         injected = vouchers.VoucherConflict(current=row)
         injected.authorized = True
-        with patch.object(vouchers, "update_draft_with_recovery", side_effect=injected):
+        with patch.object(vouchers, "update_voucher_with_recovery", side_effect=injected):
             response = self.edit(row["id"], 1)
         self.assert_error(response, 409, "voucher_conflict")
         self.assertNotIn("current", response.json())

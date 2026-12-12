@@ -216,9 +216,7 @@ def _write_payload(request, *, editing):
     controls = {"expected_revision", "replay"} if editing else {"request_key"}
     required = vouchers.VOUCHER_FIELDS | {"expected_revision"} if editing else {"request_key"}
     api.require_object_keys(body, vouchers.VOUCHER_FIELDS | controls | {"ready", "session_id"}, sorted(required))
-    if api.expect_bool(body, "ready"):
-        # W5 opens formal writes on these routes.
-        raise api.BookApiError(400, "field_invalid", field="ready")
+    ready = api.expect_bool(body, "ready")
     session = api.expect_uuid(body, "session_id", required=False)
     payload = {name: value for name, value in body.items() if name in vouchers.VOUCHER_FIELDS}
     vouchers.check_payload_size(payload, guarded=True)
@@ -240,7 +238,7 @@ def _write_payload(request, *, editing):
             raise api.BookApiError(400, "field_invalid", field=f"lines.{index}")
         for side in ("debit", "credit"):
             api.expect_decimal_string(row.get(side), field=f"lines.{index}.{side}", allow_blank=True)
-    return body, payload, session
+    return body, payload, ready, session
 
 
 def _saved_voucher(result):
@@ -252,21 +250,31 @@ def _saved_voucher(result):
 
 
 def _create(request, actor, book_id):
-    body, payload, session = _write_payload(request, editing=False)
+    body, payload, ready, session = _write_payload(request, editing=False)
     key = api.expect_uuid(body, "request_key")
-    result, created = vouchers.create_voucher_with_result(actor, book_id, key, payload, session_id=session)
-    return _success({"voucher": _saved_voucher(result), "replayed": not created}, 201 if created else 200)
+
+    def prepare(result, created):
+        return _success({"voucher": _saved_voucher(result), "replayed": not created}, 201 if created else 200)
+
+    return vouchers.create_voucher_with_result(actor, book_id, key, payload, ready=ready, session_id=session,
+                                               prepare=prepare)
 
 
 def _update(request, actor, book_id, voucher_id):
-    body, payload, session = _write_payload(request, editing=True)
+    body, payload, ready, session = _write_payload(request, editing=True)
     revision = api.expect_revision(body)
     replay = api.expect_bool(body, "replay")
-    kind, result = vouchers.update_draft_with_recovery(
-        actor, book_id, voucher_id, revision, payload, session_id=session, replay=replay,
+    outcome = vouchers.update_voucher_with_recovery(
+        actor, book_id, voucher_id, revision, payload, ready=ready, session_id=session, replay=replay,
+        prepare=lambda result: _success({"voucher": _saved_voucher(result)}),
     )
+    return _write_response(request, actor, book_id, voucher_id, outcome)
+
+
+def _write_response(request, actor, book_id, voucher_id, outcome):
+    kind, result = outcome
     if kind == "saved":
-        return _success({"voucher": _saved_voucher(result)})
+        return result
 
     def load_authorized_conflict(current_actor, current_book_id, current_voucher_id):
         # The result originated from the very operation that checked revision
@@ -278,6 +286,33 @@ def _update(request, actor, book_id, voucher_id):
     return api.recover_voucher_conflict(
         request, book_id=book_id, voucher_id=voucher_id, load_authorized_conflict=load_authorized_conflict,
     )
+
+
+def _state_controls(request):
+    actor, _ = _get_actor(request, allowed=api.METHODS_POST)
+    body = api.read_json_body(request)
+    api.require_object_keys(body, {"expected_revision", "session_id"}, ("expected_revision",))
+    return actor, api.expect_revision(body), api.expect_uuid(body, "session_id", required=False)
+
+
+@api.guarded_view(resource="voucher")
+def reopen(request, book_id, voucher_id):
+    actor, revision, session = _state_controls(request)
+    outcome = vouchers.reopen_voucher_with_recovery(
+        actor, book_id, voucher_id, revision, session_id=session,
+        prepare=lambda result, already: _success({"voucher": _saved_voucher(result), "already_draft": already}),
+    )
+    return _write_response(request, actor, book_id, voucher_id, outcome)
+
+
+@api.guarded_view
+def discard(request, book_id, voucher_id):
+    actor, revision, session = _state_controls(request)
+    outcome = vouchers.discard_draft_with_recovery(
+        actor, book_id, voucher_id, revision, session_id=session,
+        prepare=lambda result: _success({**result, "id": str(result["id"])}),
+    )
+    return _write_response(request, actor, book_id, voucher_id, outcome)
 
 
 @api.guarded_view(resource="attachment")

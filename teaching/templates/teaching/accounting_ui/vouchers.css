@@ -1,0 +1,161 @@
+/* 凭证列表（P04）与凭证录入工作台（P03）展示层。
+ *
+ * 复用 workspace.css 的壳层变量与 .au-panel/.au-bar/.au-pager 约定，
+ * 只补充凭证特有的表格、分段筛选、分录滚动区与底部合计条。
+ */
+
+.accounting-ui .au-bookbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;
+  margin: 0 0 10px; padding: 6px 10px; min-height: 32px;
+  background: #fff; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+}
+.accounting-ui .au-bookbar .au-fact { color: var(--wb-muted); }
+.accounting-ui .au-bookbar .au-fact strong { color: var(--wb-ink); font-weight: 600; }
+.accounting-ui .au-bookbar .au-fact + .au-fact { border-left: 1px solid var(--wb-divider); padding-left: 14px; }
+
+/* ---------------------------------------------------------------- 列表 */
+
+.accounting-ui .au-vfilter { align-items: center; gap: 8px; }
+.accounting-ui .au-vfilter label { color: var(--wb-muted); font-size: 12px; }
+.accounting-ui .au-vfilter input {
+  width: min(160px, 100%); min-height: 28px; margin: 0; padding: 3px 6px;
+  font-size: 12px; border: 1px solid #969baa; border-radius: var(--wb-radius);
+}
+.accounting-ui .au-vhint { margin-inline-start: auto; font-size: 12px; }
+.accounting-ui .au-segments { display: inline-flex; border: 1px solid #969baa; border-radius: var(--wb-radius); overflow: hidden; }
+.accounting-ui .au-segment {
+  min-height: 28px; margin: 0; padding: 3px 12px; border: 0; border-radius: 0;
+  background: #fff; color: var(--wb-muted); font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.accounting-ui .au-segment + .au-segment { border-left: 1px solid #d5d8e0; }
+.accounting-ui .au-segment[aria-pressed="true"] { background: var(--wb-blue); color: #fff; }
+.accounting-ui .au-segment:focus-visible { outline-offset: -2px; }
+
+.accounting-ui table.au-vouchers { width: 100%; min-width: 940px; }
+.accounting-ui table.au-vouchers th, .accounting-ui table.au-vouchers td { vertical-align: top; }
+.accounting-ui table.au-vouchers .au-num { text-align: right; font-family: var(--wb-mono); font-variant-numeric: tabular-nums; }
+.accounting-ui table.au-vouchers tbody th { max-width: 18ch; }
+.accounting-ui table.au-vouchers .au-status { white-space: nowrap; }
+.accounting-ui table.au-vouchers .au-status .au-sub { display: inline; }
+.accounting-ui .au-sub { display: block; color: var(--wb-muted); font-size: 11px; font-weight: 400; line-height: 16px; }
+.accounting-ui .au-empty-cell { text-align: center; color: var(--wb-muted); padding: 18px 8px; }
+
+/* ---------------------------------------------------------------- 状态徽标 */
+
+.accounting-ui .au-badge[data-state="draft"] { background: #fef3c7; color: #78350f; }
+.accounting-ui .au-badge[data-state="ready"] { background: #dcfce7; color: #14532d; }
+.accounting-ui .au-badge[data-state="new"] { background: #e6f0fc; color: #234f7d; }
+.accounting-ui .au-badge[data-state="readonly"] { background: #f1f2f6; color: #444652; }
+.accounting-ui .au-badge[data-state="balanced"] { background: #dcfce7; color: #14532d; }
+.accounting-ui .au-badge[data-state="unbalanced"],
+.accounting-ui .au-badge[data-state="invalid"] { background: #fff6f5; color: #8b2a23; }
+.accounting-ui .au-badge[data-state="incomplete"],
+.accounting-ui .au-badge[data-state="offset"] { background: #fef3c7; color: #78350f; }
+.accounting-ui .au-badge[data-state="empty"] { background: #f1f2f6; color: #444652; }
+
+/* ---------------------------------------------------------------- 录入台 */
+
+.accounting-ui .au-content--editor { display: flex; flex-direction: column; min-height: 0; }
+.accounting-ui .au-editor {
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 0; height: calc(100dvh - 78px);
+}
+.accounting-ui .au-editor-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(196px, 244px);
+  gap: 12px; min-height: 0; flex: 1;
+}
+.accounting-ui .au-voucher {
+  display: flex; flex-direction: column; min-height: 0;
+  background: #fff; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+}
+.accounting-ui .au-voucher-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--wb-divider);
+}
+.accounting-ui .au-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.accounting-ui .au-field--wide { grid-column: 1 / span 2; }
+.accounting-ui .au-field--docs { grid-column: 3; grid-row: 2; }
+.accounting-ui .au-field label, .accounting-ui .au-label { color: var(--wb-muted); font-size: 12px; }
+.accounting-ui .au-field input, .accounting-ui .au-field select {
+  min-height: 28px; margin: 0; padding: 3px 6px; font-size: 12px;
+  border: 1px solid #969baa; border-radius: var(--wb-radius); background: #fff;
+}
+.accounting-ui .au-field input[readonly], .accounting-ui .au-field input:disabled,
+.accounting-ui .au-field select:disabled {
+  background: #f6f7f9; color: var(--wb-muted); border-color: var(--wb-divider);
+}
+.accounting-ui .au-docs-summary { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.accounting-ui .au-field-error { margin: 0; color: #8b2a23; font-size: 11px; line-height: 15px; }
+
+.accounting-ui .au-lines { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 10px; }
+.accounting-ui table.au-lines-table { width: 100%; min-width: 620px; margin: 0; }
+.accounting-ui table.au-lines-table thead th {
+  position: sticky; top: 0; z-index: 1; background: var(--wb-subtle);
+  border-bottom: 1px solid var(--wb-divider); font-weight: 550; color: var(--wb-muted);
+}
+.accounting-ui table.au-lines-table th, .accounting-ui table.au-lines-table td {
+  padding: 5px 6px; border-bottom: 1px solid var(--wb-divider); font-size: 12px;
+}
+.accounting-ui .au-col-index { width: 44px; text-align: right; color: var(--wb-muted); }
+.accounting-ui .au-col-amount { width: 152px; text-align: right; }
+.accounting-ui .au-col-remove { width: 56px; text-align: center; }
+.accounting-ui table.au-lines-table td.au-line-index { text-align: right; color: var(--wb-muted); font-family: var(--wb-mono); }
+.accounting-ui table.au-lines-table select { width: 100%; min-height: 26px; margin: 0; padding: 2px 4px; font-size: 12px; border: 1px solid #969baa; border-radius: var(--wb-radius); }
+.accounting-ui table.au-lines-table input {
+  width: 100%; min-height: 26px; margin: 0; padding: 2px 6px; text-align: right;
+  font-family: var(--wb-mono); font-variant-numeric: tabular-nums;
+  font-size: 12px; border: 1px solid #969baa; border-radius: var(--wb-radius);
+}
+.accounting-ui table.au-lines-table input[aria-invalid="true"] { border-color: #ba1a1a; background: #fff6f5; }
+.accounting-ui table.au-lines-table tr[data-state="balanced"] { background: #f7fdf9; }
+.accounting-ui table.au-lines-table tr[data-state="unbalanced"],
+.accounting-ui table.au-lines-table tr[data-state="invalid"] { background: #fffafa; }
+.accounting-ui .au-line-badge { display: block; font-size: 10px; line-height: 14px; color: var(--wb-muted); }
+.accounting-ui .au-line-badge[data-state="debit"],
+.accounting-ui .au-line-badge[data-state="credit"] { color: #1f3a68; }
+.accounting-ui .au-line-badge[data-state="unbalanced"],
+.accounting-ui .au-line-badge[data-state="invalid"] { color: #8b2a23; }
+.accounting-ui .au-remove { padding: 2px 8px; min-height: 24px; font-size: 12px; }
+.accounting-ui .au-lines > .wb-button { margin: 8px 0 0; }
+.accounting-ui .au-lines > .au-note { margin-inline-start: 10px; font-size: 12px; }
+
+.accounting-ui .au-voucher-foot {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  padding: 8px 12px; border-top: 1px solid var(--wb-divider); background: #fff;
+  border-radius: 0 0 var(--wb-radius) var(--wb-radius);
+}
+.accounting-ui .au-figures { display: flex; align-items: center; gap: 14px; margin: 0; }
+.accounting-ui .au-figures > div { display: flex; align-items: baseline; gap: 5px; }
+.accounting-ui .au-figures dt { color: var(--wb-muted); font-size: 12px; }
+.accounting-ui .au-figures dd { margin: 0; font-family: var(--wb-mono); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; }
+.accounting-ui .au-figures dd[data-state="unbalanced"], .accounting-ui .au-figures dd[data-state="invalid"] { color: #8b2a23; }
+.accounting-ui .au-save-state { margin: 0; font-size: 12px; }
+.accounting-ui .au-voucher-foot .au-actions { margin-inline-start: auto; }
+
+.accounting-ui .au-docs {
+  min-height: 0; overflow: auto; padding: 10px 12px;
+  background: #fff; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+}
+.accounting-ui .au-docs h2 { margin: 0 0 8px; font-size: 13px; }
+.accounting-ui .au-docs h3 { margin: 12px 0 6px; font-size: 12px; color: var(--wb-muted); }
+.accounting-ui .au-biz dl { margin: 0; display: grid; gap: 4px; }
+.accounting-ui .au-biz dt { color: var(--wb-muted); font-size: 11px; }
+.accounting-ui .au-biz dd { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; }
+.accounting-ui .au-biz dd.au-mono { font-family: var(--wb-mono); }
+.accounting-ui .au-doc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.accounting-ui .au-doc-list li {
+  padding: 6px 8px; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+  background: #fbfbfd; font-size: 12px; overflow-wrap: anywhere;
+}
+.accounting-ui .au-doc-list .au-doc-name { display: block; font-weight: 600; }
+.accounting-ui .au-doc-list .au-note { font-size: 11px; }
+.accounting-ui .au-voucher[data-readonly="true"] .au-lines { background: #fbfbfd; }
+.accounting-ui .au-voucher[data-readonly="true"] .au-remove,
+.accounting-ui .au-voucher[data-readonly="true"] .au-col-remove,
+.accounting-ui .au-voucher[data-readonly="true"] #au-add { display: none; }
+
+@media (max-width: 1080px) {
+  .accounting-ui .au-editor { height: auto; }
+  .accounting-ui .au-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .accounting-ui .au-docs { max-height: 220px; }
+}

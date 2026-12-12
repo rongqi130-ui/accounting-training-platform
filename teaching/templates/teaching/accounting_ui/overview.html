@@ -2,7 +2,10 @@
 {% block title %}账套概览 · 动态会计工作台{% endblock %}
 {% block accounting_title %}账套概览{% endblock %}
 {% block accounting_data %} data-detail="{{ book_detail }}" data-book-id="{{ book_id }}"{% endblock %}
-{% block toolbar_actions %}<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button wb-button--primary" href="{% url 'accounting_ui:voucher-list' book_id %}">凭证列表</a>
+<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
+{% endblock %}
 {% block accounting_content %}
 {% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套概览…" %}
 <button id="au-retry" class="wb-button au-retry" type="button" hidden>重新读取概览</button>

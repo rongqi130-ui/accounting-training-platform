@@ -1,0 +1,1075 @@
+/* 教师动态凭证列表（P04）与凭证录入工作台（P03）。
+ *
+ * 所有数据来自既有 /api/books/ 接口：列表读摘要回执，录入台读 context 与凭证
+ * 详情回执，保存只调用既有创建/修改接口。金额合计复用 UI-05 的整数分值算法
+ * （window.VoucherMath），仅作录入提示，不作为核算依据。
+ */
+(() => {
+  "use strict";
+
+  const root = document.querySelector("[data-accounting-page]");
+  if (!root) return;
+
+  const page = root.dataset.accountingPage;
+  const byId = (id) => document.getElementById("au-" + id);
+  const zeroUuid = "00000000-0000-0000-0000-000000000000";
+  const isUuid = (value) =>
+    typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+  const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+  const actor = root.dataset.actorScope;
+  const NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$/;
+  const MAX_ROWS = 30;
+
+  // ---------------------------------------------------------------- 公共
+
+  class RequestError extends Error {
+    constructor(status, code, fields, field) {
+      super(code || "Unexpected response");
+      this.status = status;
+      this.code = code || "";
+      this.fields = fields || null;
+      this.field = field || "";
+    }
+  }
+
+  async function request(url, options) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+        credentials: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+      });
+      const type = (response.headers.get("Content-Type") || "").toLowerCase();
+      if (!type.startsWith("application/json")) throw new RequestError(response.status);
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = data && data.error ? data.error : {};
+        throw new RequestError(response.status, detail.code, detail.fields, detail.field);
+      }
+      return { data, status: response.status };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function feedback(text, level = "") {
+    const box = byId("feedback");
+    if (!box) return;
+    box.className = "au-feedback" + (level ? " au-" + level : "");
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  function describe(error, label) {
+    if (error.status === 401 || error.status === 403) {
+      return "会话已失效或当前身份无权访问。请重新登录后再试。";
+    }
+    if (error.status === 404) {
+      return "账套或凭证不存在，也可能无权访问。可返回凭证列表。";
+    }
+    return label + "读取失败，请重试。";
+  }
+
+  function shortStamp(value) {
+    const date = typeof value === "string" ? new Date(value) : null;
+    if (!date || !Number.isFinite(date.getTime())) return "—";
+    const parts = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(date);
+    const pick = (type) => (parts.find((part) => part.type === type) || {}).value || "";
+    return pick("month") + "-" + pick("day") + " " + pick("hour") + ":" + pick("minute");
+  }
+
+  function facts(pairs) {
+    return pairs.map(([label, value]) => {
+      const span = document.createElement("span");
+      span.className = "au-fact";
+      const strong = document.createElement("strong");
+      strong.textContent = value;
+      span.append(label + "：", strong);
+      return span;
+    });
+  }
+
+  async function fillBookBar() {
+    const node = byId("bookbar-text");
+    if (!node) return null;
+    try {
+      const { data } = await request(root.dataset.bookDetail);
+      const period = data.period ? data.period.start + " 至 " + data.period.end : "期间不可用";
+      node.replaceChildren(...facts([
+        ["企业", (data.company && data.company.name) || "企业名称未提供"],
+        ["期间", period],
+        ["来源", typeof data.title === "string" && data.title ? data.title : "—"],
+      ]));
+      return data;
+    } catch {
+      node.textContent = "账套上下文读取失败，可返回账套管理重试。";
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- 列表
+
+  function setupList() {
+    const collection = root.dataset.voucherCollection;
+    const contextUrl = root.dataset.voucherContext;
+    const editorPattern = root.dataset.editorPattern;
+    const PAGE_SIZE = 50;
+
+    let page = 1;
+    let status = "";
+    let number = "";
+    let data = null;
+    let generation = 0;
+    let businesses = new Map();
+    let contextLoaded = false;
+
+    const rows = byId("vrows");
+    const table = byId("vtable");
+    const pager = byId("pagination");
+    const retry = byId("retry");
+    const search = byId("search");
+    const numberInput = byId("number");
+    const reset = byId("reset");
+    const segments = Array.from(document.querySelectorAll(".au-segment"));
+
+    const editorUrl = (id) => editorPattern.replace(zeroUuid, id);
+    const filtered = () => Boolean(status || number);
+
+    async function loadContext() {
+      try {
+        const { data: context } = await request(contextUrl);
+        businesses = new Map((context.businesses || []).map((row) => [row.id, row]));
+      } catch {
+        businesses = new Map();
+      }
+      contextLoaded = true;
+    }
+
+    function acceptList(payload, requested) {
+      const pagination = payload && payload.pagination;
+      if (!pagination || pagination.page !== requested
+        || !isCount(pagination.total) || !isCount(pagination.pages)) return false;
+      if (!Array.isArray(payload.items)) return false;
+      return payload.items.every((item) =>
+        isUuid(item.id)
+        && (item.number === null || typeof item.number === "string")
+        && (item.date === null || typeof item.date === "string")
+        && (item.business_id === null || isUuid(item.business_id))
+        && typeof item.memo === "string"
+        && (item.status === "draft" || item.status === "ready")
+        && isCount(item.revision)
+        && typeof item.created_at === "string" && typeof item.updated_at === "string"
+        && isCount(item.line_count)
+        && (item.debit_total === null || typeof item.debit_total === "string")
+        && (item.credit_total === null || typeof item.credit_total === "string"));
+    }
+
+    function businessLabel(item) {
+      if (!item.business_id) return "—";
+      const business = businesses.get(item.business_id);
+      if (business) return business.number;
+      return contextLoaded ? "业务不可用" : "—";
+    }
+
+    function render() {
+      if (!data) return;
+      rows.replaceChildren();
+      for (const item of data.items) {
+        const draft = item.status === "draft";
+        const row = byId("voucher-row").content.cloneNode(true);
+        const values = {
+          number: item.number || "未编号",
+          updated: "更新于 " + shortStamp(item.updated_at),
+          date: item.date || "—",
+          memo: item.memo || "—",
+          business: businessLabel(item),
+          debit: item.debit_total === null ? "—" : item.debit_total,
+          credit: item.credit_total === null ? "—" : item.credit_total,
+          lines: String(item.line_count),
+          revision: (draft ? "r" : "v") + item.revision,
+        };
+        for (const [key, value] of Object.entries(values)) {
+          row.querySelector('[data-field="' + key + '"]').textContent = value;
+        }
+        const badge = row.querySelector('[data-field="status"]');
+        badge.textContent = draft ? "草稿" : "正式凭证";
+        badge.dataset.state = draft ? "draft" : "ready";
+        const open = row.querySelector("[data-open]");
+        open.href = editorUrl(item.id);
+        open.textContent = draft ? "继续录入" : "查看凭证";
+        open.setAttribute("aria-label", open.textContent + " " + (item.number || "未编号"));
+        rows.append(row);
+      }
+
+      const total = data.pagination.total;
+      byId("page-label").textContent =
+        "服务端第 " + data.pagination.page + " / " + data.pagination.pages + " 页 · 共 "
+        + total + " 张凭证（每页 " + PAGE_SIZE + " 条）";
+      table.hidden = !data.items.length;
+      pager.hidden = !total;
+      byId("previous").disabled = data.pagination.page <= 1;
+      byId("next").disabled = data.pagination.page >= data.pagination.pages;
+      if (!total) {
+        feedback(filtered()
+          ? "当前筛选条件下暂无匹配凭证。请切换状态筛选或清空精确凭证编号后重试。"
+          : "当前账套尚未录入任何凭证。可点击右上角“新建凭证”录入第一张记账凭证。");
+      } else if (!data.items.length) {
+        feedback("该页暂无凭证，请返回有效页。");
+      } else {
+        feedback("");
+      }
+    }
+
+    async function load(requested) {
+      const ticket = ++generation;
+      page = requested;
+      data = null;
+      rows.replaceChildren();
+      table.hidden = pager.hidden = retry.hidden = true;
+      numberInput.disabled = search.disabled = reset.disabled = true;
+      feedback("正在读取当前账套凭证列表…", "info");
+      const query = new URLSearchParams({ page: String(requested), page_size: String(PAGE_SIZE) });
+      if (status) query.set("status", status);
+      if (number) query.set("number", number);
+      try {
+        const { data: result, status: http } = await request(collection + "?" + query.toString());
+        if (ticket !== generation) return;
+        if (http !== 200 || !acceptList(result, requested)) throw new Error("Invalid voucher list");
+        if (result.pagination.pages && requested > result.pagination.pages) {
+          return load(result.pagination.pages);
+        }
+        data = result;
+        numberInput.disabled = search.disabled = reset.disabled = false;
+        render();
+      } catch (error) {
+        if (ticket !== generation) return;
+        feedback(describe(error, "凭证列表"), "error");
+        retry.hidden = false;
+      }
+    }
+
+    for (const button of segments) {
+      button.addEventListener("click", () => {
+        status = button.dataset.status || "";
+        for (const other of segments) {
+          other.setAttribute("aria-pressed", String(other === button));
+        }
+        load(1);
+      });
+    }
+    search.addEventListener("click", () => {
+      number = numberInput.value.trim().toUpperCase();
+      load(1);
+    });
+    numberInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        search.click();
+      }
+    });
+    reset.addEventListener("click", () => {
+      status = "";
+      number = "";
+      numberInput.value = "";
+      for (const button of segments) {
+        button.setAttribute("aria-pressed", String((button.dataset.status || "") === ""));
+      }
+      load(1);
+    });
+    byId("previous").addEventListener("click", () => load(page - 1));
+    byId("next").addEventListener("click", () => load(page + 1));
+    retry.addEventListener("click", () => load(page));
+
+    fillBookBar();
+    loadContext().then(() => load(1));
+  }
+
+  // ---------------------------------------------------------------- 录入台
+
+  const TEACHER_MESSAGES = {
+    format: "金额格式有误，请输入正数。",
+    scale: "小数位超出两位。",
+    range: "金额须在 0.01 至 999,999,999,999.99 之间。",
+  };
+  const BALANCE_LABELS = {
+    empty: "未填写",
+    balanced: "借贷平衡",
+    unbalanced: "借贷不平",
+    invalid: "金额有误",
+  };
+
+  function setupEditor() {
+    const math = window.VoucherMath;
+    const form = byId("voucher");
+    if (!math || !form) return;
+
+    const contextUrl = root.dataset.voucherContext;
+    const collection = root.dataset.voucherCollection;
+    const voucherPattern = root.dataset.voucherPattern;
+    const editorPattern = root.dataset.editorPattern;
+    const bookId = root.dataset.bookId;
+    const initialId = root.dataset.voucherId || "";
+
+    const numberInput = byId("number");
+    const dateInput = byId("date");
+    const businessSelect = byId("business");
+    const memoInput = byId("memo");
+    const linesBody = byId("lines");
+
+    let accounts = [];
+    let postable = new Set();
+    let businesses = [];
+    let documents = [];
+    let period = null;
+    let ready = false;
+    let voucher = null;
+    let documentIds = [];
+    let savedSignature = "";
+    let saving = false;
+    let blocked = false;
+    let readonly = false;
+    let pending = null;
+    let notice = null;
+    let allowLeave = false;
+
+    const CREATE_KEY = "accounting-ui.voucher-create." + bookId;
+    const updateKey = (id) => "accounting-ui.voucher-update." + bookId + "." + id;
+
+    const csrf = () => (form.elements.csrfmiddlewaretoken ? form.elements.csrfmiddlewaretoken.value : "");
+    const jsonHeaders = () => ({ "Content-Type": "application/json", "X-CSRFToken": csrf() });
+    const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : fallbackKey());
+    const voucherUrl = (id) => voucherPattern.replace(zeroUuid, id);
+    const editorUrl = (id) => editorPattern.replace(zeroUuid, id);
+
+    function fallbackKey() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      return Array.from(bytes, (value) => value.toString(16).padStart(2, "0"))
+        .join("").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+    }
+
+    /** 与接口 DECIMAL_PATTERN 一致：正数、最多 12 位整数、最多两位小数。 */
+    function parseAmount(raw) {
+      const text = String(raw == null ? "" : raw).trim();
+      if (text === "") return { kind: "empty" };
+      if (!/^\d+(?:\.\d+)?$/.test(text)) return { kind: "error", reason: "format" };
+      const [whole, fraction = ""] = text.split(".");
+      if (fraction.length > 2) return { kind: "error", reason: "scale" };
+      if (whole.length > 12) return { kind: "error", reason: "range" };
+      const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+      if (!Number.isSafeInteger(cents) || cents <= 0) return { kind: "error", reason: "range" };
+      return { kind: "ok", cents };
+    }
+
+    function readRows() {
+      return Array.from(linesBody.querySelectorAll("tr")).map((tr) => {
+        const fields = tr.querySelectorAll("input");
+        return {
+          tr,
+          select: tr.querySelector("select"),
+          account: tr.querySelector("select").value,
+          debitField: fields[0],
+          creditField: fields[1],
+          debit: fields[0].value,
+          credit: fields[1].value,
+        };
+      });
+    }
+
+    function amountInput(value, label) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.maxLength = 18;
+      input.value = value == null ? "" : String(value);
+      input.setAttribute("aria-label", label);
+      input.addEventListener("input", refresh);
+      return input;
+    }
+
+    function createRow(values = {}) {
+      const tr = document.createElement("tr");
+      const indexCell = document.createElement("td");
+      indexCell.className = "au-line-index";
+
+      const accountCell = document.createElement("td");
+      const select = document.createElement("select");
+      select.className = "au-line-account";
+      select.append(new Option("未选择", ""));
+      for (const account of accounts) {
+        if (!account.postable) continue;
+        select.append(new Option(account.code + " " + account.name, account.code));
+      }
+      select.value = values.account || "";
+      select.addEventListener("change", refresh);
+      accountCell.append(select);
+
+      const debitCell = document.createElement("td");
+      const debit = amountInput(values.debit, "借方金额");
+      const badge = document.createElement("span");
+      badge.className = "au-line-badge";
+      badge.dataset.state = "empty";
+      debitCell.append(debit, badge);
+
+      const creditCell = document.createElement("td");
+      creditCell.append(amountInput(values.credit, "贷方金额"));
+
+      const removeCell = document.createElement("td");
+      removeCell.className = "au-col-remove";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "wb-button au-remove";
+      remove.textContent = "移除";
+      remove.addEventListener("click", () => {
+        tr.remove();
+        renumber();
+        refresh();
+      });
+      removeCell.append(remove);
+
+      tr.append(indexCell, accountCell, debitCell, creditCell, removeCell);
+      linesBody.append(tr);
+      renumber();
+      return tr;
+    }
+
+    function renumber() {
+      const list = Array.from(linesBody.querySelectorAll("tr"));
+      list.forEach((tr, index) => {
+        tr.querySelector(".au-line-index").textContent = String(index + 1);
+        const remove = tr.querySelector(".au-remove");
+        remove.setAttribute("aria-label", "移除第 " + (index + 1) + " 行分录");
+      });
+      byId("add").disabled = readonly || !ready || list.length >= MAX_ROWS;
+    }
+
+    function fillFields(source) {
+      numberInput.value = source.number || "";
+      dateInput.value = source.date || "";
+      businessSelect.value = source.business_id || "";
+      memoInput.value = source.memo || "";
+    }
+
+    function renderLines(lines) {
+      linesBody.replaceChildren();
+      for (const line of lines) {
+        createRow({ account: line.account || "", debit: line.debit || "", credit: line.credit || "" });
+      }
+      if (!lines.length) createRow();
+      renumber();
+    }
+
+    function signature() {
+      return JSON.stringify({
+        number: numberInput.value.trim().toUpperCase(),
+        date: dateInput.value || "",
+        business_id: businessSelect.value || "",
+        memo: memoInput.value.trim(),
+        document_ids: documentIds.slice(),
+        lines: readRows().map((row) => [row.account, row.debit.trim(), row.credit.trim()]),
+      });
+    }
+
+    const isDirty = () => signature() !== savedSignature;
+
+    function setNotice(kind, text) {
+      notice = text ? { kind, text } : null;
+    }
+
+    function updateSaveState() {
+      const node = byId("save-state");
+      const save = byId("save");
+      const retry = byId("retry-save");
+      const dirty = isDirty();
+      let text;
+      if (readonly) text = "正式凭证只读，不可修改";
+      else if (pending) text = "保存结果待确认，请确认上次保存结果。";
+      // A blocked save keeps the specific server explanation visible instead of
+      // collapsing it into the generic stop notice.
+      else if (blocked) text = notice ? notice.text : "已停止保存：服务器上的凭证已有更新。";
+      else if (saving) text = "正在保存…";
+      else if (notice) text = notice.text;
+      else if (dirty) text = "本地存在修改，尚未保存。";
+      else if (voucher) text = "无未保存修改。";
+      else text = "尚未保存。";
+      node.textContent = text;
+      node.dataset.state = readonly ? "readonly" : pending ? "pending" : blocked ? "conflict"
+        : saving ? "saving" : notice ? notice.kind : dirty ? "dirty" : "clean";
+      save.hidden = readonly;
+      save.disabled = readonly || saving || blocked || Boolean(pending) || !dirty || !ready;
+      save.textContent = saving ? "正在保存…" : "保存草稿";
+      retry.hidden = !pending;
+      retry.disabled = saving;
+    }
+
+    function setControls() {
+      const locked = readonly || !ready;
+      // The stylesheet keys the read-only presentation off this attribute, so the
+      // remove/add affordances disappear for a ready voucher.
+      form.dataset.readonly = String(readonly);
+      numberInput.disabled = dateInput.disabled = businessSelect.disabled = memoInput.disabled = locked;
+      for (const row of readRows()) {
+        row.select.disabled = locked;
+        row.debitField.disabled = locked;
+        row.creditField.disabled = locked;
+        row.tr.querySelector(".au-remove").disabled = locked;
+      }
+      renumber();
+      updateSaveState();
+    }
+
+    function flag(field, parsed) {
+      if (parsed.kind === "error") {
+        field.setAttribute("aria-invalid", "true");
+        field.title = TEACHER_MESSAGES[parsed.reason] || "";
+      } else {
+        field.removeAttribute("aria-invalid");
+        field.removeAttribute("title");
+      }
+    }
+
+    // 凭证分录按单边登记：一行只填借方或只填贷方，学生端「成对分录」的逐行
+    // 完整性判断不适用于凭证模型。因此逐行只校验金额本身，平衡结论只看两列合计。
+    function lineBadge(parsed) {
+      const broken = [parsed.debit, parsed.credit].find((amount) => amount.kind === "error");
+      if (broken) return { state: broken.reason, text: TEACHER_MESSAGES[broken.reason] };
+      if (parsed.debit.kind === "ok" && parsed.credit.kind === "ok") {
+        return { state: "invalid", text: "一行只能填借方或贷方" };
+      }
+      if (parsed.debit.kind === "ok") {
+        return { state: "debit", text: "借方 " + math.formatCents(parsed.debit.cents) };
+      }
+      if (parsed.credit.kind === "ok") {
+        return { state: "credit", text: "贷方 " + math.formatCents(parsed.credit.cents) };
+      }
+      return { state: "empty", text: "未填写" };
+    }
+
+    function refresh() {
+      const rows = readRows();
+      const parsed = rows.map((row) => ({ debit: parseAmount(row.debit), credit: parseAmount(row.credit) }));
+      const summary = math.summarize(parsed, { messages: TEACHER_MESSAGES });
+      rows.forEach((row, index) => {
+        const item = lineBadge(parsed[index]);
+        row.tr.dataset.state = item.state;
+        const badge = row.tr.querySelector(".au-line-badge");
+        badge.dataset.state = item.state;
+        badge.textContent = item.text;
+        flag(row.debitField, parsed[index].debit);
+        flag(row.creditField, parsed[index].credit);
+      });
+      const broken = parsed.some((row) => row.debit.kind === "error" || row.credit.kind === "error");
+      const doubled = parsed.some((row) => row.debit.kind === "ok" && row.credit.kind === "ok");
+      const entered = parsed.filter((row) => row.debit.kind === "ok" || row.credit.kind === "ok").length;
+      const blanks = parsed.filter((row) => row.debit.kind === "empty" && row.credit.kind === "empty").length;
+      let state;
+      let hintText = "";
+      if (broken) {
+        state = "invalid";
+        hintText = "存在无效金额，合计暂不可用。";
+      } else if (doubled) {
+        state = "invalid";
+        hintText = "同一行只能填写借方或贷方。";
+      } else if (!entered) {
+        state = "empty";
+        hintText = "尚未填写金额。";
+      } else if (summary.difference !== 0) {
+        state = "unbalanced";
+        hintText = "借贷合计不相等。";
+      } else {
+        state = "balanced";
+        if (blanks) hintText = "有 " + blanks + " 行未填写，保存时不会提交。";
+      }
+      byId("total-debit").textContent = summary.debitText;
+      byId("total-credit").textContent = summary.creditText;
+      const diff = byId("total-diff");
+      diff.textContent = state === "invalid" || state === "empty"
+        ? "—" : math.formatCents(Math.abs(summary.difference));
+      diff.dataset.state = state;
+      const balance = byId("balance");
+      balance.dataset.state = state;
+      balance.textContent = BALANCE_LABELS[state] || state;
+      const hint = byId("balance-hint");
+      hint.hidden = !hintText;
+      hint.textContent = hintText;
+      updateSaveState();
+    }
+
+    function showErrors(errors) {
+      for (const node of form.querySelectorAll("[data-error]")) {
+        node.hidden = true;
+        node.textContent = "";
+      }
+      for (const row of readRows()) {
+        row.select.removeAttribute("aria-invalid");
+        row.debitField.removeAttribute("aria-invalid");
+        row.creditField.removeAttribute("aria-invalid");
+      }
+      const lineNotes = [];
+      for (const [name, message] of Object.entries(errors || {})) {
+        const text = typeof message === "string" ? message : (message && message.message) || "输入有误";
+        if (name.startsWith("lines.")) {
+          const parts = name.split(".");
+          const index = Number(parts[1]);
+          const row = readRows()[index];
+          if (row) {
+            if (parts[2] === "account") row.select.setAttribute("aria-invalid", "true");
+            else if (parts[2] === "debit") row.debitField.setAttribute("aria-invalid", "true");
+            else if (parts[2] === "credit") row.creditField.setAttribute("aria-invalid", "true");
+          }
+          lineNotes.push("第 " + (index + 1) + " 行：" + text);
+          continue;
+        }
+        const node = form.querySelector('[data-error="' + name + '"]');
+        if (node) {
+          node.textContent = text;
+          node.hidden = false;
+        } else if (name === "document_ids" || name.startsWith("document_ids.")) {
+          lineNotes.push("单据关联：" + text);
+        }
+      }
+      const linesNode = form.querySelector('[data-error="lines"]');
+      if (lineNotes.length && linesNode) {
+        linesNode.textContent = lineNotes.join("；");
+        linesNode.hidden = false;
+      }
+    }
+
+    function collect() {
+      const errors = {};
+      const number = numberInput.value.trim().toUpperCase();
+      if (number && !NUMBER_PATTERN.test(number)) {
+        errors.number = "凭证编号最多 30 位，使用字母、数字、短横线或下划线。";
+      }
+      const memo = memoInput.value.trim();
+      if (memo.length > 120) errors.memo = "摘要最多 120 个字符。";
+      const date = dateInput.value;
+      if (date && period && (date < period.start || date > period.end)) {
+        errors.date = "凭证日期须在账套会计期间内。";
+      }
+      const business = businessSelect.value;
+      if (business && !businesses.some((row) => row.id === business)) {
+        errors.business_id = "请选择本账套内的经济业务。";
+      }
+      const rows = readRows();
+      if (rows.length > MAX_ROWS) errors.lines = "凭证最多可录入 " + MAX_ROWS + " 行分录。";
+      const lines = [];
+      rows.forEach((row, index) => {
+        const debit = parseAmount(row.debit);
+        const credit = parseAmount(row.credit);
+        if (debit.kind === "error") errors["lines." + index + ".debit"] = TEACHER_MESSAGES[debit.reason];
+        if (credit.kind === "error") errors["lines." + index + ".credit"] = TEACHER_MESSAGES[credit.reason];
+        if (debit.kind === "ok" && credit.kind === "ok") {
+          errors["lines." + index + ".credit"] = "同一行只能填写借方或贷方。";
+        }
+        if (row.account && !postable.has(row.account)) {
+          errors["lines." + index + ".account"] = "请选择末级科目录入分录。";
+        }
+        if (!row.account && (debit.kind === "ok" || credit.kind === "ok")) {
+          errors["lines." + index + ".account"] = "请选择本账套内的会计科目。";
+        }
+        const empty = !row.account && debit.kind === "empty" && credit.kind === "empty";
+        lines.push({
+          account: row.account,
+          debit: debit.kind === "ok" ? math.formatCents(debit.cents) : "",
+          credit: credit.kind === "ok" ? math.formatCents(credit.cents) : "",
+          empty,
+        });
+      });
+      const body = {
+        number,
+        date: date || null,
+        business_id: business || null,
+        memo,
+        document_ids: documentIds.slice(),
+        lines: lines.filter((line) => !line.empty)
+          .map(({ account, debit, credit }) => ({ account, debit, credit })),
+      };
+      return { body, errors };
+    }
+
+    function renderStatus() {
+      const badge = byId("vstatus");
+      if (!voucher) {
+        badge.dataset.state = "new";
+        badge.textContent = "新建草稿";
+        return;
+      }
+      if (voucher.status === "ready") {
+        badge.dataset.state = "readonly";
+        badge.textContent = "正式凭证 · 修订 " + voucher.revision + "（只读）";
+      } else {
+        badge.dataset.state = "draft";
+        badge.textContent = "服务器草稿 · 修订 " + voucher.revision;
+      }
+    }
+
+    function renderDocuments() {
+      const summary = byId("docs-summary");
+      const list = byId("docs-list");
+      list.replaceChildren();
+      const chosen = documents.filter((row) => documentIds.includes(row.id));
+      summary.textContent = chosen.length ? "已关联 " + chosen.length + " 份" : "尚未关联";
+      if (!chosen.length) {
+        const item = document.createElement("li");
+        item.className = "au-note";
+        item.textContent = "尚未关联单据。";
+        list.append(item);
+        return;
+      }
+      for (const row of chosen) {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.className = "au-doc-name";
+        name.textContent = row.kind + " · " + row.id.slice(0, 8);
+        item.append(name);
+        const fields = Object.entries(row.fields || {})
+          .filter(([, value]) => value !== null && value !== "" && value !== undefined)
+          .slice(0, 6)
+          .map(([key, value]) => key + "：" + value);
+        if (fields.length) {
+          const detail = document.createElement("span");
+          detail.className = "au-note";
+          detail.textContent = fields.join(" · ");
+          item.append(detail);
+        }
+        list.append(item);
+      }
+    }
+
+    function renderBusiness() {
+      const box = byId("biz");
+      box.replaceChildren();
+      const selected = businesses.find((row) => row.id === businessSelect.value);
+      if (!selected) {
+        const note = document.createElement("p");
+        note.className = "au-note";
+        note.textContent = "未选择经济业务。";
+        box.append(note);
+        renderDocuments();
+        return;
+      }
+      const dl = document.createElement("dl");
+      for (const [label, value] of [
+        ["业务编号", selected.number],
+        ["业务类型", selected.kind],
+        ["业务日期", selected.date],
+        ["说明", selected.description],
+        ["金额", selected.amount + " 元"],
+      ]) {
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        dd.textContent = value == null || value === "" ? "—" : String(value);
+        dl.append(dt, dd);
+      }
+      box.append(dl);
+      renderDocuments();
+    }
+
+    function adopt(source, sentSignature) {
+      const current = signature();
+      const changedDuringSave = sentSignature !== undefined && current !== sentSignature;
+      voucher = source;
+      documentIds = Array.isArray(source.document_ids) ? source.document_ids.slice() : [];
+      if (!changedDuringSave) {
+        fillFields(source);
+        renderLines(source.lines || []);
+        savedSignature = signature();
+      }
+      readonly = source.status === "ready";
+      renderStatus();
+      renderBusiness();
+      setControls();
+      refresh();
+    }
+
+    // -------------------------------------------------- 待确认请求的本地记录
+
+    function readStored(key) {
+      let raw = null;
+      try {
+        raw = sessionStorage.getItem(key);
+      } catch {
+        return null;
+      }
+      if (!raw) return null;
+      try {
+        const entry = JSON.parse(raw);
+        if (!entry || entry.actor !== actor) return null;
+        return entry;
+      } catch {
+        return null;
+      }
+    }
+
+    function store(key, value) {
+      try {
+        sessionStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function drop(key) {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // Storage is optional; the in-memory copy still protects this visit.
+      }
+    }
+
+    // -------------------------------------------------- 保存
+
+    function handleWriteError(error, kind, frozen) {
+      if (error instanceof RequestError && error.status === 409) {
+        if (error.code === "voucher_conflict") {
+          blocked = true;
+          pending = null;
+          drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
+          setNotice("error", "凭证已在服务器上更新（修订冲突）。当前录入内容已保留，请返回凭证列表重新打开后再编辑。");
+          return;
+        }
+        if (error.code === "voucher_discarded" || error.code === "voucher_locked") {
+          blocked = true;
+          pending = null;
+          drop(updateKey(voucher.id));
+          setNotice("error", "凭证状态已变化，无法继续保存。请返回凭证列表重新打开。");
+          return;
+        }
+      }
+      if (error instanceof RequestError && error.status === 400) {
+        pending = null;
+        drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
+        const fields = error.fields
+          ? Object.fromEntries(Object.entries(error.fields).map(([name, detail]) => [name, detail && detail.message]))
+          : (error.field ? { [error.field]: "输入有误" } : {});
+        showErrors(fields);
+        setNotice("error", "保存失败，服务器拒绝了部分内容。已保留你的录入，请修正后再保存。");
+        return;
+      }
+      if (error instanceof RequestError && (error.status === 401 || error.status === 403)) {
+        pending = frozen;
+        setNotice("error", "登录状态或权限已变化。请重新登录后确认上次保存结果。");
+        return;
+      }
+      pending = frozen;
+      setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
+    }
+
+    async function create(body, key) {
+      const requestKey = key || newKey();
+      if (!store(CREATE_KEY, { actor, key: requestKey, body })) {
+        setNotice("error", "无法在本标签页保存本次保存请求。请检查浏览器会话存储后重试。");
+        refresh();
+        return;
+      }
+      saving = true;
+      notice = null;
+      refresh();
+      const sentSignature = signature();
+      try {
+        const { data, status } = await request(collection, {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ ...body, request_key: requestKey, ready: false }),
+        });
+        if ((status !== 201 && status !== 200) || !data || !data.voucher || !isUuid(data.voucher.id)) {
+          throw new Error("Invalid create receipt");
+        }
+        drop(CREATE_KEY);
+        pending = null;
+        blocked = false;
+        adopt(data.voucher, sentSignature);
+        history.replaceState(null, "", editorUrl(data.voucher.id));
+        setNotice("success", status === 201 ? "草稿已保存。" : "草稿已保存（同一请求的重放回执）。");
+      } catch (error) {
+        handleWriteError(error, "create", { kind: "create", body, key: requestKey });
+      } finally {
+        saving = false;
+        setControls();
+        refresh();
+      }
+    }
+
+    async function update(body, { replay = false, expected = null } = {}) {
+      if (!voucher) return;
+      const revision = expected === null ? voucher.revision : expected;
+      const frozen = { kind: "update", body, expected: revision };
+      if (!store(updateKey(voucher.id), { actor, body, expected: revision })) {
+        setNotice("error", "无法在本标签页保存本次保存请求。请检查浏览器会话存储后重试。");
+        refresh();
+        return;
+      }
+      saving = true;
+      notice = null;
+      refresh();
+      const sentSignature = signature();
+      try {
+        const { data } = await request(voucherUrl(voucher.id), {
+          method: "PATCH",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ ...body, expected_revision: revision, replay, ready: false }),
+        });
+        if (!data || !data.voucher || !isUuid(data.voucher.id)) throw new Error("Invalid update receipt");
+        drop(updateKey(voucher.id));
+        pending = null;
+        adopt(data.voucher, sentSignature);
+        setNotice("success", replay ? "已确认上次保存结果。" : "草稿已保存。");
+      } catch (error) {
+        handleWriteError(error, "update", frozen);
+      } finally {
+        saving = false;
+        setControls();
+        refresh();
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (saving || blocked || readonly || pending || !ready) return;
+      const { body, errors } = collect();
+      if (Object.keys(errors).length) {
+        showErrors(errors);
+        setNotice("error", "存在需要修正的录入内容，尚未提交。");
+        refresh();
+        return;
+      }
+      showErrors({});
+      if (voucher) update(body);
+      else create(body);
+    });
+
+    byId("retry-save").addEventListener("click", () => {
+      if (!pending || saving) return;
+      if (pending.kind === "create") create(pending.body, pending.key);
+      else update(pending.body, { replay: true, expected: pending.expected });
+    });
+
+    byId("add").addEventListener("click", () => {
+      if (readonly || !ready || readRows().length >= MAX_ROWS) return;
+      const row = createRow();
+      row.querySelector("select").focus();
+      refresh();
+    });
+
+    for (const input of [numberInput, dateInput, memoInput]) {
+      input.addEventListener("input", () => {
+        notice = null;
+        refresh();
+      });
+      input.addEventListener("change", () => {
+        notice = null;
+        refresh();
+      });
+    }
+
+    businessSelect.addEventListener("change", () => {
+      notice = null;
+      const selected = businessSelect.value;
+      if (documentIds.length) {
+        const owned = documents.filter((row) => documentIds.includes(row.id));
+        if (owned.some((row) => row.business_id !== selected)) {
+          documentIds = [];
+          setNotice("info", "已切换经济业务，原关联单据不属于该业务，已清除关联。");
+        }
+      }
+      renderBusiness();
+      refresh();
+    });
+
+    // 离开未保存内容的页面时提示；页面内链接先确认再放行。
+    window.addEventListener("beforeunload", (event) => {
+      if (allowLeave || !isDirty()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest ? event.target.closest("a[href]") : null;
+      if (!link || allowLeave || !isDirty()) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (!window.confirm("当前凭证有未保存的修改，离开将丢失这些内容。确定离开吗？")) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      allowLeave = true;
+    });
+
+    // -------------------------------------------------- 初始化
+
+    async function boot() {
+      feedback("正在读取账套科目与业务…", "info");
+      try {
+        const { data: context } = await request(contextUrl);
+        accounts = Array.isArray(context.accounts) ? context.accounts : [];
+        postable = new Set(accounts.filter((row) => row.postable).map((row) => row.code));
+        businesses = Array.isArray(context.businesses) ? context.businesses : [];
+        documents = Array.isArray(context.documents) ? context.documents : [];
+        period = { start: context.period_start, end: context.period_end };
+        dateInput.min = period.start || "";
+        dateInput.max = period.end || "";
+        businessSelect.replaceChildren(new Option("未选择", ""));
+        for (const row of businesses) {
+          businessSelect.append(new Option(row.number + " · " + row.description + "（" + row.amount + " 元）", row.id));
+        }
+      } catch (error) {
+        feedback(describe(error, "账套科目与业务"), "error");
+        byId("save").disabled = true;
+        return;
+      }
+      ready = true;
+
+      if (initialId) {
+        try {
+          const { data } = await request(voucherUrl(initialId));
+          adopt(data);
+        } catch (error) {
+          feedback(describe(error, "凭证详情"), "error");
+          ready = false;
+          setControls();
+          return;
+        }
+      } else {
+        renderLines([]);
+        savedSignature = signature();
+        renderStatus();
+        renderBusiness();
+      }
+
+      const storedCreate = readStored(CREATE_KEY);
+      if (storedCreate && storedCreate.body) {
+        pending = { kind: "create", body: storedCreate.body, key: storedCreate.key };
+        fillFields(storedCreate.body);
+        renderLines(storedCreate.body.lines || []);
+        setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
+      } else if (voucher) {
+        const storedUpdate = readStored(updateKey(voucher.id));
+        if (storedUpdate && storedUpdate.body) {
+          pending = { kind: "update", body: storedUpdate.body, expected: storedUpdate.expected };
+          setNotice("pending", "保存结果待确认。请确认上次保存结果，避免重复创建凭证。");
+        }
+      }
+      feedback("");
+      setControls();
+      refresh();
+    }
+
+    fillBookBar();
+    boot();
+  }
+
+  if (page === "voucher_list") setupList();
+  else if (page === "voucher_editor") setupEditor();
+})();

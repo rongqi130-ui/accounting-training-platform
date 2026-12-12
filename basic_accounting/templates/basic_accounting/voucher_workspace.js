@@ -16,6 +16,16 @@
   const MAX_WHOLE_DIGITS = MAX_DIGITS - MAX_DECIMALS;
   const MAX_CENTS = 9999999999;
 
+  // A01 表单按 DecimalField(max_digits=10, decimal_places=2) 设限。教师动态凭证
+  // 接口允许 12 位整数（DECIMAL_PATTERN），复用同一套整数分值算法时只替换上限，
+  // 不改变默认行为。
+  const LIMITS = {
+    digits: MAX_DIGITS,
+    decimals: MAX_DECIMALS,
+    whole: MAX_WHOLE_DIGITS,
+    cents: MAX_CENTS,
+  };
+
   // 全角数字在 Python 的 Decimal 里同样合法，先折成半角再解析。
   const FULLWIDTH_DIGITS = /[\uFF10-\uFF19]/g;
   // 与 Python Decimal 接受的字符串文法一致：下划线只能出现在数字之间。
@@ -35,7 +45,11 @@
    * 解析一条金额文本。
    * 返回 {kind:"empty"} / {kind:"error", reason} / {kind:"ok", cents}。
    */
-  function parseAmount(raw) {
+  function parseAmount(raw, limits = LIMITS) {
+    const maxDigits = limits.digits;
+    const maxDecimals = limits.decimals;
+    const maxWholeDigits = limits.whole;
+    const maxCents = limits.cents;
     const rawText = toAsciiDigits(raw == null ? "" : String(raw));
     // 只有完全空字符串算「未填写」；纯空白在服务端会报「输入一个数字」，这里保持一致。
     if (rawText === "") return { kind: "empty" };
@@ -64,13 +78,13 @@
     const totalDigits = significant === "" ? digitCount : digitCount + Math.max(0, scaleExponent);
     const wholeDigitsUsed = totalDigits - decimals;
 
-    if (totalDigits > MAX_DIGITS || wholeDigitsUsed > MAX_WHOLE_DIGITS) {
+    if (totalDigits > maxDigits || wholeDigitsUsed > maxWholeDigits) {
       return { kind: "error", reason: "range" };
     }
-    if (decimals > MAX_DECIMALS) return { kind: "error", reason: "scale" };
+    if (decimals > maxDecimals) return { kind: "error", reason: "scale" };
 
     // 分 = 有效数字 × 10^(2 + 指数 - 小数位)，全程整数运算，不做浮点换算。
-    const shift = MAX_DECIMALS + scaleExponent;
+    const shift = maxDecimals + scaleExponent;
     const magnitude = BigInt(digits);
     let cents;
     if (shift >= 0) {
@@ -81,7 +95,7 @@
       cents = magnitude / divisor;
     }
     const signed = Number(cents) * sign;
-    if (!Number.isSafeInteger(signed) || Math.abs(signed) > MAX_CENTS) {
+    if (!Number.isSafeInteger(signed) || Math.abs(signed) > maxCents) {
       return { kind: "error", reason: "range" };
     }
     // 服务端要求金额大于 0；零和负数在展示层同样不能算作已平衡。
@@ -99,9 +113,9 @@
   }
 
   /** 单条分录的展示结论。 */
-  function entrySummary(debit, credit) {
+  function entrySummary(debit, credit, messages = MESSAGES) {
     const broken = [debit, credit].find((amount) => amount.kind === "error");
-    if (broken) return { state: broken.reason, text: MESSAGES[broken.reason], complete: false };
+    if (broken) return { state: broken.reason, text: messages[broken.reason], complete: false };
     if (debit.kind === "empty" && credit.kind === "empty") {
       return { state: "empty", text: "借贷未填写", complete: false };
     }
@@ -123,7 +137,8 @@
    * 合计只在所有分录都填完整时才可能判为平衡；存在无效金额或未填完时分录差额
    * 不会被当成「已校验通过」。
    */
-  function summarize(rows) {
+  function summarize(rows, options = {}) {
+    const messages = options.messages || MESSAGES;
     let debitTotal = 0;
     let creditTotal = 0;
     let incomplete = 0;
@@ -133,7 +148,7 @@
       if (debit.kind === "ok") debitTotal += debit.cents;
       if (credit.kind === "ok") creditTotal += credit.cents;
       if (debit.kind === "error" || credit.kind === "error") broken = true;
-      const summary = entrySummary(debit, credit);
+      const summary = entrySummary(debit, credit, messages);
       if (!summary.complete) incomplete += 1;
       if (summary.state === "unbalanced") offsetting += 1;
       return summary;
@@ -181,11 +196,13 @@
     return { entries, debitText, creditText, diffText, state, hint, difference, incomplete, offsetting };
   }
 
-  const api = { parseAmount, formatCents, entrySummary, summarize };
+  const api = { parseAmount, formatCents, entrySummary, summarize, LIMITS, MESSAGES };
   if (typeof module === "object" && module && typeof module.exports === "object") {
     module.exports = api;
     return;
   }
+  // 教师动态凭证工作台复用同一套整数分值算法；学生页行为不变。
+  window.VoucherMath = api;
 
   const form = document.querySelector("form.a01-form");
   if (!form) return;

@@ -1,0 +1,63 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}凭证列表 · 动态会计工作台{% endblock %}
+{% block extra_styles %}{% include "teaching/accounting_ui/vouchers.css" %}{% endblock %}
+{% block accounting_title %}凭证列表{% endblock %}
+{% block accounting_data %} data-book-id="{{ book_id }}" data-book-detail="{{ book_detail }}"
+     data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"
+     data-voucher-pattern="{{ voucher_pattern }}" data-editor-new="{{ editor_new }}"
+     data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{{ overview_url }}">账套概览</a>
+<a class="wb-button wb-button--primary" href="{{ editor_new }}">新建凭证</a>
+{% endblock %}
+{% block accounting_content %}
+<p class="au-bookbar" id="au-bookbar">
+  <span class="au-note" id="au-bookbar-text">正在读取账套上下文…</span>
+</p>
+<section class="au-panel" aria-label="凭证列表">
+  <div class="au-bar au-vfilter">
+    <div class="au-segments" role="group" aria-label="按状态筛选">
+      <button type="button" class="au-segment" data-status="" aria-pressed="true">全部</button>
+      <button type="button" class="au-segment" data-status="draft" aria-pressed="false">草稿</button>
+      <button type="button" class="au-segment" data-status="ready" aria-pressed="false">正式凭证</button>
+    </div>
+    <label for="au-number">精确凭证编号</label>
+    <input id="au-number" type="search" maxlength="30" placeholder="如 JZ-001" autocomplete="off" disabled>
+    <button id="au-search" class="wb-button" type="button" disabled>查询</button>
+    <button id="au-reset" class="wb-button" type="button" disabled>重置</button>
+    <p class="au-note au-vhint">按创建时间倒序 · 仅支持状态与精确编号筛选</p>
+  </div>
+  {% include "teaching/accounting_ui/feedback.html" with initial="正在读取当前账套凭证列表…" %}
+  <div id="au-vtable" class="au-scroll" tabindex="0" role="region" aria-label="凭证表格" hidden>
+    <table class="au-vouchers">
+      <thead><tr>
+        <th scope="col">凭证编号</th><th scope="col">制单日期</th><th scope="col">凭证摘要</th>
+        <th scope="col">关联业务</th><th scope="col" class="au-num">借方合计（元）</th>
+        <th scope="col" class="au-num">贷方合计（元）</th><th scope="col" class="au-num">行数</th>
+        <th scope="col">状态与修订</th><th scope="col">操作</th>
+      </tr></thead>
+      <tbody id="au-vrows"></tbody>
+    </table>
+  </div>
+  <button id="au-retry" class="wb-button au-retry" type="button" hidden>重试加载</button>
+  <nav id="au-pagination" class="au-pager" aria-label="凭证分页" hidden>
+    <span id="au-page-label"></span>
+    <button id="au-previous" class="wb-button" type="button">上一页</button>
+    <button id="au-next" class="wb-button" type="button">下一页</button>
+  </nav>
+</section>
+<template id="au-voucher-row">
+  <tr>
+    <th scope="row"><span data-field="number"></span><span class="au-sub" data-field="updated"></span></th>
+    <td data-field="date"></td>
+    <td data-field="memo"></td>
+    <td data-field="business"></td>
+    <td class="au-num" data-field="debit"></td>
+    <td class="au-num" data-field="credit"></td>
+    <td class="au-num" data-field="lines"></td>
+    <td class="au-status"><span class="au-badge" data-field="status"></span> <span class="au-sub" data-field="revision"></span></td>
+    <td><a class="wb-button" data-open></a></td>
+  </tr>
+</template>
+{% endblock %}
+{% block page_script %}<script>{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

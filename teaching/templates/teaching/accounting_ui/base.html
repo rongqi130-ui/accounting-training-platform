@@ -1,7 +1,7 @@
 {% extends "teaching/base.html" %}
 {% block title %}动态会计工作台{% endblock %}
 {% block body_class %}teacher-workbench accounting-ui{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}</style>{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}{% block extra_styles %}{% endblock %}</style>{% endblock %}
 {% block site_header %}
 <aside class="wb-rail" aria-label="教师工作区">
   <a class="wb-brand" href="{% url 'dashboard' %}">
@@ -16,6 +16,12 @@
     <a href="{% url 'accounting_ui:overview' book_id %}" aria-current="page">账套概览</a>
     {% elif accounting_page == 'initialize' %}
     <a href="{% url 'accounting_ui:initialize' resource.pk %}" aria-current="page">账套初始化</a>
+    {% elif book_id %}
+    <a href="{% url 'accounting_ui:overview' book_id %}">账套概览</a>
+    {% endif %}
+    {% if book_id and accounting_page != 'initialize' %}
+    <a href="{% url 'accounting_ui:voucher-list' book_id %}"{% if accounting_page == 'voucher_list' %} aria-current="page"{% endif %}>凭证列表</a>
+    <a href="{% url 'accounting_ui:voucher-new' book_id %}"{% if accounting_page == 'voucher_editor' %} aria-current="page"{% endif %}>凭证录入工作台</a>
     {% endif %}
   </nav>
   <div class="wb-account">
@@ -40,10 +46,10 @@
     </div>
     <div class="au-actions">{% block toolbar_actions %}{% endblock %}</div>
   </header>
-  <div class="au-content">
+  <div class="au-content{% block content_class %}{% endblock %}">
     {% block accounting_content %}{% endblock %}
     <noscript><p class="au-feedback au-error">请启用 JavaScript 后使用动态会计工作台。</p></noscript>
   </div>
 </div>
-<script>{% include "teaching/accounting_ui/workspace.js" %}</script>
+{% block page_script %}<script>{% include "teaching/accounting_ui/workspace.js" %}</script>{% endblock %}
 {% endblock %}

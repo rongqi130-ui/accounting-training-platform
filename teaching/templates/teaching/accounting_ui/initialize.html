@@ -9,6 +9,7 @@
 {% block accounting_content %}
 {{ source_options|json_script:"au-source-options" }}
 {% include "teaching/accounting_ui/feedback.html" %}
+<p class="au-feedback au-pending" id="au-pending-note" hidden>关闭本标签页后将无法继续确认原初始化请求。请先到账套管理核对是否已经创建账套，避免重复创建。</p>
 <div id="au-completion" class="au-actions au-completion" hidden>
   <button class="wb-button" id="au-another" type="button" hidden>另建独立账套</button>
   <a class="wb-button wb-button--primary" id="au-enter-created">进入已初始化账套</a>

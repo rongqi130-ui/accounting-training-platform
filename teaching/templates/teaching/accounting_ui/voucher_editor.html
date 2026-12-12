@@ -1,0 +1,95 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}凭证录入工作台 · 动态会计工作台{% endblock %}
+{% block extra_styles %}{% include "teaching/accounting_ui/vouchers.css" %}{% endblock %}
+{% block accounting_title %}凭证录入工作台{% endblock %}
+{% block accounting_data %} data-book-id="{{ book_id }}" data-book-detail="{{ book_detail }}"
+     data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"
+     data-voucher-pattern="{{ voucher_pattern }}" data-editor-new="{{ editor_new }}"
+     data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"
+     data-voucher-id="{{ voucher_id|default:'' }}"{% endblock %}
+{% block content_class %} au-content--editor{% endblock %}
+{% block toolbar_actions %}
+<span class="au-badge" id="au-vstatus" data-state="new">正在读取…</span>
+<a class="wb-button" id="au-back" href="{{ list_url }}">返回凭证列表</a>
+{% endblock %}
+{% block accounting_content %}
+<div class="au-editor">
+  <p class="au-bookbar" id="au-bookbar">
+    <span class="au-note" id="au-bookbar-text">正在读取账套上下文…</span>
+  </p>
+  {% include "teaching/accounting_ui/feedback.html" %}
+  <div class="au-editor-grid">
+    <form id="au-voucher" class="au-voucher" novalidate>
+      {% csrf_token %}
+      <div class="au-voucher-head">
+        <div class="au-field">
+          <label for="au-number">凭证编号</label>
+          <input id="au-number" name="number" type="text" maxlength="30" autocomplete="off"
+                 placeholder="字母、数字、短横线或下划线" disabled>
+          <p class="au-field-error" data-error="number" hidden></p>
+        </div>
+        <div class="au-field">
+          <label for="au-date">制单日期</label>
+          <input id="au-date" name="date" type="date" disabled>
+          <p class="au-field-error" data-error="date" hidden></p>
+        </div>
+        <div class="au-field">
+          <label for="au-business">关联经济业务</label>
+          <select id="au-business" name="business_id" disabled>
+            <option value="">未选择</option>
+          </select>
+          <p class="au-field-error" data-error="business_id" hidden></p>
+        </div>
+        <div class="au-field au-field--wide">
+          <label for="au-memo">凭证摘要</label>
+          <input id="au-memo" name="memo" type="text" maxlength="120" autocomplete="off" disabled>
+          <p class="au-field-error" data-error="memo" hidden></p>
+        </div>
+        <div class="au-field au-field--docs">
+          <span class="au-label">原始单据</span>
+          <p class="au-docs-summary" id="au-docs-summary">尚未关联</p>
+          <p class="au-note">单据关联在本阶段只读展示；切换经济业务会清除不属于该业务的关联。</p>
+        </div>
+      </div>
+      <div class="au-lines" id="au-lines-scroll">
+        <table class="au-lines-table">
+          <thead><tr>
+            <th scope="col" class="au-col-index">行号</th>
+            <th scope="col">末级科目编码与名称</th>
+            <th scope="col" class="au-col-amount">借方金额（元）</th>
+            <th scope="col" class="au-col-amount">贷方金额（元）</th>
+            <th scope="col" class="au-col-remove">移除</th>
+          </tr></thead>
+          <tbody id="au-lines"></tbody>
+        </table>
+        <p class="au-field-error" data-error="lines" hidden></p>
+        <button id="au-add" class="wb-button" type="button" disabled>添加分录行</button>
+        <span class="au-note">Tab 顺序切换科目与金额 · 回车不提交表单</span>
+      </div>
+      <div class="au-voucher-foot">
+        <dl class="au-figures">
+          <div><dt>借方合计</dt><dd id="au-total-debit">—</dd></div>
+          <div><dt>贷方合计</dt><dd id="au-total-credit">—</dd></div>
+          <div><dt>差额</dt><dd id="au-total-diff" data-state="empty">—</dd></div>
+          <div><dt>平衡</dt><dd><span class="au-badge" id="au-balance" data-state="empty">未填写</span></dd></div>
+        </dl>
+        <p class="au-note au-balance-hint" id="au-balance-hint" hidden></p>
+        <p class="au-note au-save-state" id="au-save-state" role="status" aria-live="polite">尚未保存</p>
+        <div class="au-actions">
+          <button id="au-retry-save" class="wb-button" type="button" hidden>确认上次保存结果</button>
+          <button id="au-save" class="wb-button wb-button--primary" type="submit" disabled>保存草稿</button>
+        </div>
+      </div>
+    </form>
+    <aside class="au-docs" aria-label="原始业务与单据">
+      <h2>原始业务与单据</h2>
+      <div id="au-biz" class="au-biz">
+        <p class="au-note">未选择经济业务。</p>
+      </div>
+      <h3>关联单据</h3>
+      <ul id="au-docs-list" class="au-doc-list"><li class="au-note">尚未关联单据。</li></ul>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

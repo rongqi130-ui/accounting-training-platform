@@ -244,6 +244,7 @@
       start.textContent = busy ? "正在初始化…" : "初始化账套";
       retry.hidden = !pending || foreignIntent;
       retry.disabled = busy;
+      byId("pending-note").hidden = !pending;
       byId("resume").hidden = !(foreignIntent && pending);
       if (!byId("resume").hidden) {
         byId("resume-link").href = resourceUrl(root.dataset.initializePattern, entry.body.resource_id);

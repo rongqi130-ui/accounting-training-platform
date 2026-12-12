@@ -39,6 +39,36 @@ def overview(request, book_id):
                       book_id=str(book_id))
 
 
+def _voucher_links(book_id):
+    return {
+        "book_id": str(book_id),
+        "book_detail": reverse("books:detail", args=[book_id]),
+        "voucher_collection": reverse("books:vouchers", args=[book_id]),
+        "voucher_context": reverse("books:context", args=[book_id]),
+        "voucher_pattern": reverse("books:voucher-detail", args=[book_id, UUID(int=0)]),
+        "editor_new": reverse("accounting_ui:voucher-new", args=[book_id]),
+        "editor_pattern": reverse("accounting_ui:voucher-edit", args=[book_id, UUID(int=0)]),
+        "list_url": reverse("accounting_ui:voucher-list", args=[book_id]),
+        "overview_url": reverse("accounting_ui:overview", args=[book_id]),
+    }
+
+
+@resource_teacher
+@require_GET
+def vouchers(request, book_id):
+    # The page is a shell: every figure comes from the authorized voucher API,
+    # so the display layer never derives totals or statuses of its own.
+    return _workspace(request, "voucher_list", **_voucher_links(book_id))
+
+
+@resource_teacher
+@require_GET
+def voucher_editor(request, book_id, voucher_id=None):
+    context = _voucher_links(book_id)
+    context.update(voucher_id=None if voucher_id is None else str(voucher_id))
+    return _workspace(request, "voucher_editor", **context)
+
+
 def _preview(content, *, field, value, label):
     name, start, end = content
     start, end = read_date(start), read_date(end)

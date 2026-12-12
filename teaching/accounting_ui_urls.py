@@ -8,4 +8,7 @@ urlpatterns = [
     path("books/", views.index, name="index"),
     path("books/initialize/<int:resource_id>/", views.initialize, name="initialize"),
     path("books/<uuid:book_id>/", views.overview, name="overview"),
+    path("books/<uuid:book_id>/vouchers/", views.vouchers, name="voucher-list"),
+    path("books/<uuid:book_id>/vouchers/new/", views.voucher_editor, name="voucher-new"),
+    path("books/<uuid:book_id>/vouchers/<uuid:voucher_id>/edit/", views.voucher_editor, name="voucher-edit"),
 ]

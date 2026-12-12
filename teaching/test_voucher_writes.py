@@ -231,7 +231,7 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         key = UUID(voucher_id).hex
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT revision, hex(memo), hex(date), hex(updated_at), hex(session_id)"
+                "SELECT revision, hex(memo), hex(date), hex(updated_at), hex(session_id), hex(document_ids)"
                 " FROM teaching_dynamicvoucher WHERE id=%s", [key],
             )
             header = cursor.fetchone()
@@ -250,10 +250,11 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         self.assert_recovery_omitted(response, 7)
         statements = [item["sql"] for item in captured]
         metadata = next(i for i, sql in enumerate(statements) if 'FROM "teaching_dynamicvoucher"' in sql)
-        bodies = [i for i, sql in enumerate(statements) if 'LEFT OUTER JOIN "teaching_dynamicvoucherline"' in sql]
+        bodies = [i for i, sql in enumerate(statements) if '"recovery_document_ids"' in sql]
         self.assertEqual(len(bodies), 1)
         self.assertLess(metadata, bodies[0])
         self.assertNotIn('"memo"', statements[metadata])
+        self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in sql for sql in statements))
         self.assertTrue(any("ROLLBACK TO SAVEPOINT" in sql for sql in statements[bodies[0] + 1:]))
         self.assertEqual(self.raw_voucher_state(row["id"]), before)
 
@@ -284,8 +285,95 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
                     response = self.edit(row["id"], 2, replay=True)
                 self.assert_recovery_omitted(response, 3)
                 self.assertEqual(self.raw_voucher_state(row["id"]), before)
-                self.assertEqual(sum('LEFT OUTER JOIN "teaching_dynamicvoucherline"' in q["sql"] for q in captured), 1)
+                self.assertEqual(sum('"recovery_document_ids"' in q["sql"] for q in captured), 1)
                 self.assert_recovery_omitted(self.edit(row["id"], 1), 3)
+
+    def test_deep_stored_documents_degrade_for_conflict_replay_and_locked(self):
+        draft = self.post().json()["voucher"]["id"]
+        ready = vouchers.create_voucher(self.owner, self.book.pk, uuid4(), payload_for(self.source), ready=True)
+        document_ids = "[" * 1250 + "0" + "]" * 1250
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT json_valid(%s)", [document_ids])
+            accepts_history = cursor.fetchone()[0]
+            # Recent SQLite versions reject this depth on writes. A migrated
+            # database can still contain it from an older SQLite version.
+            if not accepts_history:
+                cursor.execute("PRAGMA ignore_check_constraints=ON")
+            try:
+                cursor.execute(
+                    "UPDATE teaching_dynamicvoucher SET document_ids=%s, revision=1 WHERE id=%s",
+                    [document_ids, UUID(draft).hex],
+                )
+                cursor.execute("UPDATE teaching_dynamicvoucher SET document_ids=%s WHERE id=%s",
+                               [document_ids, ready["id"].hex])
+            finally:
+                if not accepts_history:
+                    cursor.execute("PRAGMA ignore_check_constraints=OFF")
+        cases = ((draft, 1, 0, False, "voucher_conflict"),
+                 (draft, 1, 0, True, "voucher_conflict"),
+                 (str(ready["id"]), 0, 0, False, "voucher_locked"))
+        for voucher_id, stored, expected, replay, code in cases:
+            with self.subTest(replay=replay, code=code):
+                before = self.raw_voucher_state(voucher_id)
+                with CaptureQueriesContext(connection) as captured:
+                    response = self.edit(voucher_id, expected, replay=replay)
+                self.assert_recovery_omitted(response, stored, code)
+                self.assertEqual(self.raw_voucher_state(voucher_id), before)
+                self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in q["sql"] for q in captured))
+
+    def test_stored_document_shape_count_and_capacity_are_rejected(self):
+        row = self.post().json()["voucher"]
+        uid = str(uuid4())
+        storage_limit = api.MAX_DOCUMENT_IDS * (36 * 6 + 4) + 2
+        examples = (
+            json.dumps([{"id": uid}]), json.dumps([uid, uid]),
+            json.dumps([str(UUID(int=n)) for n in range(1, api.MAX_DOCUMENT_IDS + 2)]),
+            " " * storage_limit + "[]",
+        )
+        for raw in examples:
+            with self.subTest(size=len(raw)):
+                with connection.cursor() as cursor:
+                    cursor.execute("UPDATE teaching_dynamicvoucher SET document_ids=%s WHERE id=%s",
+                                   [raw, UUID(row["id"]).hex])
+                with CaptureQueriesContext(connection) as captured, patch.object(
+                    vouchers, "_decode_recovery_text", wraps=vouchers._decode_recovery_text,
+                ) as decode:
+                    self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
+                header_sql = next(q["sql"] for q in captured if '"recovery_document_ids"' in q["sql"])
+                self.assertIn('length(CAST("teaching_dynamicvoucher"."document_ids" AS BLOB))', header_sql)
+                if len(raw) > storage_limit:
+                    self.assertTrue(any(call.args == (-1,) for call in decode.call_args_list))
+                    self.assertFalse(any(call.args == (raw.encode(),) for call in decode.call_args_list))
+
+    def test_bounded_recovery_preserves_escaped_uuid_and_multibyte_memo(self):
+        row = self.post({**EMPTY, "lines": [{"debit": "999999999999.99"}]}).json()["voucher"]
+        uid = str(uuid4())
+        encoded = ' [ "' + "".join(f"\\u{ord(char):04x}" for char in uid) + '" ] '
+        memo = "账📄" * 60
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET document_ids=%s, memo=%s WHERE id=%s",
+                           [encoded, memo, UUID(row["id"]).hex])
+        with CaptureQueriesContext(connection) as captured:
+            response = self.edit(row["id"], 1)
+        self.assert_error(response, 409, "voucher_conflict")
+        restored = response.json()["current"]
+        self.assertEqual(restored["document_ids"], [uid])
+        self.assertEqual(restored["memo"], memo)
+        self.assertEqual(restored["lines"][0]["debit"], "999999999999.99")
+        line_sql = next(q["sql"] for q in captured if 'FROM "teaching_dynamicvoucherline"' in q["sql"])
+        self.assertIn("LIMIT 31", line_sql)
+        self.assertIn('"teaching_dynamicvoucher"."book_id"', line_sql)
+
+    def test_wrong_sqlite_storage_type_never_becomes_a_recovered_date_or_line(self):
+        row = self.post({**EMPTY, "lines": [{"debit": "9.50"}]}).json()["voucher"]
+        key = UUID(row["id"]).hex
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET date=CAST('2026-01-01' AS BLOB) WHERE id=%s", [key])
+        self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE teaching_dynamicvoucher SET date=NULL WHERE id=%s", [key])
+            cursor.execute("UPDATE teaching_dynamicvoucherline SET position=X'80' WHERE voucher_id=%s", [key])
+        self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
 
     def test_matching_revision_keeps_regular_save_and_rollback_behavior(self):
         row = self.post(payload_for(self.source)).json()["voucher"]
@@ -307,17 +395,19 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         row = self.post().json()["voucher"]
         before = self.raw_voucher_state(row["id"])
 
-        def fail_body_load(execute, sql, params, many, context):
-            if 'LEFT OUTER JOIN "teaching_dynamicvoucherline"' in sql:
-                return execute("SELECT * FROM w4_r1_missing_table", None, False, context)
-            return execute(sql, params, many, context)
+        for target in ('"recovery_document_ids"', 'FROM "teaching_dynamicvoucherline"'):
+            with self.subTest(target=target):
+                def fail_body_load(execute, sql, params, many, context):
+                    if target in sql:
+                        return execute("SELECT * FROM w4_r2_missing_table", None, False, context)
+                    return execute(sql, params, many, context)
 
-        with connection.execute_wrapper(fail_body_load):
-            response = self.edit(row["id"], 1)
-        self.assert_error(response, 500, "internal_error")
-        self.assertNotIn("current", response.json())
-        self.assertIsNone(response.json()["error"]["params"])
-        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+                with connection.execute_wrapper(fail_body_load):
+                    response = self.edit(row["id"], 1)
+                self.assert_error(response, 500, "internal_error")
+                self.assertNotIn("current", response.json())
+                self.assertIsNone(response.json()["error"]["params"])
+                self.assertEqual(self.raw_voucher_state(row["id"]), before)
 
     def test_zero_updated_rows_without_a_revision_change_do_not_confirm_conflict(self):
         row = self.post().json()["voucher"]

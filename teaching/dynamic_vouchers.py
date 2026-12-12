@@ -1,6 +1,5 @@
 import json
 import re
-import sqlite3
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -8,10 +7,10 @@ from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, OperationalError, connection, transaction
-from django.db.models import CharField, F, Func
-from django.db.models.functions import Cast
+from django.db import DatabaseError, connection, transaction
+from django.db.models import BinaryField, CharField, F, Func, IntegerField
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 
 from .accounting_books import owned_books
 from .case_design import BUSINESS_NUMBER_PATTERN, MAX_ENTRY_ROWS, decimal_value, read_date
@@ -300,20 +299,15 @@ def voucher_line_columns(relation, *, guarded):
     return columns
 
 
-def _voucher_result(vouchers, voucher_id, *, guarded, recovery=False):
+def _voucher_result(vouchers, voucher_id, *, guarded):
     """Serialize one scoped voucher with its ordered lines from a single statement."""
     # A LEFT JOIN preserves empty drafts. Reading the header or related manager
     # separately would allow a concurrent commit between the two statements.
-    columns = voucher_line_columns("lines", guarded=guarded)
-    if recovery:
-        # SQLite's date converter can turn malformed stored dates into None.
-        columns["stored_date"] = Cast("date", CharField())
-    query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(*RESULT_HEADER, **columns)
+    query = vouchers.filter(pk=identifier(voucher_id)).order_by("lines__position").values(
+        *RESULT_HEADER, **voucher_line_columns("lines", guarded=guarded))
     rows = list(query[:MAX_ENTRY_ROWS + 1] if guarded else query)
     if not rows:
         raise PermissionDenied("无法访问该账套凭证。")
-    if recovery and rows[0]["date"] is None and rows[0]["stored_date"] is not None:
-        raise ValueError("Invalid stored voucher date.")
     lines = [row for row in rows if row["line_id"] is not None]
     return {**{field: rows[0][field] for field in RESULT_HEADER}, "lines": (
         [stored_line_result(row) for row in lines] if guarded else encode_lines(lines))}
@@ -506,23 +500,109 @@ def update_draft_with_recovery(actor, book_id, voucher_id, expected_revision, pa
                            ready=False, session_id=session_id, replay=replay, guarded=True)
 
 
+class _InvalidRecoveryBody(Exception):
+    """Stored optional data cannot produce a complete recovery snapshot."""
+
+
+class _RecoveryText(Func):
+    """Project bounded SQLite TEXT as bytes, before driver or ORM decoding."""
+
+    output_field = BinaryField()
+    template = (
+        "CASE WHEN %(expressions)s IS NULL THEN NULL "
+        "WHEN typeof(%(expressions)s) = 'text' AND length(CAST(%(expressions)s AS BLOB)) <= %(limit)s "
+        "THEN CAST(%(expressions)s AS BLOB) ELSE -1 END"
+    )
+
+
+def _decode_recovery_text(raw):
+    if raw is None:
+        return None
+    if type(raw) is not bytes:
+        raise _InvalidRecoveryBody
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise _InvalidRecoveryBody from error
+
+
+def _recovery_documents(text, max_ids):
+    # UUIDs can use standard JSON Unicode escapes. Reject nesting, other token
+    # types and excess elements before letting the JSON decoder see the input.
+    space = r"[ \t\r\n]*"
+    token = r'"(?:[0-9a-fA-F-]|\\u[0-9a-fA-F]{4}){32,36}"'
+    tail = rf"(?:{space},{space}{token}){{0,{max_ids - 1}}}"
+    if text is None or re.fullmatch(rf"{space}\[{space}(?:{token}{tail}{space})?\]{space}", text) is None:
+        raise _InvalidRecoveryBody
+    return json.loads(text)
+
+
+def _read_recovery_body(voucher, metadata):
+    from .book_api import MAX_DOCUMENT_IDS, project_voucher_detail
+
+    # One header, then at most one extra line to detect overflow. Never repeat
+    # the potentially large document array in every row of a line join.
+    header = DynamicVoucher.objects.filter(book_id=voucher.book_id, pk=voucher.pk).values(
+        recovery_number=_RecoveryText("number", limit=30 * 4),
+        recovery_memo=_RecoveryText("memo", limit=120 * 4),
+        recovery_date=_RecoveryText("date", limit=32),
+        recovery_business_id=_RecoveryText("business_id", limit=36),
+        recovery_session_id=_RecoveryText("session_id", limit=36),
+        recovery_created_at=_RecoveryText("created_at", limit=64),
+        recovery_updated_at=_RecoveryText("updated_at", limit=64),
+        # Six bytes per fully escaped UUID character, plus quotes and separator.
+        recovery_document_ids=_RecoveryText("document_ids", limit=MAX_DOCUMENT_IDS * (36 * 6 + 4) + 2),
+    ).first()
+    if header is None:
+        raise PermissionDenied("无法访问该账套凭证。")
+    body = {key.removeprefix("recovery_"): _decode_recovery_text(value) for key, value in header.items()}
+    body["document_ids"] = _recovery_documents(body["document_ids"], MAX_DOCUMENT_IDS)
+
+    try:
+        for key in ("business_id", "session_id"):
+            if body[key] is not None:
+                body[key] = UUID(body[key])
+        if body["date"] is not None:
+            body["date"] = parse_date(body["date"])
+            if body["date"] is None:
+                raise _InvalidRecoveryBody
+        for key in ("created_at", "updated_at"):
+            value = parse_datetime(body[key]) if body[key] is not None else None
+            if value is None:
+                raise _InvalidRecoveryBody
+            body[key] = value if timezone.is_aware(value) else timezone.make_aware(value, connection.timezone)
+    except ValueError as error:
+        raise _InvalidRecoveryBody from error
+
+    rows = list(DynamicVoucherLine.objects.filter(voucher_id=voucher.pk, voucher__book_id=voucher.book_id)
+                .order_by("position").values(
+                    recovery_position=Func("position", output_field=IntegerField(),
+                                           template="CASE WHEN typeof(%(expressions)s) = 'integer' "
+                                                    "THEN %(expressions)s END"),
+                    recovery_account=_RecoveryText("account_code", limit=20 * 4),
+                    recovery_debit=StoredVoucherAmount("debit"),
+                    recovery_credit=StoredVoucherAmount("credit"),
+                )[:MAX_ENTRY_ROWS + 1])
+    if len(rows) > MAX_ENTRY_ROWS:
+        raise _InvalidRecoveryBody
+    body["lines"] = [
+        stored_line_result({"position": row["recovery_position"],
+                            "account_code": _decode_recovery_text(row["recovery_account"]),
+                            "debit": row["recovery_debit"], "credit": row["recovery_credit"]})
+        for row in rows
+    ]
+    saved = {**body, **metadata, "status": voucher.status}
+    if project_voucher_detail(saved) is None:
+        raise _InvalidRecoveryBody
+    return saved
+
+
 def _conflict_snapshot(book, voucher):
-    """Read optional recovery data after the locked, scoped metadata established a conflict."""
     metadata = {"book_id": book.pk, "id": voucher.pk, "revision": voucher.revision}
     try:
-        saved = _voucher_result(book.vouchers, voucher.pk, guarded=True, recovery=True)
-    except ValueError:
-        # A stored field conversion failed before projection could validate it.
+        return _read_recovery_body(voucher, metadata)
+    except _InvalidRecoveryBody:
         return metadata
-    except OperationalError as error:
-        cause = error.__cause__
-        # CPython sqlite3 raises an unnumbered OperationalError when fetching
-        # invalid TEXT. Engine errors and unrelated failures must propagate.
-        if (type(cause) is sqlite3.OperationalError and getattr(cause, "sqlite_errorcode", None) is None
-                and str(cause).startswith("Could not decode to UTF-8 column ")):
-            return metadata
-        raise
-    return saved if saved["revision"] == voucher.revision else metadata
 
 
 def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
@@ -570,13 +650,11 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                 if not guarded and matches_saved(voucher, header, lines):
                     return success(result(), replayed=True)
                 if guarded:
-                    from .book_api import project_voucher_detail
-
                     saved = _conflict_snapshot(book, voucher)
                     expected_lines = [
                         {"position": position, **line} for position, line in enumerate(encode_lines(lines), 1)
                     ]
-                    if (project_voucher_detail(saved) is not None
+                    if ("lines" in saved
                             and all(saved[name] == value for name, value in header.items())
                             and saved["lines"] == expected_lines):
                         return success(saved, replayed=True)

@@ -159,3 +159,33 @@
   .accounting-ui .au-editor-grid { grid-template-columns: minmax(0, 1fr); }
   .accounting-ui .au-docs { max-height: 220px; }
 }
+.accounting-ui .au-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+  color: #1a1b21;
+  background: #fff;
+  border: 1px solid #e2e5eb;
+  border-radius: 4px;
+}
+.accounting-ui .au-dialog::backdrop { background: rgb(19 22 28 / 48%); }
+.accounting-ui .au-dialog h2 { font-size: 15px; margin: 0 0 10px; }
+.accounting-ui .au-dialog p { margin: 0 0 12px; }
+.accounting-ui .au-dialog .au-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.accounting-ui .au-dialog--comparison { width: min(940px, calc(100vw - 24px)); }
+.accounting-ui .au-comparison-scroll { overflow: auto; max-height: 55dvh; }
+.accounting-ui .au-comparison-scroll table { width: 100%; min-width: 470px; table-layout: fixed; }
+.accounting-ui .au-comparison-scroll td { white-space: pre-line; overflow-wrap: anywhere; }
+.accounting-ui .au-comparison-scroll th:first-child { width: 24%; }
+.accounting-ui .au-comparison-scroll tr[data-change="true"] td { background: #fff8e6; }
+.accounting-ui #au-operation-confirm[data-intent="danger"] {
+  color: #8b2a23;
+  background: #fff;
+  border-color: #ba1a1a;
+}
+.accounting-ui #au-operation-confirm[data-intent="warning"] {
+  color: #78350f;
+  background: #fef3c7;
+  border-color: #e2e5eb;
+}

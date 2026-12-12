@@ -23,12 +23,13 @@
   // ---------------------------------------------------------------- 公共
 
   class RequestError extends Error {
-    constructor(status, code, fields, field) {
+    constructor(status, code, fields, field, current) {
       super(code || "Unexpected response");
       this.status = status;
       this.code = code || "";
       this.fields = fields || null;
       this.field = field || "";
+      this.current = current;
     }
   }
 
@@ -48,7 +49,7 @@
       const data = await response.json();
       if (!response.ok) {
         const detail = data && data.error ? data.error : {};
-        throw new RequestError(response.status, detail.code, detail.fields, detail.field);
+        throw new RequestError(response.status, detail.code, detail.fields, detail.field, data?.current);
       }
       return { data, status: response.status };
     } finally {
@@ -122,9 +123,18 @@
     const editorPattern = root.dataset.editorPattern;
     const PAGE_SIZE = 50;
 
-    let page = 1;
-    let status = "";
-    let number = "";
+    const queryState = new URLSearchParams(location.search);
+    const requestedPage = Number(queryState.get("page"));
+    let page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2147483647 ?
+      requestedPage : 1;
+    let status = ["draft", "ready"].includes(queryState.get("status")) ? queryState.get("status") : "";
+    let number = NUMBER_PATTERN.test(queryState.get("number") || "") ? queryState.get("number").toUpperCase() : "";
+    const discardReceiptKey = "accounting-ui.voucher-discard-result." + root.dataset.bookId + "." + actor;
+    let discardReceipt;
+    try {
+      discardReceipt = sessionStorage.getItem(discardReceiptKey);
+      sessionStorage.removeItem(discardReceiptKey);
+    } catch { /* Optional receipt banner. */ }
     let data = null;
     let generation = 0;
     let businesses = new Map();
@@ -202,7 +212,10 @@
         badge.textContent = draft ? "草稿" : "正式凭证";
         badge.dataset.state = draft ? "draft" : "ready";
         const open = row.querySelector("[data-open]");
-        open.href = editorUrl(item.id);
+        const backlink = new URLSearchParams({ page: String(page) });
+        if (status) backlink.set("status", status);
+        if (number) backlink.set("number", number);
+        open.href = editorUrl(item.id) + "?" + backlink;
         open.textContent = draft ? "继续录入" : "查看凭证";
         open.setAttribute("aria-label", open.textContent + " " + (item.number || "未编号"));
         rows.append(row);
@@ -248,6 +261,10 @@
         data = result;
         numberInput.disabled = search.disabled = reset.disabled = false;
         render();
+        if (discardReceipt) {
+          feedback(discardReceipt === "deleted" ? "草稿已废弃。" : "已核对废弃结果，服务器已无该草稿。", "success");
+          discardReceipt = null;
+        }
       } catch (error) {
         if (ticket !== generation) return;
         feedback(describe(error, "凭证列表"), "error");
@@ -288,7 +305,11 @@
     retry.addEventListener("click", () => load(page));
 
     fillBookBar();
-    loadContext().then(() => load(1));
+    numberInput.value = number;
+    for (const button of segments) {
+      button.setAttribute("aria-pressed", String((button.dataset.status || "") === status));
+    }
+    loadContext().then(() => load(page));
   }
 
   // ---------------------------------------------------------------- 录入台
@@ -335,6 +356,9 @@
     let saving = false;
     let blocked = false;
     let readonly = false;
+    let editingReady = false;
+    let conflict = null;
+    let operation = null;
     let pending = null;
     let notice = null;
     let allowLeave = false;
@@ -346,7 +370,7 @@
     const CREATE_KEY = CREATE_PREFIX + bookId;
     const updateKey = (id) => UPDATE_PREFIX + bookId + "." + id;
     const scopedKey = (key) => key + "." + actor;
-    const fieldsLocked = () => readonly || !ready || saving || Boolean(pending);
+    const fieldsLocked = () => readonly || !ready || saving || Boolean(pending || conflict);
 
     const csrf = () => (form.elements.csrfmiddlewaretoken ? form.elements.csrfmiddlewaretoken.value : "");
     const jsonHeaders = () => ({ "Content-Type": "application/json", "X-CSRFToken": csrf() });
@@ -499,30 +523,49 @@
       notice = text ? { kind, text } : null;
     }
 
+    const stateNames = { reopen: "退回草稿", discard: "废弃草稿" };
+    const listDestination = new URL(byId("back").href);
+    const incoming = new URLSearchParams(location.search);
+    for (const field of ["page", "status", "number"]) {
+      if (incoming.has(field)) listDestination.searchParams.set(field, incoming.get(field));
+    }
+    byId("back").href = listDestination.href;
+
     function updateSaveState() {
       const node = byId("save-state");
       const save = byId("save");
       const retry = byId("retry-save");
       const dirty = isDirty();
       let text;
-      if (readonly) text = "正式凭证只读，不可修改";
-      else if (saving) text = pending ? "正在确认上次保存结果…" : "正在保存…";
+      if (saving) text = pending ? "正在确认上次保存结果…" : "正在保存…";
       else if (pending) text = pending.message;
       // A blocked save keeps the specific server explanation visible instead of
       // collapsing it into the generic stop notice.
       else if (blocked) text = notice ? notice.text : "已停止保存：服务器上的凭证已有更新。";
       else if (notice) text = notice.text;
+      else if (readonly) text = "正式凭证只读，不可修改";
       else if (dirty) text = "本地存在修改，尚未保存。";
       else if (voucher) text = "无未保存修改。";
       else text = "尚未保存。";
       node.textContent = text;
-      node.dataset.state = readonly ? "readonly" : saving ? "saving" : pending ? "pending"
-        : blocked ? "conflict" : notice ? notice.kind : dirty ? "dirty" : "clean";
-      save.hidden = readonly;
+      node.dataset.state = saving ? "saving" : pending ? "pending"
+        : blocked ? "conflict" : notice ? notice.kind : readonly ? "readonly" : dirty ? "dirty" : "clean";
+      save.hidden = readonly || editingReady;
+      save.classList.toggle("wb-button--primary", !voucher);
       save.disabled = readonly || saving || blocked || Boolean(pending) || !dirty || !ready;
       save.textContent = saving ? "正在保存…" : "保存草稿";
-      retry.hidden = readonly || !pending;
-      retry.disabled = readonly || saving || blocked;
+      retry.hidden = !pending;
+      retry.disabled = saving || blocked;
+      retry.textContent = pending?.action ? "核对上次" + stateNames[pending.action] + "结果" :
+        pending?.formal ? "确认上次正式写入结果" : "确认上次保存结果";
+      const available = ready && voucher && !saving && !pending && !blocked;
+      byId("submit-ready").hidden = !available || readonly;
+      byId("submit-ready").textContent = editingReady ? "保存正式修改" : "提交正式凭证";
+      byId("edit-ready").hidden = !available || !readonly;
+      byId("cancel-ready").hidden = !available || !editingReady;
+      byId("reopen").hidden = !available || !readonly;
+      byId("discard").hidden = !available || readonly || editingReady;
+      byId("open-comparison").hidden = !conflict;
     }
 
     function setControls() {
@@ -716,8 +759,8 @@
         return;
       }
       if (voucher.status === "ready") {
-        badge.dataset.state = "readonly";
-        badge.textContent = "正式凭证 · 修订 " + voucher.revision + "（只读）";
+        badge.dataset.state = readonly ? "readonly" : "ready";
+        badge.textContent = "正式凭证 · 修订 " + voucher.revision + (readonly ? "（只读）" : "（编辑中）");
       } else {
         badge.dataset.state = "draft";
         badge.textContent = "服务器草稿 · 修订 " + voucher.revision;
@@ -789,6 +832,7 @@
 
     function adopt(source) {
       voucher = source;
+      editingReady = false;
       readonly = source.status === "ready";
       showWorkingCopy(source);
       savedSignature = signature();
@@ -914,14 +958,24 @@
 
     function restoreUpdate(entry) {
       let message;
+      if (entry.conflict) {
+        showWorkingCopy(entry.body);
+        beginConflict(entry, voucher);
+        return;
+      }
+      if (entry.action) {
+        holdState(entry);
+        return;
+      }
       if (voucher.revision === entry.expected) {
         message = "服务器仍为修订 " + entry.expected + "。当前显示上次请求的内容，确认后会尝试保存。";
-      } else if (voucher.revision === entry.expected + 1 && matchesPendingBody(voucher, entry.body)) {
+      } else if (voucher.revision === entry.expected + 1 &&
+          voucher.status === (entry.formal ? "ready" : "draft") && matchesPendingBody(voucher, entry.body)) {
         message = "服务器修订 " + voucher.revision + " 与上次请求一致。请核对当前内容后确认保存结果。";
       } else {
         message = "服务器修订 " + voucher.revision + " 与上次请求不匹配。当前显示上次请求的内容，确认时将检查修订冲突。";
       }
-      holdForConfirmation({ kind: "update", body: entry.body, expected: entry.expected }, "保存结果待确认。" + message);
+      holdForConfirmation({ kind: "update", body: entry.body, expected: entry.expected, formal: entry.formal === true }, (entry.formal ? "正式写入结果待确认。" : "保存结果待确认。") + message);
     }
 
     // -------------------------------------------------- 保存
@@ -929,6 +983,10 @@
     function handleWriteError(error, kind, frozen) {
       if (error instanceof RequestError && error.status === 409) {
         if (error.code === "voucher_conflict") {
+          if (kind === "update" && error.field === "revision") {
+            beginConflict(frozen, error.current);
+            return;
+          }
           blocked = true;
           pending = null;
           drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
@@ -938,7 +996,7 @@
         if (error.code === "voucher_discarded" || error.code === "voucher_locked") {
           blocked = true;
           pending = null;
-          drop(updateKey(voucher.id));
+          drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
           setNotice("error", "凭证状态已变化，无法继续保存。请返回凭证列表重新打开。");
           return;
         }
@@ -957,7 +1015,14 @@
         holdForConfirmation(frozen, "登录状态或权限已变化。当前显示上次请求的内容，请重新登录后确认。");
         return;
       }
-      holdForConfirmation(frozen);
+      if (error instanceof RequestError && [404, 413].includes(error.status)) {
+        pending = null;
+        drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
+        setNotice("error", "保存失败。请核对凭证访问权限或请求内容大小。当前录入已保留。");
+        return;
+      }
+      holdForConfirmation(frozen, frozen.formal ?
+        "正式写入结果待确认。当前显示上次请求的内容，请核对后确认。" : undefined);
     }
 
     async function create(body, key) {
@@ -994,11 +1059,11 @@
       }
     }
 
-    async function update(body, { replay = false, expected = null } = {}) {
+    async function update(body, { replay = false, expected = null, formal = false } = {}) {
       if (!voucher) return;
       const revision = expected === null ? voucher.revision : expected;
-      const frozen = { kind: "update", body, expected: revision };
-      if (!store(updateKey(voucher.id), { actor, body, expected: revision })) {
+      const frozen = { kind: "update", body, expected: revision, formal };
+      if (!store(updateKey(voucher.id), { actor, ...frozen })) {
         setNotice("error", "无法在本标签页保存本次保存请求。请检查浏览器会话存储后重试。");
         refresh();
         return;
@@ -1010,13 +1075,15 @@
         const { data } = await request(voucherUrl(voucher.id), {
           method: "PATCH",
           headers: jsonHeaders(),
-          body: JSON.stringify({ ...body, expected_revision: revision, replay, ready: false }),
+          body: JSON.stringify({ ...body, expected_revision: revision, replay, ready: formal }),
         });
-        if (!data || !data.voucher || !isUuid(data.voucher.id)) throw new Error("Invalid update receipt");
+        if (!validVersion(data?.voucher) || data.voucher.status !== (formal ? "ready" : "draft")) {
+          throw new Error("Invalid update receipt");
+        }
         drop(updateKey(voucher.id));
         pending = null;
         adopt(data.voucher);
-        setNotice("success", replay ? "已确认上次保存结果。" : "草稿已保存。");
+        setNotice("success", replay ? "已确认上次保存结果。" : formal ? "正式凭证已保存。" : "草稿已保存。");
       } catch (error) {
         handleWriteError(error, "update", frozen);
       } finally {
@@ -1026,11 +1093,251 @@
       }
     }
 
+    // -------------------------------------------------- P03 正式凭证与 P09 恢复
+
+    function validVersion(source) {
+      return source?.id === voucher?.id && isUuid(source?.id) && isCount(source.revision) &&
+        ["ready", "draft"].includes(source.status) && Array.isArray(source.document_ids) && Array.isArray(source.lines);
+    }
+
+    function confirmOperation(title, message, run) {
+      operation = run;
+      byId("operation-title").textContent = title;
+      byId("operation-text").textContent = message;
+      const confirm = byId("operation-confirm");
+      confirm.textContent = "确认" + title;
+      confirm.dataset.intent = title === stateNames.discard ? "danger" : title === stateNames.reopen ? "warning" : "";
+      byId("operation").showModal();
+    }
+
+    byId("operation-cancel").onclick = () => byId("operation").close();
+    byId("operation-confirm").onclick = () => {
+      const run = operation;
+      operation = null;
+      byId("operation").close();
+      if (run) run();
+    };
+
+    function editableReady() {
+      editingReady = voucher.status === "ready";
+      readonly = false;
+      renderStatus();
+      setControls();
+    }
+
+    byId("edit-ready").onclick = () => {
+      if (readonly && ready && voucher?.status === "ready" && !saving && !pending && !blocked) editableReady();
+    };
+    byId("cancel-ready").onclick = () => {
+      if (!isDirty()) adopt(voucher);
+      else confirmOperation("取消编辑", "本次未保存的正式凭证修改将丢弃。", () => adopt(voucher));
+    };
+
+    byId("submit-ready").onclick = () => {
+      if (!voucher || saving || blocked || pending || readonly) return;
+      const { body, errors } = collectDraft();
+      for (const [field, label] of [["number", "凭证编号"], ["date", "日期"],
+        ["memo", "摘要"], ["business_id", "经济业务"]]) {
+        if (!body[field]) errors[field] ||= "请填写" + label + "。";
+      }
+      if (body.lines.length < 2 || body.lines.some((line) => !line.account || !(line.debit || line.credit))) {
+        errors.lines ||= "正式凭证至少需要两条填写科目和金额的分录。";
+      }
+      if (byId("balance").dataset.state === "unbalanced") errors.lines ||= "借贷合计必须相等。";
+      showErrors(errors);
+      if (Object.keys(errors).length) {
+        setNotice("error", "存在需要修正的录入内容，尚未提交正式凭证。");
+        refresh();
+        return;
+      }
+      setNotice("", "");
+      updateSaveState();
+      const title = editingReady ? "保存正式修改" : "提交正式凭证";
+      confirmOperation(title, body.number + " · " + body.memo + "。借方 " +
+        byId("total-debit").textContent + " 元，贷方 " + byId("total-credit").textContent +
+        " 元。确认后将按正式凭证计入账簿。", () => update(body, { formal: true }));
+    };
+
+    function holdState(entry) {
+      holdForConfirmation(entry, stateNames[entry.action] +
+        "结果待确认。当前显示上次操作的凭证副本，请先核对服务器结果。");
+    }
+
+    async function changeState(entry, verifyFirst = false) {
+      if (saving || blocked) return;
+      const { action, expected } = entry;
+      const label = stateNames[action];
+      if (!store(updateKey(voucher.id), { actor, ...entry })) {
+        setNotice("error", "无法保留本标签页的操作请求，请检查浏览器存储。");
+        refresh();
+        return;
+      }
+      saving = true;
+      setControls();
+      try {
+        if (verifyFirst) {
+          let current;
+          try {
+            ({ data: current } = await request(voucherUrl(voucher.id)));
+            if (!validVersion(current)) throw new Error("Invalid voucher readback");
+          } catch (error) {
+            if (action !== "discard" || error.status !== 404) throw error;
+          }
+          const { data: list } = await request(collection + "?page=1&page_size=1");
+          if (!Array.isArray(list?.items)) throw new Error("Invalid collection readback");
+          if (current && (current.revision !== expected || current.status !== entry.originalStatus)) {
+            if (action === "reopen" && current.status === "draft" && current.revision === expected + 1 &&
+                matchesPendingBody(current, entry.body)) {
+              drop(updateKey(voucher.id));
+              pending = null;
+              adopt(current);
+              setNotice("success", "已核对服务器当前状态，凭证为草稿。");
+            } else {
+              beginConflict(entry, current);
+            }
+            return;
+          }
+        }
+        const { data } = await request(voucherUrl(voucher.id) + action + "/", {
+          method: "POST", headers: jsonHeaders(), body: JSON.stringify({ expected_revision: expected }),
+        });
+        if (action === "discard") {
+          if (data?.id !== voucher.id || typeof data.deleted !== "boolean") throw new Error("Invalid discard receipt");
+          drop(updateKey(voucher.id));
+          try {
+            sessionStorage.setItem("accounting-ui.voucher-discard-result." + bookId + "." + actor,
+              data.deleted ? "deleted" : "absent");
+          } catch { /* Navigation still refreshes the authoritative list. */ }
+          allowLeave = true;
+          location.assign(listDestination);
+          return;
+        }
+        if (!validVersion(data?.voucher) || data.voucher.status !== "draft") throw new Error("Invalid reopen receipt");
+        drop(updateKey(voucher.id));
+        pending = null;
+        adopt(data.voucher);
+        setNotice("success", data.already_draft ? "服务器凭证当前为草稿。" : "凭证已退回草稿。");
+      } catch (error) {
+        if (error.status === 409 && ["voucher_conflict", "voucher_locked"].includes(error.code)) {
+          beginConflict(entry, error.current);
+        } else if (!verifyFirst && [400, 401, 403, 404, 413].includes(error.status)) {
+          drop(updateKey(voucher.id));
+          pending = null;
+          setNotice("error", label + "失败。请核对权限、凭证状态及修订后重试。");
+        } else {
+          holdState(entry);
+        }
+      } finally {
+        saving = false;
+        setControls();
+        refresh();
+      }
+    }
+
+    for (const [action, message] of [
+      ["reopen", "退回后将移出账簿核算，现有分录保留为可编辑草稿。"],
+      ["discard", "废弃后将移除该草稿及分录，旧请求不能恢复该草稿。"],
+    ]) {
+      byId(action).onclick = () => {
+        if (!voucher || saving || blocked || pending || editingReady) return;
+        if (action === "reopen" ? voucher.status !== "ready" : voucher.status !== "draft") return;
+        const entry = { action, expected: voucher.revision, originalStatus: voucher.status, body: voucher };
+        confirmOperation(stateNames[action], (voucher.number || "未编号凭证") + " · 修订 " +
+          voucher.revision + "。" + message + (isDirty() ? "当前未保存的修改也将丢弃。" : ""),
+        () => changeState(entry));
+      };
+    }
+
+    function beginConflict(entry, current) {
+      pending = null;
+      blocked = true;
+      showWorkingCopy(entry.body);
+      conflict = { entry, current: validVersion(current) ? current : null };
+      store(updateKey(voucher.id), { actor, ...entry, conflict: true });
+      setNotice("error", "凭证已在服务器上更新（修订冲突）。当前录入内容已保留，请比较版本后选择下一步。");
+      setControls();
+    }
+
+    function renderComparison() {
+      const { entry, current } = conflict;
+      byId("comparison-note").textContent = "本机基于修订 " + entry.expected + "。"
+        + (current ? "服务器最新修订 " + current.revision + " · "
+          + (current.status === "ready" ? "正式凭证" : "草稿") + " · " + shortStamp(current.updated_at)
+          : "尚未取得可比较的服务器版本。本机内容已保留。");
+      byId("reload-comparison").hidden = Boolean(current);
+      byId("use-server").disabled = !current;
+      byId("keep-local").disabled = !current || Boolean(entry.action);
+      const rows = current ? window.VoucherDifference.compare(entry.body, current, (id) => {
+        if (!id) return "—";
+        return businesses.find((row) => row.id === id)?.number || id;
+      }, parseAmount) : [];
+      byId("differences").replaceChildren(...rows.map(([label, local, server]) => {
+        const tr = document.createElement("tr");
+        tr.dataset.change = String(local !== server);
+        for (const [tag, value] of [["th", label], ["td", local], ["td", server]]) {
+          const cell = document.createElement(tag);
+          if (tag === "th") cell.scope = "row";
+          cell.textContent = value;
+          tr.append(cell);
+        }
+        return tr;
+      }));
+    }
+
+    async function loadComparison() {
+      const active = conflict;
+      const button = byId("reload-comparison");
+      button.disabled = true;
+      try {
+        const { data } = await request(voucherUrl(voucher.id));
+        if (!validVersion(data)) throw new Error("Invalid comparison readback");
+        if (conflict === active) {
+          conflict.current = data;
+          renderComparison();
+        }
+      } catch (error) {
+        if (conflict === active) byId("comparison-note").textContent =
+          describe(error, "服务器最新版本") + "本机内容已保留，写入仍锁定。";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    byId("open-comparison").onclick = () => {
+      if (!conflict) return;
+      renderComparison();
+      byId("comparison").showModal();
+      if (!conflict.current) loadComparison();
+    };
+    byId("reload-comparison").onclick = loadComparison;
+    byId("close-comparison").onclick = () => byId("comparison").close();
+
+    function resolveConflict(keep) {
+      if (!conflict?.current || (keep && conflict.entry.action)) return;
+      const { entry, current } = conflict;
+      drop(updateKey(voucher.id));
+      conflict = null;
+      blocked = false;
+      byId("comparison").close();
+      adopt(current);
+      if (keep) {
+        showWorkingCopy(entry.body);
+        editableReady();
+        setNotice("info", "本机内容已放回编辑器。请逐项核对，再明确选择保存或提交。");
+      } else {
+        setNotice("info", "已采用服务器版本。");
+      }
+      refresh();
+    }
+    byId("use-server").onclick = () => resolveConflict(false);
+    byId("keep-local").onclick = () => resolveConflict(true);
+
+
     // The explicit button keeps its native keyboard activation. Form submission
     // (including implicit Enter from an input or IME) never writes a draft.
     form.addEventListener("submit", (event) => event.preventDefault());
     byId("save").addEventListener("click", () => {
-      if (saving || blocked || readonly || pending || !ready) return;
+      if (saving || blocked || readonly || editingReady || pending || !ready) return;
       const { body, errors } = collectDraft();
       if (Object.keys(errors).length) {
         showErrors(errors);
@@ -1044,9 +1351,10 @@
     });
 
     byId("retry-save").addEventListener("click", () => {
-      if (!pending || saving || readonly || blocked) return;
+      if (!pending || saving || blocked) return;
       if (pending.kind === "create") create(pending.body, pending.key);
-      else update(pending.body, { replay: true, expected: pending.expected });
+      else if (pending.action) changeState(pending, true);
+      else update(pending.body, { replay: true, expected: pending.expected, formal: pending.formal });
     });
 
     byId("add").addEventListener("click", () => {
@@ -1082,7 +1390,7 @@
     });
 
     // 离开未保存内容的页面时提示；页面内链接先确认再放行。
-    const needsLeaveConfirmation = () => saving || Boolean(pending) || isDirty();
+    const needsLeaveConfirmation = () => saving || Boolean(pending) || Boolean(conflict) || isDirty();
     window.addEventListener("beforeunload", (event) => {
       if (allowLeave || !needsLeaveConfirmation()) return;
       event.preventDefault();
@@ -1094,6 +1402,7 @@
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const message = pending || saving
         ? "保存结果仍待确认。可在本标签页重新打开此录入页确认。确定离开吗？"
+        : conflict ? "修订冲突尚未解决，当前有未保存的内容。可在本标签页重新打开此凭证核对。确定离开吗？"
         : "当前凭证有未保存的修改，离开将丢失这些内容。确定离开吗？";
       if (!window.confirm(message)) {
         event.preventDefault();
@@ -1128,11 +1437,21 @@
       }
       ready = true;
 
+      const storedUpdate = initialId ? readStored(updateKey(initialId)) : null;
       if (initialId) {
         try {
           const { data } = await request(voucherUrl(initialId));
           adopt(data);
         } catch (error) {
+          if (storedUpdate?.action === "discard" && error.status === 404) {
+            voucher = { ...storedUpdate.body, id: initialId, revision: storedUpdate.expected, status: "draft" };
+            readonly = true;
+            holdState(storedUpdate);
+            feedback("凭证详情不可用。可核对上次废弃结果。", "info");
+            setControls();
+            refresh();
+            return;
+          }
           feedback(describe(error, "凭证详情"), "error");
           ready = false;
           setControls();
@@ -1150,9 +1469,9 @@
         if (isUuid(storedCreate?.key)) {
           holdForConfirmation({ kind: "create", body: storedCreate.body, key: storedCreate.key });
         }
-      } else if (!readonly) {
-        const storedUpdate = readStored(updateKey(voucher.id));
-        if (isCount(storedUpdate?.expected)) restoreUpdate(storedUpdate);
+      } else if (isCount(storedUpdate?.expected) &&
+          (!readonly || storedUpdate.formal === true || storedUpdate.action || storedUpdate.conflict)) {
+        restoreUpdate(storedUpdate);
       }
       feedback("");
       setControls();

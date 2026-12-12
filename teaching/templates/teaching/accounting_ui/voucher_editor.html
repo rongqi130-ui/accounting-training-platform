@@ -76,11 +76,42 @@
         <p class="au-note au-balance-hint" id="au-balance-hint" hidden></p>
         <p class="au-note au-save-state" id="au-save-state" role="status" aria-live="polite">尚未保存</p>
         <div class="au-actions">
+          <button id="au-open-comparison" class="wb-button" type="button" hidden>查看冲突与版本差异</button>
+          <button id="au-edit-ready" class="wb-button" type="button" hidden>编辑正式凭证</button>
+          <button id="au-cancel-ready" class="wb-button" type="button" hidden>取消编辑</button>
+          <button id="au-reopen" class="wb-button" type="button" hidden>退回草稿</button>
+          <button id="au-discard" class="wb-button" type="button" hidden>废弃草稿</button>
           <button id="au-retry-save" class="wb-button" type="button" hidden>确认上次保存结果</button>
           <button id="au-save" class="wb-button wb-button--primary" type="button" disabled>保存草稿</button>
+          <button id="au-submit-ready" class="wb-button wb-button--primary" type="button" hidden>提交正式凭证</button>
         </div>
       </div>
     </form>
+    <dialog id="au-operation" class="au-dialog" aria-labelledby="au-operation-title">
+      <h2 id="au-operation-title"></h2>
+      <p id="au-operation-text"></p>
+      <div class="au-actions">
+        <button id="au-operation-cancel" class="wb-button" type="button" autofocus>取消</button>
+        <button id="au-operation-confirm" class="wb-button wb-button--primary" type="button">确认</button>
+      </div>
+    </dialog>
+    <dialog id="au-comparison" class="au-dialog au-dialog--comparison" aria-labelledby="au-comparison-title">
+      <h2 id="au-comparison-title">凭证修订冲突</h2>
+      <p id="au-comparison-note" role="status"></p>
+      <div class="au-comparison-scroll" tabindex="0">
+        <table class="au-lines-table">
+          <thead><tr><th scope="col">比较项目</th><th scope="col">本机内容</th><th scope="col">服务器最新内容</th></tr></thead>
+          <tbody id="au-differences"></tbody>
+        </table>
+      </div>
+      <div class="au-actions">
+        <button id="au-close-comparison" class="wb-button" type="button" autofocus>关闭并保留本机内容</button>
+        <button id="au-reload-comparison" class="wb-button" type="button" hidden>重新读取服务器版本</button>
+        <button id="au-use-server" class="wb-button" type="button" disabled>采用服务器内容</button>
+        <button id="au-keep-local" class="wb-button wb-button--primary" type="button" disabled>以最新修订继续编辑</button>
+      </div>
+    </dialog>
+
     <aside class="au-docs" aria-label="原始业务与单据">
       <h2>原始业务与单据</h2>
       <div id="au-biz" class="au-biz">
@@ -92,4 +123,4 @@
   </div>
 </div>
 {% endblock %}
-{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}
+{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/voucher_diff.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

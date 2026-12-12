@@ -239,3 +239,9 @@
 - 批准范围为 Gogs 业务开发分支 `feature/v0.3.0-resource-center` 的后端模块。产品验收提交 `5400cb2a1d849fa6b32eb4dcfcc1278fcfc10e40`，树 `4134c2645f73455c93a68e63e57cced251ecf360`。文档发布提交以该提交为父。
 - 交付教师动态账套初始化及管理、凭证上下文和附件、草稿及正式凭证全生命周期、动态明细账/总账/试算平衡联动。W-A 全量 788/788，W-A-S1 最终矩阵 187 项通过、1 项部分验证。WA-D01 撤销，G-10 界面提示非阻塞延期至 UI-06。
 - 第五次业务与 UI 双线整合登记为下一阶段，UI-06、生产部署及多进程验证、非 SQLite、财务报表和历史数据导入继续跟踪。[模块发布说明](3B-2W-W-R-release-notes.md) · [最终契约及勘误](3B-2W-W-R/final-contract.md) · [修正追踪表](3B-2W-W-R/matrix-trace-final-corrected.json)
+
+## 2026-12-12 · 第五次业务与 UI 双线整合正式发布
+
+- Stage-01 确认 UI 原基线 `f5354ed` 是业务候选 `fe7ebd4` 的祖先。Stage-03 通过纯文档后继提交快进同步两条开发分支，保留原有历史。 [整合发布说明](integration/round5/release.md)
+- Stage-02 执行 Django 全量 788/788，真实 Chrome 89/89，动态会计 58/58。隔离空库 26 项迁移、第四轮历史库副本兼容性及 SQLite 完整性/外键检查通过，阻塞项 0。 [综合验收](integration/round5/stage-02-integration-acceptance.md)
+- 下一阶段为 UI-06 动态教师会计工作台，开工基线为本轮双线正式发布提交。G-10 界面提示继续延期至 UI-06，站点图标 404 为非阻塞 UI 事项。#22、#26 及其他未完成任务继续跟踪。

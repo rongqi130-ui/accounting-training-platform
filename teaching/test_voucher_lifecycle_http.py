@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 
@@ -337,6 +337,71 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
                 with connection.cursor() as cursor:
                     cursor.execute("DROP TRIGGER w5_rollback")
         self.assertEqual(self.action(key, "discard").json(), {"id": key, "deleted": True})
+
+    def test_silently_ignored_tombstone_insert_rolls_back_both_discard_entry_points(self):
+        first = self.balanced("7.83", number="LEDGER-REFERENCE")
+        self.saved(self.post(first, ready=True), 0, "ready", http_status=201)
+        key, payload = uuid4(), self.balanced("2.72", number="IGNORED-TOMB")
+        draft = self.saved(self.post(payload, key=key), 0, "draft", http_status=201)
+        before = self.state()
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TRIGGER w5_ignore_tomb BEFORE INSERT ON teaching_discardedvoucherrequest "
+                           "BEGIN SELECT RAISE(IGNORE); END")
+        try:
+            self.assert_error(self.action(draft["id"], "discard"), 500, "internal_error")
+            self.assertEqual(self.state(), before)
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.discard_draft(self.owner, self.book.pk, draft["id"], 0)
+            self.assertEqual(self.state(), before)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER w5_ignore_tomb")
+        self.assert_ledgers("7.83", count=1)
+        replay = self.post(payload, key=key)
+        self.assertEqual(replay.json(), {"voucher": draft, "replayed": True})
+
+    def test_existing_tombstones_are_checked_against_the_original_creation_fingerprint(self):
+        for matches in (False, True):
+            with self.subTest(matches=matches):
+                key = uuid4()
+                draft = self.saved(self.post(self.balanced(number=f"EXISTING-{int(matches)}"), key=key),
+                                   0, "draft", http_status=201)
+                fingerprint = DynamicVoucher.objects.get(pk=draft["id"]).creation_fingerprint
+                tombstone = DiscardedVoucherRequest.objects.create(
+                    book=self.book, request_key=key,
+                    creation_fingerprint=fingerprint if matches else "e" * 64,
+                )
+                before = self.state()
+                response = self.action(draft["id"], "discard")
+                if matches:
+                    self.assertEqual(response.json(), {"id": draft["id"], "deleted": True})
+                    self.assertFalse(DynamicVoucher.objects.filter(pk=draft["id"]).exists())
+                else:
+                    self.assert_error(response, 500, "internal_error")
+                    self.assertEqual(self.state(), before)
+                self.assertEqual(list(self.book.discarded_voucher_requests.filter(request_key=key)
+                                      .values_list("pk", "creation_fingerprint", "discarded_at")),
+                                 [(tombstone.pk, tombstone.creation_fingerprint, tombstone.discarded_at)])
+
+    def test_replacement_rejects_silently_retained_tail_lines(self):
+        short = self.balanced("5.31", number="OLD-TAIL")
+        long = {**short, "lines": short["lines"] + self.balanced("0.81")["lines"]}
+        draft = self.saved(self.post(long), 0, "draft", http_status=201)
+        before = self.state()
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TRIGGER w5_ignore_tail BEFORE DELETE ON teaching_dynamicvoucherline "
+                           "WHEN OLD.position>=3 BEGIN SELECT RAISE(IGNORE); END")
+        try:
+            self.assert_error(self.edit(draft["id"], 0, short, ready=True), 500, "internal_error")
+            self.assertEqual(self.state(), before)
+            with self.assertRaises(DatabaseError):
+                dynamic_vouchers.update_voucher(self.owner, self.book.pk, draft["id"], 0, short, ready=True)
+            self.assertEqual(self.state(), before)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER w5_ignore_tail")
+        self.assert_ledgers("0.00", count=0)
+        self.assertEqual(len(self.saved(self.edit(draft["id"], 0, short, ready=True), 1, "ready")["lines"]), 2)
 
     def test_ledger_read_limit_does_not_block_formal_creation_or_reopen(self):
         ready = self.saved(self.post(self.balanced(), ready=True), 0, "ready", http_status=201)

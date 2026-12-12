@@ -269,9 +269,13 @@ def encode_amount(value):
     return None if value is None else format(value, ".2f")
 
 
-def encode_lines(lines):
-    return [{"account": row["account_code"], "debit": encode_amount(row["debit"]),
-             "credit": encode_amount(row["credit"])} for row in lines]
+def encode_lines(lines, *, include_position=False):
+    encoded = [{"account": row["account_code"], "debit": encode_amount(row["debit"]),
+                "credit": encode_amount(row["credit"])} for row in lines]
+    if include_position:
+        for line, row in zip(encoded, lines):
+            line["position"] = row["position"]
+    return encoded
 
 
 class StoredVoucherAmount(Func):
@@ -676,9 +680,7 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                     return success(result(), replayed=True)
                 if guarded:
                     saved = _conflict_snapshot(book, voucher)
-                    expected_lines = [
-                        {"position": position, **line} for position, line in enumerate(encode_lines(lines), 1)
-                    ]
+                    expected_lines = encode_lines(lines, include_position=True)
                     if ("lines" in saved
                             and all(saved[name] == value for name, value in header.items())
                             and saved["lines"] == expected_lines):
@@ -702,7 +704,10 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
                     raise DatabaseError("Voucher update affected no row at the expected revision.")
             return conflict("revision")
         replace_lines(voucher, lines)
-        return success(result())
+        saved = result()
+        if saved["lines"] != encode_lines(lines, include_position=guarded):
+            raise DatabaseError("Stored voucher lines differ from the requested replacement.")
+        return success(saved)
 
     return write_voucher(books, update, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 
@@ -813,19 +818,26 @@ def _discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id,
         )
         if guarded:
             request_key, fingerprint = target.values_list("request_key", "creation_fingerprint").get()
-            deleted, by_model = target.only("pk").delete()
-            if by_model.get(DynamicVoucher._meta.label) != 1 or book.vouchers.filter(pk=voucher.pk).exists():
-                raise DatabaseError("Discard did not delete the locked voucher.")
+            target = target.only("pk")
         else:
             request_key, fingerprint = voucher.request_key, voucher.creation_fingerprint
-            deleted, _ = target.delete()
-        if deleted:
-            # 与删除处于同一事务。只有真正删掉草稿才留痕，重复放弃不会重复写入。
-            DiscardedVoucherRequest.objects.get_or_create(
-                book=book, request_key=request_key,
-                defaults={"creation_fingerprint": fingerprint},
-            )
-        return result(bool(deleted))
+        _, by_model = target.delete()
+        if by_model.get(DynamicVoucher._meta.label) != 1:
+            raise DatabaseError("Discard did not delete the locked voucher.")
+        if (DynamicVoucher.objects.filter(pk=voucher.pk).exists()
+                or DynamicVoucherLine.objects.filter(voucher_id=voucher.pk).exists()):
+            raise DatabaseError("Discard left the voucher or its lines in storage.")
+
+        DiscardedVoucherRequest.objects.get_or_create(
+            book=book, request_key=request_key,
+            defaults={"creation_fingerprint": fingerprint},
+        )
+        # A generated UUID and an ORM result do not prove an INSERT took effect.
+        if not book.discarded_voucher_requests.filter(
+            request_key=request_key, creation_fingerprint=fingerprint,
+        ).exists():
+            raise DatabaseError("Discard did not persist the original request tombstone.")
+        return result(True)
 
     return write_voucher(books, discard, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
 

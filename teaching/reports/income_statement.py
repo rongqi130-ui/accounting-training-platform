@@ -9,7 +9,7 @@ from .income_trace import (
     FormulaContribution, FormulaTermContribution, IncomeContributions, capture_contributions, record_scope,
 )
 from .mapping import PROFIT_LOSS_KINDS, MappingPlan, resolve_mapping
-from .period_rules import ANNUAL_ACTIVITY_INCOMPLETE
+from .period_rules import AFTER_JANUARY_START, ANNUAL_ACTIVITY_INCOMPLETE, CROSS_YEAR, OPENING_INCOMPLETE
 from .state import ReportState
 
 _REPORT = "income_statement"
@@ -18,6 +18,10 @@ _INTEREST = "IS_INTEREST_EXPENSE"
 _RETAINED_EARNINGS = "BS_UNDISTRIBUTED_PROFIT"
 _CURRENT_PROFIT = "4103"
 _PROFIT_DISTRIBUTION = "4104"
+_CUMULATIVE_DIAGNOSTICS = {
+    CROSS_YEAR: "C19a", AFTER_JANUARY_START: "C19b",
+    OPENING_INCOMPLETE: "C19c", ANNUAL_ACTIVITY_INCOMPLETE: "C19d",
+}
 
 
 @dataclass(frozen=True)
@@ -195,7 +199,8 @@ def _result(state, amounts, diagnostics, v12, contributions=None):
         ytd_reason = "income_statement_blocked"
     elif not ytd_available:
         ytd_reason = state.flags["cumulative_reason"] or ANNUAL_ACTIVITY_INCOMPLETE
-        diagnostics.append(IncomeDiagnostic("C19", "degrade_column", "system", ytd_reason))
+        diagnostics.append(IncomeDiagnostic(_CUMULATIVE_DIAGNOSTICS.get(ytd_reason, "C19"),
+                                            "degrade_column", "system", ytd_reason))
     items = tuple(
         IncomeItem(row["id"], row["label"], row["type"],
                    amounts[row["id"]] if period_available else None,
@@ -212,6 +217,15 @@ def calculate_income_statement(state: ReportState) -> IncomeStatement:
     diagnostics = _closing_diagnostics(closing)
     if closing.business_movements is None:
         return _result(state, None, diagnostics, V12Check("not_applicable", ("closing_blocked",)))
+
+    if not state.vouchers:
+        missing = sorted(code for code, account in state.accounts.items()
+                         if account["kind"] in PROFIT_LOSS_KINDS and code not in state.opening)
+        if missing:
+            diagnostics.extend(IncomeDiagnostic("C20", "block_report", "system",
+                                                "missing_profit_loss_opening_without_ready_vouchers", code)
+                               for code in missing)
+            return _result(state, None, diagnostics, V12Check("not_applicable", ("opening_incomplete",)))
 
     active = {code for code, movement in closing.business_movements.items()
               if movement.debit_cents or movement.credit_cents}

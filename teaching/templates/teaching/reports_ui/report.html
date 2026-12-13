@@ -17,12 +17,12 @@
         <span class="rp-summary-name" id="rp-book-title">{{ book.company }}</span>
         <span class="au-badge" id="rp-book-status">{% if book.book_status == 'ready' %}已启用{% elif book.book_status == 'draft' %}草稿{% else %}{{ book.book_status }}{% endif %}</span>
       </span>
-      <span class="rp-summary-period" id="rp-period-inline">{{ book.period.start }} 至 {{ book.period.end }}</span>
+      <span class="rp-summary-period{% if not period_available %} is-unavailable{% endif %}" id="rp-period-inline">{{ period_text }}</span>
       <span class="rp-summary-hint" aria-hidden="true">账套信息</span>
     </summary>
     <dl class="au-facts rp-facts">
       <div><dt>账套</dt><dd>{{ book.title }}</dd></div>
-      <div><dt>会计期间</dt><dd id="rp-period">{{ book.period.start }} 至 {{ book.period.end }}</dd></div>
+      <div><dt>会计期间</dt><dd id="rp-period"{% if not period_available %} class="is-unavailable"{% endif %}>{{ period_text }}</dd></div>
       <div><dt>当前报表</dt><dd>{{ report_title }}（K0 v1.2.0）</dd></div>
       <div><dt>金额单位</dt><dd>元</dd></div>
       <div><dt>数据版本</dt><dd class="rp-mono" id="rp-digest">—</dd></div>
@@ -43,7 +43,7 @@
     <div id="rp-empty" class="rp-empty" hidden></div>
     <div class="rp-scroll" id="rp-table-wrap" aria-busy="true">
       <table class="rp-table" id="rp-table">
-        <caption class="rp-caption">{{ report_title }}（{{ book.period.start }} 至 {{ book.period.end }}）</caption>
+        <caption class="rp-caption" data-title="{{ report_title }}">{{ report_title }}（{{ period_text }}）</caption>
         <thead>
           <tr>
             <th scope="col" class="rp-item-col">项目</th>

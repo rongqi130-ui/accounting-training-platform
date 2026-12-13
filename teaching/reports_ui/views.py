@@ -113,6 +113,10 @@ def _page(request, book_id, kind):
         "report_title": TITLES[kind],
         "columns": COLUMNS[kind],
         "book": book,
+        # 模板统一读取 period_text / period_available；模拟账套的期间来自其自身数据。
+        "period_text": (f"{book['period']['start']} 至 {book['period']['end']}"
+                        if book.get("period", {}).get("start") else "期间不可用"),
+        "period_available": bool(book.get("period", {}).get("start")),
         "book_options": options,
         "is_mock": True,
         "mock_note": MOCK_NOTE,

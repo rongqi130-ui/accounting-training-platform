@@ -42,6 +42,8 @@
   color: #565961; font-size: 12px; font-variant-numeric: tabular-nums;
 }
 .reports-ui .rp-summary-hint { display: none; }
+/* 期间无法从接口取得时明确标注，不用编造的日期填充。 */
+.reports-ui .is-unavailable { color: #8b2a23; }
 /* 宽屏：强制展开，隐藏"展开"提示 */
 @media (min-width: 721px) {
   .reports-ui .rp-summary > summary { pointer-events: none; }

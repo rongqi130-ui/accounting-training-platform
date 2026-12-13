@@ -97,14 +97,41 @@
     if (on) table.hidden = true;
   }
 
+  const PERIOD_UNAVAILABLE = "期间不可用";
+
+  /** 会计期间文案只认接口返回的 book.period，缺失时明确标注不可用。 */
+  function periodText(book) {
+    const period = (book || {}).period;
+    if (!period || !period.start || !period.end) return PERIOD_UNAVAILABLE;
+    return period.start + " 至 " + period.end;
+  }
+
+  /**
+   * 期间在三个位置同时出现：标题行、账套信息、表头说明（caption）。
+   * 必须一次全部更新，否则切换账套/刷新后会留下旧期间。
+   */
+  function renderPeriod(book) {
+    const available = !!((book || {}).period || {}).start;
+    const text = periodText(book);
+    for (const node of [byId("period"), byId("period-inline")]) {
+      if (!node) continue;
+      node.textContent = text;
+      node.classList.toggle("is-unavailable", !available);
+    }
+    const caption = table ? table.querySelector(".rp-caption") : null;
+    if (caption && caption.dataset.title) {
+      // 用模板给出的固定标题重算，避免反复剥括号导致文案漂移。
+      caption.textContent = caption.dataset.title + "（" + text + "）";
+    }
+  }
+
   function renderSummary(stateBody) {
     const state = stateBody.state || {};
     byId("digest").textContent = shortDigest(state.digest);
     byId("digest-foot").textContent = shortDigest(state.digest);
     byId("generated").textContent = timeText(state.generated_at);
     byId("checks-version").textContent = state.checks_version || UI.DASH;
-    const book = stateBody.book || {};
-    if (book.period) byId("period").textContent = book.period.start + " 至 " + book.period.end;
+    renderPeriod(stateBody.book || {});
   }
 
   function renderColumns(columns) {

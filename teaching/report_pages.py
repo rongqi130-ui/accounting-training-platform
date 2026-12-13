@@ -12,8 +12,6 @@
 `platform_config/urls_reports_ui.py` 单独挂载，不进入正式 URLConf。
 """
 
-from datetime import date
-
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
@@ -41,15 +39,27 @@ def _period_text(period):
     return f"{start} 至 {end}"
 
 
+PERIOD_UNAVAILABLE = "期间不可用"
+
+
 def _read_period(book):
-    """账套会计期间来自内容快照，读不到时以创建日期所在月兜底显示。"""
-    content = CaseContent.objects.filter(book=book).only("company", "opening_balances").first()
-    if content is not None and isinstance(content.company, dict):
-        period = content.company.get("period")
-        if isinstance(period, dict) and period.get("start") and period.get("end"):
-            return {"start": period["start"], "end": period["end"]}
-    created = book.created_at.date() if book.created_at else date.today()
-    return {"start": created.replace(day=1).isoformat(), "end": created.isoformat()}
+    """账套内容快照中的会计期间。
+
+    快照把期间存为扁平的 `period_start` / `period_end`（由 dynamic_ledgers
+    校验），并非嵌套的 `period` 字典。这里只读这两个字段。
+
+    取不到时返回 None，由调用方显示“期间不可用”。**不使用账套创建时间
+    或当前日期兜底**——那会把“2026 年 1 月的账”显示成创建当月，与报表
+    接口返回的可信期间互相矛盾。
+    """
+    content = CaseContent.objects.filter(book=book).only("company").first()
+    if content is None or not isinstance(content.company, dict):
+        return None
+    start = content.company.get("period_start")
+    end = content.company.get("period_end")
+    if not start or not end:
+        return None
+    return {"start": str(start), "end": str(end)}
 
 
 def _company_of(book):
@@ -95,8 +105,16 @@ def _pick_book(request, book_id):
     return book
 
 
+def _period_display(period):
+    """模板直接可用的期间文案；缺失时明确标注不可用。"""
+    if not period:
+        return PERIOD_UNAVAILABLE
+    return f"{period['start']} 至 {period['end']}"
+
+
 def _render(request, book_id, kind):
     book = _pick_book(request, book_id)
+    period = _read_period(book)
     report_api = reverse("reports:state", args=[book_id])
     return render(request, "teaching/reports_ui/report.html", {
         "accounting_page": "reports",
@@ -108,7 +126,9 @@ def _render(request, book_id, kind):
             "company": _company_of(book),
             "title": book.resource.title if book.resource_id else str(book.pk),
             "book_status": book.status,
-            "period": _read_period(book),
+            "period": period or {"start": None, "end": None},
+            "period_text": _period_display(period),
+            "period_available": period is not None,
         },
         "book_options": _book_options(request, book.pk, kind),
         "mock_note": "",

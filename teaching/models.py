@@ -139,6 +139,9 @@ class AccountingBook(models.Model):
     source_revision = models.PositiveIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="accounting_books")
     request_key = models.UUIDField(editable=False)
+    student_task = models.OneToOneField(
+        "Task", on_delete=models.PROTECT, null=True, blank=True, related_name="student_book", editable=False,
+    )
     status = models.CharField(max_length=12, choices=Status, default=Status.READY)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -150,6 +153,10 @@ class AccountingBook(models.Model):
                 name="accounting_book_has_one_source",
             ),
             models.UniqueConstraint(fields=["created_by", "request_key"], name="unique_accounting_book_request"),
+            models.CheckConstraint(
+                condition=Q(student_task__isnull=True) | Q(source_version__isnull=False),
+                name="student_book_requires_case_version",
+            ),
         ]
 
 
@@ -322,3 +329,52 @@ class TaskEvent(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class PublishedCase(models.Model):
+    version = models.OneToOneField(Case, on_delete=models.PROTECT, related_name="teaching_release")
+    resource = models.ForeignKey(CaseResource, on_delete=models.PROTECT, related_name="teaching_releases")
+    draft_revision = models.PositiveIntegerField()
+    metadata = models.JSONField()
+    standard_reports = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["resource", "draft_revision"], name="one_release_per_draft_revision"),
+        ]
+
+
+class DynamicAssignment(models.Model):
+    class Mode(models.TextChoices):
+        PRACTICE = "practice", "练习"
+        ASSESSMENT = "assessment", "考核"
+
+    class ReportMode(models.TextChoices):
+        AUTOMATIC = "automatic", "系统生成报表，仅凭证计分"
+        INDEPENDENT = "independent", "学生独立编表"
+
+    class ScoringScheme(models.TextChoices):
+        CASE = "case", "所选案例版本的评分方案"
+
+    publication = models.OneToOneField(Publication, on_delete=models.PROTECT, related_name="dynamic_assignment")
+    title = models.CharField(max_length=120)
+    instructions = models.TextField(max_length=4000, blank=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    mode = models.CharField(max_length=12, choices=Mode)
+    report_mode = models.CharField(max_length=12, choices=ReportMode)
+    scoring_scheme = models.CharField(max_length=12, choices=ScoringScheme)
+    voucher_weight = models.PositiveSmallIntegerField()
+    report_weight = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(ends_at__gt=models.F("starts_at")), name="dynamic_assignment_period"),
+            models.CheckConstraint(
+                condition=Q(report_mode="automatic", voucher_weight=100, report_weight=0)
+                | Q(report_mode="independent", voucher_weight__gt=0, report_weight__gt=0,
+                    voucher_weight=100 - models.F("report_weight")),
+                name="dynamic_assignment_weights",
+            ),
+        ]

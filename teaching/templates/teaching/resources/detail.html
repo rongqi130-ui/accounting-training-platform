@@ -14,6 +14,7 @@
   <a class="button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
   <a href="{% url 'resources:editor' resource.pk 'company' %}">编辑会计内容</a>
   <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
+  <a href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
   <form method="post" action="{% url 'resources:copy' resource.pk %}">
     {% csrf_token %}<button class="secondary" type="submit">复制为新草稿</button>
   </form>
@@ -43,7 +44,13 @@
 {% if versions %}
 <section>
   <h2>实训版本</h2>
-  <ul>{% for version in versions %}<li id="case-version-{{ version.pk }}">{{ version.code }} · 第 {{ version.version }} 版</li>{% endfor %}</ul>
+  <ul>{% for version in versions %}
+    <li id="case-version-{{ version.pk }}">
+      {% if version.teaching_release %}
+        <a href="{% url 'resources:released_version' resource.pk version.pk %}">{{ version.code }} · 第 {{ version.version }} 版</a>
+      {% else %}{{ version.code }} · 第 {{ version.version }} 版{% endif %}
+    </li>
+  {% endfor %}</ul>
   <p>我的班级已发布 {{ publication_count }} 批，生成 {{ task_count }} 项任务。</p>
 </section>
 {% endif %}

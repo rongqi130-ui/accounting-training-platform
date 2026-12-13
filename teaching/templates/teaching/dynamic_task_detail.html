@@ -1,0 +1,22 @@
+{% extends "teaching/base.html" %}
+{% block title %}{{ assignment.title }} · 动态实训{% endblock %}
+{% block content %}
+<div class="page-heading">
+  {% if teacher %}
+  <a class="back-link" href="{% url 'classroom' task.publication.classroom_id %}">← 返回班级</a>
+  {% else %}
+  <a class="back-link" href="{% url 'dashboard' %}">← 返回我的任务</a>
+  {% endif %}
+  <h1>{{ assignment.title }}</h1>
+  <p class="meta">{{ task.publication.case.title }} · 第 {{ task.publication.case.version }} 版</p>
+</div>
+<section>
+  <h2>任务说明</h2>
+  {{ assignment.instructions|linebreaks }}
+  <p>{{ assignment.get_mode_display }} · {{ assignment.get_report_mode_display }}</p>
+  <p>开放时间 {{ assignment.starts_at|date:"Y-m-d H:i" }} 至 {{ assignment.ends_at|date:"Y-m-d H:i" }}</p>
+  {% if teacher %}
+    <p>学生 {{ task.student }} · {{ assignment.get_scoring_scheme_display }} · 凭证 {{ assignment.voucher_weight }}% · 报表 {{ assignment.report_weight }}%</p>
+  {% endif %}
+</section>
+{% endblock %}

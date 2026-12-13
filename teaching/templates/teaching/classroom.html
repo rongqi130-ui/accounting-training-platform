@@ -30,6 +30,7 @@
       {% csrf_token %}{{ publish_form.as_p }}
       <button type="submit">发布任务</button>
     </form>
+    <p><a class="button" href="{% url 'assign_dynamic' %}?classroom={{ classroom.pk }}">布置动态实训</a></p>
   </section>
 </div>
 <section id="progress">

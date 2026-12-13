@@ -353,26 +353,30 @@ def _initialize_book(actor, resource_id, request_key, draft_revision, version_id
                 raise ValidationError("此请求标识已用于其他来源。", code="book_request_conflict")
             return book, False
         snapshot.book = book
-        snapshot.save()
-        CaseAssessment.objects.create(content=snapshot, reference_answers=answers,
-                                      scoring_rules=bind_rules(snapshot, rules))
-        copies = (CaseDocumentAttachment(content=snapshot, document_id=item.document_id,
-                                         name=item.name, content_type=item.content_type, data=item.data)
-                  for item in attachments)
-        if guarded:
-            # Validate and copy one bounded binary at a time. Any later failure
-            # rolls back the book, content, assessment and earlier copies.
-            for copy in copies:
-                CaseDocumentAttachment.objects.bulk_create([copy])
-        else:
-            CaseDocumentAttachment.objects.bulk_create(list(copies))
+        save_snapshot(snapshot, attachments, assessment=(answers, rules), stream=guarded)
         return book, True
 
+
+def save_snapshot(snapshot, attachments, *, assessment=None, stream=True):
+    # The caller owns the transaction, including rollback of any earlier copies.
+    snapshot.save()
+    if assessment is not None:
+        answers, rules = assessment
+        CaseAssessment.objects.create(content=snapshot, reference_answers=answers,
+                                      scoring_rules=bind_rules(snapshot, rules))
+    copies = (CaseDocumentAttachment(content=snapshot, document_id=item.document_id,
+                                     name=item.name, content_type=item.content_type, data=item.data)
+              for item in attachments)
+    if stream:
+        for copy in copies:
+            CaseDocumentAttachment.objects.bulk_create([copy])
+    else:
+        CaseDocumentAttachment.objects.bulk_create(list(copies))
 
 
 def owned_books(actor):
     require_teacher(actor)
-    return AccountingBook.objects.filter(created_by=actor, resource__creator=actor)
+    return AccountingBook.objects.filter(created_by=actor, resource__creator=actor, student_task__isnull=True)
 
 
 def _owned_book_content(actor, book_id):

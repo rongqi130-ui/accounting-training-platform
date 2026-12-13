@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -23,7 +23,7 @@ def dashboard(request):
         "classrooms": request.user.owned_classrooms.order_by("name"),
         "tasks": visible_tasks(request.user).exclude(
             publication__classroom__teacher=request.user
-        ).select_related("finance_exercise").order_by("-publication__created_at", "id"),
+        ).select_related("finance_exercise", "publication__dynamic_assignment").order_by("-publication__created_at", "id"),
         "can_create": is_teacher(request.user),
     })
 
@@ -47,7 +47,8 @@ def classroom_page(request, classroom, *, team_form=None, enrollment_form=None, 
         "classroom": classroom,
         "teams": classroom.teams.order_by("name"),
         "enrollments": classroom.enrollments.select_related("student", "team").order_by("student__username"),
-        "tasks": visible_tasks(request.user).filter(publication__classroom=classroom).select_related("finance_exercise")
+        "tasks": visible_tasks(request.user).filter(publication__classroom=classroom)
+        .select_related("finance_exercise", "publication__dynamic_assignment")
         .order_by("-publication__created_at", "id"),
         "team_form": team_form if team_form is not None else TeamForm(),
         "enrollment_form": enrollment_form if enrollment_form is not None else EnrollmentForm(classroom),
@@ -118,8 +119,14 @@ def publish(request, classroom_id):
 @login_required
 @require_http_methods(["GET", "POST"])
 def task_detail(request, task_id):
-    task = get_object_or_404(visible_tasks(request.user), pk=task_id)
+    task = get_object_or_404(visible_tasks(request.user).select_related("publication__dynamic_assignment"), pk=task_id)
     teacher = task.publication.classroom.teacher_id == request.user.pk
+    if assignment := getattr(task.publication, "dynamic_assignment", None):
+        if request.method == "POST":
+            return HttpResponseNotAllowed(["GET"])
+        return render(request, "teaching/dynamic_task_detail.html", {
+            "task": task, "assignment": assignment, "teacher": teacher,
+        })
     structured = is_a01(task.publication.case)
     role_based = is_b01(task.publication.case)
     can_submit = not teacher and task.status in (Task.Status.PENDING, Task.Status.RETURNED)

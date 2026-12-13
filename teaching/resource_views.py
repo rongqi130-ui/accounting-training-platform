@@ -41,7 +41,7 @@ def visible_resources(user):
 
 def editable_drafts(user):
     return CaseResource.objects.filter(creator=user, status=CaseResource.Status.DRAFT).filter(
-        ~Exists(Case.objects.filter(resource_id=OuterRef("pk"))),
+        ~Exists(Case.objects.filter(resource_id=OuterRef("pk"), teaching_release__isnull=True)),
     )
 
 
@@ -78,7 +78,9 @@ def index(request):
 @require_GET
 def detail(request, resource_id):
     resource = get_object_or_404(visible_resources(request.user).select_related("category", "creator"), pk=resource_id)
-    versions = list(resource.versions.order_by("-version", "code"))
+    versions = resource.versions.select_related("teaching_release").defer(
+        "teaching_release__metadata", "teaching_release__standard_reports",
+    ).order_by("-version", "code")
     publications = Publication.objects.filter(
         case__resource=resource, classroom__teacher=request.user,
     )
@@ -86,8 +88,7 @@ def detail(request, resource_id):
         "resource": resource, "versions": versions,
         "publication_count": publications.count(),
         "task_count": Task.objects.filter(publication__in=publications).count(),
-        "can_edit": resource.creator_id == request.user.pk and resource.status == CaseResource.Status.DRAFT
-        and not versions,
+        "can_edit": editable_drafts(request.user).filter(pk=resource_id).exists(),
     })
 
 

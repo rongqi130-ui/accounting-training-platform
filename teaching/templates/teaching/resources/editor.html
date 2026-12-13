@@ -34,6 +34,7 @@
   {% else %}
   <p class="status status--approved">完整性检查通过</p>
   {% endif %}
+  <p><a class="button" href="{% url 'resources:release_case' resource.pk %}">检查标准答案并发布</a></p>
 </section>
 {% endif %}
 <script>{% include "teaching/resources/editor.js" %}</script>

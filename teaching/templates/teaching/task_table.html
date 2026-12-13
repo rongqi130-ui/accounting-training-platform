@@ -5,8 +5,10 @@
   <tbody>
   {% for task in tasks %}
   <tr>
-    <td><a class="table-link" href="{% url 'task' task.id %}">{{ task.publication.case.title }}</a>
-        <span class="table-note meta">{{ task.publication.case.code }} · {{ task.publication.case.get_mode_display }}</span></td>
+    <td>{% with assignment=task.publication.dynamic_assignment %}
+        <a class="table-link" href="{% url 'task' task.id %}">{% if assignment %}{{ assignment.title }}{% else %}{{ task.publication.case.title }}{% endif %}</a>
+        <span class="table-note meta">{{ task.publication.case.code }} · {% if assignment %}第 {{ task.publication.case.version }} 版{% else %}{{ task.publication.case.get_mode_display }}{% endif %}</span>
+        {% endwith %}</td>
     <td>{{ task.publication.classroom }}</td>
     <td>{{ task.recipient }}</td>
     <td>{{ task.publication.created_at|date:"Y-m-d H:i" }}</td>

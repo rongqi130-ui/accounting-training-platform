@@ -1,0 +1,33 @@
+{% extends "teaching/base.html" %}
+{% block title %}检查并发布 · {{ resource.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
+  <h1>检查并发布案例</h1>
+  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
+</div>
+<section>
+  <h2>发布检查</h2>
+  {% if not diagnostics %}<p class="status status--approved">检查通过</p>{% endif %}
+  {% if diagnostics %}
+  <ul>
+  {% for check in diagnostics %}
+    <li><strong>{% if check.level == "blocking" %}阻断{% elif check.level == "degraded" %}降级{% else %}提示{% endif %}</strong>
+      {% if check.target.report == "balance_sheet" %} · 资产负债表{% elif check.target.report == "income_statement" %} · 利润表{% endif %}
+      · {{ check.message }}{% if check.target.account %}（{{ check.target.account }}）{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  <p><a href="{% url 'resources:editor' resource.pk 'check' %}">查看完整性检查和编辑入口</a> · <a href="{% url 'resources:scoring' resource.pk %}">检查评分配置</a></p>
+  {{ form.errors }}
+  {% if release %}
+  <p><a class="button" href="{% url 'resources:released_version' resource.pk release.version_id %}">查看已发布版本</a></p>
+  {% elif can_publish %}
+  <p class="status status--approved">允许发布</p>
+  <form method="post">
+    {% csrf_token %}{{ form.revision }}
+    <button type="submit">冻结并发布案例</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

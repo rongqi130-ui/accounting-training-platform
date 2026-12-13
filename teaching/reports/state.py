@@ -93,12 +93,17 @@ def read_report_state(actor, book_id):
         context = authorized_context(book)
         resolved = ledgers.ledger_range(context.period)
         rows, counts, vouchers = ledgers.fetch_validated_vouchers(context, resolved)
-        direct, consumed = ledgers._calculate_direct_accounts(context, resolved, vouchers)
-        ledgers._verify_direct_closure(context, resolved, vouchers, direct, consumed, counts, rows)
-        aggregate, processed, depths, contributions = ledgers._calculate_aggregate_accounts(context, direct)
-        ledgers._verify_aggregate_closure(context, direct, aggregate, processed, contributions, depths)
         evidence = _annual_evidence(context, resolved["end"])
+        return build_report_state(context, resolved, rows, counts, vouchers, evidence)
 
+
+def build_report_state(context, resolved, rows, counts, vouchers, evidence):
+    """Build K0 input using the shared ledger and closure checks on bounded rows."""
+    direct, consumed = ledgers._calculate_direct_accounts(context, resolved, vouchers)
+    ledgers._verify_direct_closure(context, resolved, vouchers, direct, consumed, counts, rows)
+    aggregate, processed, depths, contributions = ledgers._calculate_aggregate_accounts(context, direct)
+    ledgers._verify_aggregate_closure(context, direct, aggregate, processed, contributions, depths)
+    book = context.book
     template = load_template()
     start, end = context.period
     period = {"start": start.isoformat(), "end": end.isoformat()}

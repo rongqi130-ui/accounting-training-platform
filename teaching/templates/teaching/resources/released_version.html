@@ -1,0 +1,41 @@
+{% extends "teaching/base.html" %}
+{% block title %}已发布 · {{ release.version.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'resources:detail' release.resource_id %}">← 返回案例详情</a>
+  <h1>{{ release.version.title }}</h1>
+  <p class="meta">{{ release.version.code }} · 第 {{ release.version.version }} 版 · 冻结自草稿修订 {{ release.draft_revision }}</p>
+  <span class="status status--approved">已发布</span>
+</div>
+<section>
+  <h2>冻结版本</h2>
+  {{ release.version.instructions|linebreaks }}
+  <p>标准账簿试算平衡。资产负债表和利润表由 K0 引擎生成。</p>
+  <p><a class="button" href="{% url 'assign_dynamic' %}?case={{ release.version_id }}">布置动态实训</a></p>
+</section>
+<section>
+  <h2>K0 标准报表</h2>
+  <details>
+    <summary>资产负债表</summary>
+    <div class="scroll-table">
+      <table>
+        <thead><tr><th scope="col">项目</th><th scope="col">期末余额</th><th scope="col">年初余额</th></tr></thead>
+        <tbody>{% for row in balance.items %}
+          <tr><th scope="row">{{ row.label }}</th><td>{{ row.amounts.closing|default_if_none:"—" }}</td><td>{{ row.amounts.year_opening|default_if_none:"—" }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  </details>
+  <details>
+    <summary>利润表</summary>
+    <div class="scroll-table">
+      <table>
+        <thead><tr><th scope="col">项目</th><th scope="col">本期金额</th><th scope="col">本年累计金额</th></tr></thead>
+        <tbody>{% for row in income.items %}
+          <tr><th scope="row">{{ row.label }}</th><td>{{ row.amounts.period|default_if_none:"—" }}</td><td>{{ row.amounts.ytd|default_if_none:"—" }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  </details>
+</section>
+{% endblock %}

@@ -50,7 +50,8 @@ def save_enrollment(classroom, student, team):
     )
     if not created and enrollment.team_id == (team.pk if team else None):
         return
-    if (not created or team) and classroom.publications.filter(case__mode=Case.Mode.TEAM).exists():
+    if (not created or team) and classroom.publications.filter(
+            case__mode=Case.Mode.TEAM, dynamic_assignment__isnull=True).exists():
         raise ValidationError("已发布小组任务，本班学生的分组已锁定。")
     if created:
         return
@@ -70,10 +71,15 @@ def publish_tasks(classroom, case, request_key):
         if publication.classroom_id != classroom.pk or publication.case_id != case.pk:
             raise ValidationError("发布表单已失效，请刷新页面后重试。")
         return
+    create_classroom_tasks(publication)
+
+
+def create_classroom_tasks(publication, *, individual=False):
+    classroom, case = publication.classroom, publication.case
     enrollments = list(classroom.enrollments.values_list("student_id", "team_id"))
     if not enrollments:
         raise ValidationError("请先添加学生。")
-    if case.mode == Case.Mode.TEAM:
+    if not individual and case.mode == Case.Mode.TEAM:
         team_sizes = dict.fromkeys(classroom.teams.values_list("id", flat=True), 0)
         for _, team_id in enrollments:
             if team_id not in team_sizes:

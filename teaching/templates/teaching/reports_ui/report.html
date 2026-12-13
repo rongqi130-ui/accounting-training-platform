@@ -1,0 +1,87 @@
+{% extends "teaching/reports_ui/base.html" %}
+{% block title %}{{ report_title }} · 动态账套报表（K0）{% endblock %}
+{% block reports_content %}
+<div class="rp-page" data-reports-page
+     data-report-kind="{{ report_kind }}" data-book-id="{{ book.id }}"
+     data-state-url="{{ state_url }}" data-report-url="{{ report_url }}"
+     data-sibling-url="{{ sibling_url }}" data-trace-url="{{ trace_url }}"
+     data-display-only="{{ display_only }}">
+  {% if is_mock %}
+  <p class="rp-banner" role="note">
+    <strong>隔离模拟数据</strong>{{ mock_note }}{% if display_only == '1' %}本账套金额为展示模拟，不作为会计验收基准。{% else %}本账套沿用冻结的账例模拟数据。{% endif %}
+  </p>
+  {% endif %}
+  <details class="au-panel rp-summary" id="rp-summary">
+    <summary class="rp-summary-heading">
+      <span class="rp-summary-title">
+        <span class="rp-summary-name" id="rp-book-title">{{ book.company }}</span>
+        <span class="au-badge" id="rp-book-status">{% if book.book_status == 'ready' %}已启用{% elif book.book_status == 'draft' %}草稿{% else %}{{ book.book_status }}{% endif %}</span>
+      </span>
+      <span class="rp-summary-period" id="rp-period-inline">{{ book.period.start }} 至 {{ book.period.end }}</span>
+      <span class="rp-summary-hint" aria-hidden="true">账套信息</span>
+    </summary>
+    <dl class="au-facts rp-facts">
+      <div><dt>账套</dt><dd>{{ book.title }}</dd></div>
+      <div><dt>会计期间</dt><dd id="rp-period">{{ book.period.start }} 至 {{ book.period.end }}</dd></div>
+      <div><dt>当前报表</dt><dd>{{ report_title }}（K0 v1.2.0）</dd></div>
+      <div><dt>金额单位</dt><dd>元</dd></div>
+      <div><dt>数据版本</dt><dd class="rp-mono" id="rp-digest">—</dd></div>
+      <div><dt>生成时间</dt><dd class="rp-mono" id="rp-generated">—</dd></div>
+    </dl>
+  </details>
+  <nav class="rp-tabs" aria-label="报表切换">
+    <a href="{{ balance_sheet_page }}"{% if report_kind == 'balance_sheet' %} aria-current="page"{% endif %}>资产负债表</a>
+    <a href="{{ income_statement_page }}"{% if report_kind == 'income_statement' %} aria-current="page"{% endif %}>利润表</a>
+  </nav>
+  <div id="rp-feedback" class="au-feedback" role="status" aria-live="polite" hidden></div>
+  <section class="au-panel rp-main" aria-labelledby="rp-report-title">
+    <header class="rp-main-heading">
+      <h2 id="rp-report-title">{{ report_title }}</h2>
+      <p class="rp-legend">单位：元 · 暂取不到数的项目显示“—”</p>
+    </header>
+    <div id="rp-blocked" class="rp-blocked" role="alert" hidden></div>
+    <div id="rp-empty" class="rp-empty" hidden></div>
+    <div class="rp-scroll" id="rp-table-wrap" aria-busy="true">
+      <table class="rp-table" id="rp-table">
+        <caption class="rp-caption">{{ report_title }}（{{ book.period.start }} 至 {{ book.period.end }}）</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="rp-item-col">项目</th>
+            {% for key,label in columns %}
+            <th scope="col" class="rp-amount-col" data-column="{{ key }}" data-label="{{ label }}">
+              <span class="rp-col-label">{{ label }}</span>
+              <span class="rp-col-reason" hidden></span>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody id="rp-body"></tbody>
+      </table>
+      <p class="rp-loading" id="rp-loading">正在读取报表…</p>
+    </div>
+    <footer class="rp-table-foot">
+      <span>数据版本 <span class="rp-mono" id="rp-digest-foot">—</span></span>
+      <span>模板 K0 v1.2.0</span>
+      <span>检查规则集 <span id="rp-checks-version">1.2.0</span></span>
+    </footer>
+  </section>
+  <section class="au-panel rp-diag" aria-labelledby="rp-diag-title">
+    <header class="rp-main-heading">
+      <h2 id="rp-diag-title">异常诊断</h2>
+      <p class="rp-legend" id="rp-diag-count"></p>
+    </header>
+    <div id="rp-diagnostics" class="rp-diag-body">
+      <p class="rp-muted">正在读取诊断…</p>
+    </div>
+  </section>
+  <div class="rp-overlay" id="rp-overlay" hidden></div>
+  <aside class="rp-drawer" id="rp-drawer" role="dialog" aria-modal="true"
+         aria-labelledby="rp-drawer-title" hidden>
+    <header class="rp-drawer-head">
+      <h2 id="rp-drawer-title">金额追溯</h2>
+      <button type="button" class="wb-button rp-drawer-close" id="rp-drawer-close">关闭</button>
+    </header>
+    <div class="rp-drawer-body" id="rp-drawer-body"></div>
+  </aside>
+</div>
+{% endblock %}

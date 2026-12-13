@@ -1,0 +1,270 @@
+{
+  "results": [
+    {
+      "name": "教师登录成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "资产负债表渲染 28 个项目",
+      "ok": true,
+      "detail": "28"
+    },
+    {
+      "name": "含资产/负债/所有者权益分组",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "页面不显示隔离模拟横幅",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "货币资金显示真实金额 696,000.00",
+      "ok": true,
+      "detail": "696,000.00"
+    },
+    {
+      "name": "G01 年度列可用（列头未置灰）",
+      "ok": true,
+      "detail": "[{\"key\":\"closing\",\"degraded\":false,\"text\":\"期末余额\"},{\"key\":\"year_opening\",\"degraded\":false,\"text\":\"年初余额\"}]"
+    },
+    {
+      "name": "年度列展示真实年初金额（非“—”）",
+      "ok": true,
+      "detail": "0.00"
+    },
+    {
+      "name": "利润表渲染 14 个项目",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "真实后端利润表平铺（无分段行）",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "利润表本年累计列可用",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "本年累计列有真实金额",
+      "ok": true,
+      "detail": "[\"300,000.00\",\"150,000.00\",\"0.00\"]"
+    },
+    {
+      "name": "G08 年初列置灰并给出原因",
+      "ok": true,
+      "detail": "{\"degraded\":true,\"reason\":\"账套起日非 1 月 1 日，年度列不可用\",\"dashes\":28,\"total\":56}"
+    },
+    {
+      "name": "降级列全部显示“—”",
+      "ok": true,
+      "detail": "{\"degraded\":true,\"reason\":\"账套起日非 1 月 1 日，年度列不可用\",\"dashes\":28,\"total\":56}"
+    },
+    {
+      "name": "同期列不影响其他可靠列（期末仍可用）",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "净利润为负并保留负号",
+      "ok": true,
+      "detail": "{\"text\":\"-80,000.00\",\"cls\":\"rp-amount-btn is-negative\",\"color\":\"rgb(139, 42, 35)\"}"
+    },
+    {
+      "name": "负数使用醒目颜色",
+      "ok": true,
+      "detail": "{\"text\":\"-80,000.00\",\"cls\":\"rp-amount-btn is-negative\",\"color\":\"rgb(139, 42, 35)\"}"
+    },
+    {
+      "name": "利润表显示阻断提示",
+      "ok": true,
+      "detail": "{\"blockedVisible\":true,\"tableHidden\":true,\"text\":\"本次暂不出数这张报表还有需要处理的问题，处理前不显示金额，以免给出不准确的数。C03b · 存在当前"
+    },
+    {
+      "name": "阻断时不展示金额表格",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "同账套资产负债表正常出数",
+      "ok": true,
+      "detail": "{\"hidden\":false,\"first\":\"80,000.00\"}"
+    },
+    {
+      "name": "空账套展示真实零金额（0.00），不进入空态",
+      "ok": true,
+      "detail": "{\"emptyVisible\":false,\"tableHidden\":false,\"zeros\":28,\"dashes\":28,\"total\":56}"
+    },
+    {
+      "name": "真实零与缺失区分（同时存在 0.00 与 —）",
+      "ok": true,
+      "detail": "{\"emptyVisible\":false,\"tableHidden\":false,\"zeros\":28,\"dashes\":28,\"total\":56}"
+    },
+    {
+      "name": "零金额不被当作空报表",
+      "ok": true,
+      "detail": "{\"emptyVisible\":false,\"tableHidden\":false,\"zeros\":28,\"dashes\":28,\"total\":56}"
+    },
+    {
+      "name": "追溯抽屉列出取数规则",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "追溯金额与报表一致",
+      "ok": true,
+      "detail": "696,000.00"
+    },
+    {
+      "name": "凭证表含凭证号/凭证ID/日期/行/借方/贷方/分录贡献",
+      "ok": true,
+      "detail": "凭证号,凭证ID,日期,行,借方,贷方,分录贡献"
+    },
+    {
+      "name": "凭证 ID 为真实 UUID（title 完整）",
+      "ok": true,
+      "detail": "4ad0d87a-bdb5-421f-a354-f37fe97ac867"
+    },
+    {
+      "name": "规则卡显示取数金额与有符号贡献",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "合计项可追溯并列出子项贡献",
+      "ok": true,
+      "detail": "{\"ok\":true,\"rules\":2,\"names\":[\"流动资产合计合计引用746,000.00\",\"非流动资产合计合计引用100,000.00\"],\"hasVoucherTables\":0,\"emptyNotes\":[\"合计项只引用子项贡献，不重复凭证引用。\",\"合计项只"
+    },
+    {
+      "name": "合计项不重复列凭证（只引用子项）",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "过期摘要请求返回 409",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "409 返回最新摘要且不含金额",
+      "ok": true,
+      "detail": "{\"digestOk\":true,\"status\":409,\"code\":\"report_state_changed\",\"hasItems\":false,\"newDigest\":\"sha256:2b3e03588788f7a3e8a554e"
+    },
+    {
+      "name": "刷新后完整重取（28 项仍完整）",
+      "ok": true,
+      "detail": "{\"rows\":28,\"blocked\":false}"
+    },
+    {
+      "name": "快速切换后停留在目标报表",
+      "ok": true,
+      "detail": "/accounting/books/fd281b54-6f86-412b-938d-7021590b2e25/reports/balance-sheet/"
+    },
+    {
+      "name": "快速切换后渲染完整（28 项）",
+      "ok": true,
+      "detail": "{\"rows\":28,\"path\":\"/accounting/books/fd281b54-6f86-412b-938d-7021590b2e25/reports/balance-sheet/\",\"title\":\"资产负债表\"}"
+    },
+    {
+      "name": "报表标题与路径一致",
+      "ok": true,
+      "detail": "资产负债表"
+    },
+    {
+      "name": "页面提供账套选择器且仅含本人账套",
+      "ok": true,
+      "detail": "{\"present\":true,\"count\":7,\"opts\":[\"空账套（无业务、无凭证）\",\"账例八：年度数据不足（7 月启用）\",\"账例七：未映射损益与报表阻断\",\"账例五：企业亏损\",\"账例一：正常业务与损益结转（单月结转前后）\",\"账例一：正常业务与损益结转（单月结转"
+    },
+    {
+      "name": "选择器不含他人账套",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "匿名访问页面被重定向到登录",
+      "ok": true,
+      "detail": "302 /login/?next=/accounting/books/fd281b54-6f86-412b-938d-7021590b2e25/reports/balance-sheet/"
+    },
+    {
+      "name": "匿名访问 API 返回 401",
+      "ok": true,
+      "detail": "401 {\"error\":{\"code\":\"not_authenticated\",\"message\":\"请先登录。\",\"fiel"
+    },
+    {
+      "name": "不存在或无权账套返回 404",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "页面不出现隔离模拟字样",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "页面 API 全部指向 /api/reports/",
+      "ok": true,
+      "detail": "[\"/api/reports/books/fd281b54-6f86-412b-938d-7021590b2e25/state/\",\"/api/reports/books/fd281b54-6f86-412b-938d-7021590b2e25/balance-sheet/\",\"/api/reports/books/fd281b54-6f86-412b-938d-7021590b2e25/income-statement/\",\"/api/reports/books/fd281b54-6f86-412b-938d-7021590b2e25/trace/\"]"
+    },
+    {
+      "name": "页面脚本不含模拟实现",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1920 报表无横向溢出",
+      "ok": true,
+      "detail": "{\"fit\":true,\"rows\":10}"
+    },
+    {
+      "name": "1366 报表无横向溢出且可纵向滚动",
+      "ok": true,
+      "detail": "{\"noHScroll\":true,\"factRows\":2,\"vScroll\":true}"
+    },
+    {
+      "name": "1366 账套信息布局规整",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "390 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"docOverflow\":0,\"scrollable\":true,\"tableScroll\":true,\"rows\":20}"
+    },
+    {
+      "name": "390 报表区域可滚动",
+      "ok": true,
+      "detail": "{\"docOverflow\":0,\"scrollable\":true,\"tableScroll\":true,\"rows\":20}"
+    },
+    {
+      "name": "390 仍渲染完整项目",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "390 抽屉占满宽度",
+      "ok": true,
+      "detail": "{\"width\":390,\"viewport\":390,\"wrapScrollable\":false,\"focusIn\":true}"
+    },
+    {
+      "name": "390 凭证表在可滚容器内可完整查看",
+      "ok": true,
+      "detail": "{\"width\":390,\"viewport\":390,\"wrapScrollable\":false,\"focusIn\":true}"
+    },
+    {
+      "name": "Esc 关闭抽屉",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "页面无未捕获 JS 异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failed": 0
+}

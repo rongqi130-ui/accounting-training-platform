@@ -1,0 +1,331 @@
+/* K0 动态账套报表（3B-3-UI-01）
+ * 只承载报表展示层：表头、项目层级、合计/总计/其中项样式、诊断、追溯抽屉。
+ * 会计结果全部来自后端 JSON，样式层不做任何金额计算。
+ */
+.reports-ui .rp-content { padding: 12px 16px 24px; }
+.reports-ui .rp-page { display: grid; gap: 12px; min-width: 0; }
+
+.reports-ui .rp-banner {
+  margin: 0; padding: 8px 10px; border: 1px solid #d7e0f0; border-radius: var(--wb-radius);
+  background: #eef2fb; color: #234f7d; font-size: 12px; line-height: 18px;
+}
+.reports-ui .rp-banner strong {
+  display: inline-block; margin-inline-end: 8px; padding: 0 6px; border-radius: 2px;
+  background: #0d368b; color: #fff; font-size: 11px; font-weight: 600;
+}
+
+.reports-ui .rp-summary-heading,
+.reports-ui .rp-main-heading {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.reports-ui .rp-summary-heading { margin-bottom: 10px; }
+.reports-ui .rp-summary-heading h2 { margin: 0; }
+.reports-ui .rp-main-heading { padding: 10px 12px; border-bottom: 1px solid var(--wb-divider); }
+.reports-ui .rp-main-heading h2 { margin: 0; }
+.reports-ui .rp-legend { margin: 0; color: #565961; font-size: 12px; }
+.reports-ui .rp-mono { font-family: var(--wb-mono); font-variant-numeric: tabular-nums; }
+
+/* 账套信息折叠外壳。宽屏始终展开（不出现折叠三角），窄屏可收起，
+   让报表主体尽早进入首屏。改用 details/summary 是为了在不加脚本的前提下
+   也能用键盘操作。 */
+.reports-ui .rp-summary > summary {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 8px; cursor: default; list-style: none;
+}
+.reports-ui .rp-summary > summary::-webkit-details-marker { display: none; }
+.reports-ui .rp-summary > summary::marker { content: ""; }
+.reports-ui .rp-summary-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.reports-ui .rp-summary-name {
+  font-size: 14px; font-weight: 650; color: #1f2330; overflow-wrap: anywhere;
+}
+.reports-ui .rp-summary-period {
+  color: #565961; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.reports-ui .rp-summary-hint { display: none; }
+/* 宽屏：强制展开，隐藏"展开"提示 */
+@media (min-width: 721px) {
+  .reports-ui .rp-summary > summary { pointer-events: none; }
+  .reports-ui .rp-summary:not([open]) > .rp-facts { display: grid; }
+}
+
+/* 账套信息栅格：公共 .au-facts 的最小列宽 12rem 在 1366 下只能排 4 列，
+   第 5、6 项被挤到第二行、右侧留空。这里按可用宽度自适应列数：
+   宽屏 6 列一行排完，1366 收成 3 列两行且等宽，不再留半行空白。 */
+.reports-ui .rp-facts {
+  grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 8px;
+}
+.reports-ui .rp-facts > div { padding: 6px 8px; }
+.reports-ui .rp-facts dt { font-size: 11.5px; line-height: 16px; }
+.reports-ui .rp-facts dd { margin-top: 2px; font-size: 12.5px; line-height: 17px; }
+
+@media (max-width: 1500px) {
+  .reports-ui .rp-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  /* 窄屏见 §二.3：改为紧凑双列，详见移动端区块。 */
+  .reports-ui .rp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.reports-ui .rp-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.reports-ui .rp-tabs a {
+  display: inline-block; min-height: 32px; padding: 6px 14px; border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius); background: #fff; color: var(--wb-muted);
+  text-decoration: none; font-weight: 550;
+}
+.reports-ui .rp-tabs a:hover { background: var(--wb-subtle); color: var(--wb-ink); }
+.reports-ui .rp-tabs a[aria-current="page"] {
+  border-color: #0d368b; background: var(--wb-selection); color: #0d368b;
+}
+
+.reports-ui .rp-main { display: grid; min-width: 0; }
+.reports-ui .rp-scroll {
+  max-height: max(18rem, calc(100dvh - 420px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reports-ui .rp-table {
+  width: 100%; min-width: 520px; margin: 0; border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.reports-ui .rp-caption {
+  caption-side: top; padding: 8px 12px; color: #565961; font-size: 12px; text-align: left;
+}
+/* 会计报表信息密度：普通行 4px 纵向内边距、17px 行高；
+   合计行与总计行只加粗与描边，不再额外增高，避免三档行高跳变。 */
+.reports-ui .rp-table th, .reports-ui .rp-table td {
+  padding: 4px 10px; border-bottom: 1px solid var(--wb-divider);
+  font-size: 12.5px; line-height: 17px; text-align: right; white-space: nowrap;
+}
+.reports-ui .rp-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--wb-subtle); color: var(--wb-muted); font-weight: 600;
+}
+.reports-ui .rp-table .rp-item-col,
+.reports-ui .rp-table tbody th {
+  width: 46%; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.reports-ui .rp-table thead .rp-item-col { left: 0; }
+.reports-ui .rp-table .rp-amount-col { width: 27%; min-width: 7.5rem; }
+.reports-ui .rp-col-label { display: block; }
+.reports-ui .rp-col-reason {
+  display: block; color: #8b2a23; font-size: 11px; font-weight: 400; line-height: 15px;
+  white-space: normal;
+}
+.reports-ui .rp-table thead th.is-degraded { background: #f6efe6; color: #78350f; }
+
+.reports-ui .rp-table tbody th { font-weight: 400; }
+.reports-ui .rp-table tbody tr.rp-section th {
+  padding-top: 7px; padding-bottom: 3px;
+  background: #fafbfc; color: #234f7d; font-weight: 650; letter-spacing: .04em;
+}
+.reports-ui .rp-table tbody tr:hover { background: #f6f7f9; }
+.reports-ui .rp-table tbody tr.rp-section:hover { background: #fafbfc; }
+/* 层级靠底色与描边区分，而不是靠增加行高：
+   合计行浅底加粗，总计行更深底色 + 上下双线，与明细行一眼分开。 */
+.reports-ui .rp-table tbody tr.is-subtotal th,
+.reports-ui .rp-table tbody tr.is-subtotal td {
+  font-weight: 650; background: #f4f6fa;
+}
+.reports-ui .rp-table tbody tr.is-total th,
+.reports-ui .rp-table tbody tr.is-total td {
+  font-weight: 700; background: #e9edf6;
+  border-top: 1px solid #8c94a8; border-bottom: 2px solid #444652;
+}
+.reports-ui .rp-table tbody tr.is-memo th,
+.reports-ui .rp-table tbody tr.is-memo td { color: #565961; }
+.reports-ui .rp-table tbody tr.is-memo th::before { content: "└ "; color: #969baa; }
+
+.reports-ui .rp-amount { padding: 1px 8px; }
+/* 金额按钮：显式 line-height 与 1px 内边距。
+   表单控件不会继承单元格的 line-height，保持默认 normal 会把整行撑到 50px 以上，
+   信息密度优化因此失效。 */
+/* 金额按钮：公共样式给 button 设了 min-height: 2.6rem（41.6px），
+   会把每个金额行强行撑到 50px 以上、信息密度优化失效，这里显式复位。 */
+.reports-ui .rp-amount-btn {
+  display: block; width: 100%; margin: 0; padding: 1px 4px; border: 1px solid transparent;
+  border-radius: 3px; background: transparent; color: inherit;
+  font: inherit; font-size: 12.5px; line-height: 17px; min-height: 0;
+  font-variant-numeric: tabular-nums; text-align: right; cursor: pointer;
+}
+.reports-ui .rp-amount-btn:hover { border-color: #c3cbe0; background: var(--wb-selection); }
+.reports-ui .rp-amount-btn.is-null {
+  color: #8a8f9c; cursor: help; letter-spacing: .08em;
+}
+.reports-ui .rp-amount-btn.is-negative { color: #8b2a23; }
+.reports-ui .rp-amount-btn:focus-visible { outline: 2px solid #0d368b; outline-offset: 1px; }
+.reports-ui .rp-amount-text {
+  display: block; padding: 1px 4px; line-height: 17px;
+  color: #8a8f9c; letter-spacing: .08em;
+}
+
+.reports-ui .rp-loading { margin: 0; padding: 28px 12px; color: #565961; text-align: center; }
+.reports-ui .rp-loading[hidden] { display: none !important; }
+
+.reports-ui .rp-blocked,
+.reports-ui .rp-empty {
+  margin: 12px; padding: 12px; border-radius: var(--wb-radius); font-size: 12.5px; line-height: 20px;
+}
+.reports-ui .rp-blocked { border: 1px solid #ba1a1a; background: #fff6f5; color: #8b2a23; }
+.reports-ui .rp-empty { border: 1px solid var(--wb-divider); background: var(--wb-subtle); color: var(--wb-muted); }
+.reports-ui .rp-blocked h3, .reports-ui .rp-empty h3 { margin: 0 0 6px; font-size: 13px; }
+.reports-ui .rp-blocked ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.reports-ui .rp-blocked li { margin: 0 0 4px; }
+
+.reports-ui .rp-table-foot {
+  display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px;
+  border-top: 1px solid var(--wb-divider); color: #565961; font-size: 11.5px;
+}
+
+.reports-ui .rp-diag-body { padding: 10px 12px 12px; display: grid; gap: 10px; }
+.reports-ui .rp-diag-group h3 {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 12.5px;
+}
+.reports-ui .rp-diag-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reports-ui .rp-diag-item {
+  padding: 8px 10px; border: 1px solid var(--wb-divider); border-left-width: 3px;
+  border-radius: var(--wb-radius); background: #fff;
+}
+.reports-ui .rp-diag-item.is-block { border-left-color: #ba1a1a; background: #fffafa; }
+.reports-ui .rp-diag-item.is-degrade { border-left-color: #d97706; background: #fffdf7; }
+.reports-ui .rp-diag-item.is-warn { border-left-color: #d97706; }
+.reports-ui .rp-diag-item.is-info { border-left-color: #0d368b; }
+.reports-ui .rp-diag-item p { margin: 4px 0 0; font-size: 12.5px; line-height: 19px; }
+.reports-ui .rp-diag-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  font-size: 11.5px; color: #565961;
+}
+.reports-ui .rp-tag {
+  padding: 0 6px; border-radius: 2px; background: var(--wb-subtle); color: var(--wb-muted);
+  font-size: 11px; font-weight: 600;
+}
+.reports-ui .rp-tag.is-block { background: #ffe4e1; color: #8b2a23; }
+.reports-ui .rp-tag.is-degrade,
+.reports-ui .rp-tag.is-warn { background: #fef3c7; color: #78350f; }
+.reports-ui .rp-tag.is-info { background: #e6f0fc; color: #234f7d; }
+.reports-ui .rp-muted { margin: 0; color: #565961; font-size: 12.5px; }
+
+.reports-ui .rp-overlay {
+  position: fixed; inset: 0; z-index: 30; background: rgba(19, 22, 28, .38);
+}
+.reports-ui .rp-drawer {
+  position: fixed; top: 0; right: 0; z-index: 31; display: flex; flex-direction: column;
+  /* 460px 时借贷两列会被挤出可视区，抽屉需要容纳"凭证号/日期/行/借/贷"5 列。 */
+  width: min(600px, 100vw); height: 100dvh; background: #fff;
+  border-left: 1px solid var(--wb-divider); box-shadow: -8px 0 24px rgba(19, 22, 28, .18);
+}
+.reports-ui .rp-drawer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border-bottom: 1px solid var(--wb-divider);
+}
+.reports-ui .rp-drawer-head h2 { margin: 0; }
+.reports-ui .rp-drawer-body { flex: 1; overflow: auto; padding: 12px 14px 24px; }
+.reports-ui .rp-drawer-subject { margin: 0 0 4px; font-size: 14px; font-weight: 650; }
+.reports-ui .rp-drawer-meta { margin: 0 0 12px; color: #565961; font-size: 12px; line-height: 19px; }
+.reports-ui .rp-drawer-amount {
+  margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius); background: var(--wb-subtle);
+  font-family: var(--wb-mono); font-size: 18px; font-weight: 650; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.reports-ui .rp-drawer-amount.is-negative { color: #8b2a23; }
+.reports-ui .rp-rule { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius); }
+.reports-ui .rp-rule-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px;
+  font-size: 12.5px; }
+.reports-ui .rp-rule-head .rp-mono { font-size: 12px; }
+.reports-ui .rp-rule-amount { margin-inline-start: auto; font-family: var(--wb-mono);
+  font-variant-numeric: tabular-nums; font-weight: 600; }
+/* 凭证表格：固定列宽 + 横向可滚，任何列都不再被裁掉；
+   "行"列最窄、"凭证号"吸收剩余宽度。 */
+.reports-ui .rp-voucher-wrap {
+  margin-top: 8px; overflow-x: auto; overscroll-behavior-x: contain;
+}
+.reports-ui .rp-voucher-table {
+  width: 100%; min-width: 100%; margin: 0;
+  border-collapse: collapse; table-layout: fixed;
+}
+.reports-ui .rp-voucher-table th, .reports-ui .rp-voucher-table td {
+  padding: 4px 6px; border-bottom: 1px solid var(--wb-divider);
+  font-size: 11.5px; line-height: 16px; text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.reports-ui .rp-voucher-table th:first-child, .reports-ui .rp-voucher-table td:first-child,
+.reports-ui .rp-voucher-table th:nth-child(2), .reports-ui .rp-voucher-table td:nth-child(2) {
+  text-align: left;
+}
+.reports-ui .rp-voucher-table th:nth-child(1), .reports-ui .rp-voucher-table td:nth-child(1) { width: 22%; }
+.reports-ui .rp-voucher-table th:nth-child(2), .reports-ui .rp-voucher-table td:nth-child(2) { width: 21%; }
+.reports-ui .rp-voucher-table th:nth-child(3), .reports-ui .rp-voucher-table td:nth-child(3) { width: 9%; text-align: center; }
+.reports-ui .rp-voucher-table th:nth-child(4), .reports-ui .rp-voucher-table td:nth-child(4),
+.reports-ui .rp-voucher-table th:nth-child(5), .reports-ui .rp-voucher-table td:nth-child(5) {
+  width: 24%; font-variant-numeric: tabular-nums;
+}
+.reports-ui .rp-voucher-table thead th { background: var(--wb-subtle); color: var(--wb-muted); }
+/* 追溯规则卡的取数金额 / 有符号贡献对照 */
+.reports-ui .rp-rule-facts {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0;
+  color: #565961; font-size: 11.5px;
+}
+/* 凭证表新增两列后，凭证号栏收窄，ID 栏等宽显示 uuid 前 8 位 */
+.reports-ui .rp-voucher-table th:nth-child(1), .reports-ui .rp-voucher-table td:nth-child(1) { width: 14%; }
+.reports-ui .rp-voucher-table th:nth-child(2), .reports-ui .rp-voucher-table td:nth-child(2) { width: 13%; }
+.reports-ui .rp-voucher-table th:nth-child(3), .reports-ui .rp-voucher-table td:nth-child(3) { width: 14%; }
+.reports-ui .rp-voucher-table th:nth-child(4), .reports-ui .rp-voucher-table td:nth-child(4) { width: 6%; text-align: center; }
+.reports-ui .rp-voucher-table th:nth-child(5), .reports-ui .rp-voucher-table td:nth-child(5),
+.reports-ui .rp-voucher-table th:nth-child(6), .reports-ui .rp-voucher-table td:nth-child(6),
+.reports-ui .rp-voucher-table th:nth-child(7), .reports-ui .rp-voucher-table td:nth-child(7) {
+  width: 17%; font-variant-numeric: tabular-nums;
+}
+.reports-ui .rp-voucher-id { font-family: var(--wb-mono); font-size: 11px; }
+.reports-ui .rp-voucher-empty { margin: 8px 0 0; color: #565961; font-size: 12px; }
+.reports-ui .rp-drawer-note {
+  margin: 0 0 10px; padding: 8px 10px; border: 1px solid #d7e0f0; border-radius: var(--wb-radius);
+  background: #eef2fb; color: #234f7d; font-size: 12px; line-height: 18px;
+}
+.reports-ui .rp-drawer-error {
+  margin: 0; padding: 10px 12px; border: 1px solid #ba1a1a; border-radius: var(--wb-radius);
+  background: #fff6f5; color: #8b2a23; font-size: 12.5px; line-height: 19px;
+}
+
+.reports-ui .rp-switch { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+.reports-ui .rp-switch select {
+  max-width: min(360px, 46vw); min-height: 30px; padding: 3px 6px;
+  border: 1px solid #969baa; border-radius: var(--wb-radius); font-size: 12px; background: #fff;
+}
+.reports-ui .rp-refreshing { opacity: .6; }
+
+@media (max-width: 1100px) {
+  .reports-ui .rp-scroll { max-height: max(18rem, calc(100dvh - 470px)); }
+}
+@media (max-width: 720px) {
+  .reports-ui .rp-content { padding: 10px 12px 20px; }
+  .reports-ui .rp-switch { width: 100%; }
+  .reports-ui .rp-switch select { max-width: 100%; flex: 1; }
+  /* 窄屏保留区域内滚动：至少 16rem，理想值扣掉顶部工具条与信息区，
+     这样折叠账套信息后报表主体能整块进入首屏并独立滚动。 */
+  .reports-ui .rp-scroll {
+    max-height: max(16rem, calc(100dvh - 340px));
+    -webkit-overflow-scrolling: touch;
+  }
+  .reports-ui .rp-table { min-width: 480px; }
+  .reports-ui .rp-table .rp-amount-col { min-width: 6.5rem; }
+  .reports-ui .rp-drawer { width: 100vw; }
+
+  /* 390 信息区：紧凑双列 + 可折叠，首屏留给报表主体。 */
+  .reports-ui .rp-summary { padding: 8px 10px; }
+  .reports-ui .rp-summary > summary { margin-bottom: 6px; pointer-events: auto; }
+  .reports-ui .rp-summary-hint {
+    display: inline-block; margin-inline-start: auto;
+    color: #6b7280; font-size: 11.5px;
+  }
+  .reports-ui .rp-summary-hint::after { content: " ▾"; }
+  .reports-ui .rp-summary[open] .rp-summary-hint::after { content: " ▴"; }
+  .reports-ui .rp-summary-name { font-size: 13px; }
+  .reports-ui .rp-summary-period { font-size: 11.5px; }
+  .reports-ui .rp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
+  .reports-ui .rp-facts > div { padding: 5px 7px; }
+  .reports-ui .rp-facts dt { font-size: 11px; line-height: 15px; }
+  .reports-ui .rp-facts dd { margin-top: 1px; font-size: 12px; line-height: 16px; }
+  /* 账套名与当前报表在窄屏省略重复信息，折叠时只留关键项 */
+  .reports-ui .rp-summary-heading h2 { font-size: 14px; }
+}

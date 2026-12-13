@@ -1,0 +1,4758 @@
+{
+  "_meta": {
+    "file": "mock_reports_ui.json",
+    "version": "1.2.0",
+    "task": "3B-3-UI-01",
+    "source": "3B-3-design/mock-reports-V1.2.json",
+    "purpose": "隔离模拟契约，供前端独立开发；不代表正式后端实现。",
+    "notes": [
+      "账例一、账例七、账例八来自设计模拟文件，金额与结转口径未改动。",
+      "case_02、case_05、case_09、case_00 为展示模拟数据，不作为会计验收基准。",
+      "资产负债表 28 项、利润表 14 项，顺序与 K0 模板一致。",
+      "section 仅资产负债表使用：assets / liabilities / equity；level 两表统一为整数层级。",
+      "type 统一为 detail / subtotal / total / memo。",
+      "null 表示无从取数，前端渲染为“—”，不得转成 0。",
+      "case_09 首次追溯按“凭证已变化”返回 409，随后状态摘要切换为新版本。",
+      "case_00 全部金额为 null，用于空态；case_07 只阻断利润表。",
+      "追溯样例未提供逐笔凭证的行项目录时，vouchers 为空数组，不补造凭证位置。"
+    ]
+  },
+  "template": {
+    "id": "K0",
+    "version": "1.2.0",
+    "effective_from": "2026-12-13",
+    "digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f"
+  },
+  "trace_map": {
+    "accounts": {
+      "BS_CASH": [
+        [
+          "1002",
+          "银行存款",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_NOTES_RECEIVABLE": [
+        [
+          "1121",
+          "应收票据",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_ACCOUNTS_RECEIVABLE": [
+        [
+          "1122",
+          "应收账款",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_PREPAYMENTS": [
+        [
+          "1123",
+          "预付账款",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_OTHER_RECEIVABLES": [
+        [
+          "1221",
+          "其他应收款",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_INVENTORY": [
+        [
+          "1405",
+          "库存商品",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_OTHER_CURRENT_ASSETS": [
+        [
+          "1901",
+          "其他流动资产",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_FIXED_ASSETS": [
+        [
+          "1601",
+          "固定资产",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_INTANGIBLE_ASSETS": [
+        [
+          "1701",
+          "无形资产",
+          1,
+          "closing_net"
+        ]
+      ],
+      "BS_SHORT_TERM_LOANS": [
+        [
+          "2001",
+          "短期借款",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_ACCOUNTS_PAYABLE": [
+        [
+          "2202",
+          "应付账款",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_ADVANCES_FROM_CUSTOMERS": [
+        [
+          "2203",
+          "预收账款",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_EMPLOYEE_BENEFITS_PAYABLE": [
+        [
+          "2211",
+          "应付职工薪酬",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_TAXES_PAYABLE": [
+        [
+          "2221",
+          "应交税费",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_OTHER_PAYABLES": [
+        [
+          "2241",
+          "其他应付款",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_LONG_TERM_LOANS": [
+        [
+          "2501",
+          "长期借款",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_PAID_IN_CAPITAL": [
+        [
+          "4001",
+          "实收资本",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_CAPITAL_RESERVE": [
+        [
+          "4002",
+          "资本公积",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_SURPLUS_RESERVE": [
+        [
+          "4101",
+          "盈余公积",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "BS_UNDISTRIBUTED_PROFIT": [
+        [
+          "4103",
+          "本年利润",
+          -1,
+          "closing_net"
+        ]
+      ],
+      "IS_OPERATING_REVENUE": [
+        [
+          "6001",
+          "主营业务收入",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_OPERATING_COST": [
+        [
+          "6401",
+          "主营业务成本",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_TAXES_AND_SURCHARGES": [
+        [
+          "6403",
+          "税金及附加",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_SELLING_EXPENSES": [
+        [
+          "6601",
+          "销售费用",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_ADMIN_EXPENSES": [
+        [
+          "6602",
+          "管理费用",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_FINANCE_EXPENSES": [
+        [
+          "6603",
+          "财务费用",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_INTEREST_EXPENSE": [
+        [
+          "6603",
+          "财务费用（利息明细）",
+          1,
+          "interest_detail"
+        ]
+      ],
+      "IS_ASSET_IMPAIRMENT_LOSS": [
+        [
+          "6701",
+          "资产减值损失",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_NON_OPERATING_INCOME": [
+        [
+          "6301",
+          "营业外收入",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_NON_OPERATING_EXPENSE": [
+        [
+          "6711",
+          "营业外支出",
+          1,
+          "period_net"
+        ]
+      ],
+      "IS_INCOME_TAX_EXPENSE": [
+        [
+          "6801",
+          "所得税费用",
+          1,
+          "period_net"
+        ]
+      ]
+    },
+    "formulas": {
+      "BS_TOTAL_CURRENT_ASSETS": [
+        [
+          "BS_CASH",
+          1
+        ],
+        [
+          "BS_NOTES_RECEIVABLE",
+          1
+        ],
+        [
+          "BS_ACCOUNTS_RECEIVABLE",
+          1
+        ],
+        [
+          "BS_PREPAYMENTS",
+          1
+        ],
+        [
+          "BS_OTHER_RECEIVABLES",
+          1
+        ],
+        [
+          "BS_INVENTORY",
+          1
+        ],
+        [
+          "BS_OTHER_CURRENT_ASSETS",
+          1
+        ]
+      ],
+      "BS_TOTAL_NON_CURRENT_ASSETS": [
+        [
+          "BS_FIXED_ASSETS",
+          1
+        ],
+        [
+          "BS_INTANGIBLE_ASSETS",
+          1
+        ]
+      ],
+      "BS_TOTAL_ASSETS": [
+        [
+          "BS_TOTAL_CURRENT_ASSETS",
+          1
+        ],
+        [
+          "BS_TOTAL_NON_CURRENT_ASSETS",
+          1
+        ]
+      ],
+      "BS_TOTAL_CURRENT_LIABILITIES": [
+        [
+          "BS_SHORT_TERM_LOANS",
+          1
+        ],
+        [
+          "BS_ACCOUNTS_PAYABLE",
+          1
+        ],
+        [
+          "BS_ADVANCES_FROM_CUSTOMERS",
+          1
+        ],
+        [
+          "BS_EMPLOYEE_BENEFITS_PAYABLE",
+          1
+        ],
+        [
+          "BS_TAXES_PAYABLE",
+          1
+        ],
+        [
+          "BS_OTHER_PAYABLES",
+          1
+        ]
+      ],
+      "BS_TOTAL_NON_CURRENT_LIABILITIES": [
+        [
+          "BS_LONG_TERM_LOANS",
+          1
+        ]
+      ],
+      "BS_TOTAL_LIABILITIES": [
+        [
+          "BS_TOTAL_CURRENT_LIABILITIES",
+          1
+        ],
+        [
+          "BS_TOTAL_NON_CURRENT_LIABILITIES",
+          1
+        ]
+      ],
+      "BS_TOTAL_EQUITY": [
+        [
+          "BS_PAID_IN_CAPITAL",
+          1
+        ],
+        [
+          "BS_CAPITAL_RESERVE",
+          1
+        ],
+        [
+          "BS_SURPLUS_RESERVE",
+          1
+        ],
+        [
+          "BS_UNDISTRIBUTED_PROFIT",
+          1
+        ]
+      ],
+      "BS_TOTAL_LIABILITIES_AND_EQUITY": [
+        [
+          "BS_TOTAL_LIABILITIES",
+          1
+        ],
+        [
+          "BS_TOTAL_EQUITY",
+          1
+        ]
+      ],
+      "IS_OPERATING_PROFIT": [
+        [
+          "IS_OPERATING_REVENUE",
+          1
+        ],
+        [
+          "IS_OPERATING_COST",
+          -1
+        ],
+        [
+          "IS_TAXES_AND_SURCHARGES",
+          -1
+        ],
+        [
+          "IS_SELLING_EXPENSES",
+          -1
+        ],
+        [
+          "IS_ADMIN_EXPENSES",
+          -1
+        ],
+        [
+          "IS_FINANCE_EXPENSES",
+          -1
+        ],
+        [
+          "IS_ASSET_IMPAIRMENT_LOSS",
+          -1
+        ]
+      ],
+      "IS_PROFIT_BEFORE_TAX": [
+        [
+          "IS_OPERATING_PROFIT",
+          1
+        ],
+        [
+          "IS_NON_OPERATING_INCOME",
+          1
+        ],
+        [
+          "IS_NON_OPERATING_EXPENSE",
+          -1
+        ]
+      ],
+      "IS_NET_PROFIT": [
+        [
+          "IS_PROFIT_BEFORE_TAX",
+          1
+        ],
+        [
+          "IS_INCOME_TAX_EXPENSE",
+          -1
+        ]
+      ]
+    }
+  },
+  "books": [
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000001",
+      "case": "case_01",
+      "title": "账例一：单月业务完整并月末结转",
+      "company": "云帆商贸有限公司（账例一）",
+      "period": {
+        "start": "2026-12-01",
+        "end": "2026-12-31"
+      },
+      "book_status": "ready",
+      "display_only": false
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000002",
+      "case": "case_02",
+      "title": "年度列可用：1 月 1 日起账且期初完整",
+      "company": "新程商贸有限公司（展示模拟）",
+      "period": {
+        "start": "2026-01-01",
+        "end": "2026-01-31"
+      },
+      "book_status": "ready",
+      "display_only": true
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000005",
+      "case": "case_05",
+      "title": "合法亏损：未分配利润为负，不阻断报表",
+      "company": "远航文化传播有限公司（展示模拟）",
+      "period": {
+        "start": "2026-01-01",
+        "end": "2026-01-31"
+      },
+      "book_status": "ready",
+      "display_only": true
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000007",
+      "case": "case_07",
+      "title": "账例七：未映射其他收益，仅阻断利润表",
+      "company": "启明机电有限公司（账例七）",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-10-31"
+      },
+      "book_status": "ready",
+      "display_only": false
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000008",
+      "case": "case_08",
+      "title": "账例八：中途启用，年度列降级",
+      "company": "联信科技服务有限公司（账例八）",
+      "period": {
+        "start": "2026-07-01",
+        "end": "2026-07-31"
+      },
+      "book_status": "ready",
+      "display_only": false
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000009",
+      "case": "case_09",
+      "title": "版本冲突：报表读取后凭证发生变化",
+      "company": "恒达物流有限公司（展示模拟）",
+      "period": {
+        "start": "2026-01-01",
+        "end": "2026-01-31"
+      },
+      "book_status": "ready",
+      "display_only": true
+    },
+    {
+      "id": "5f0c0000-0000-4000-8000-000000000000",
+      "case": "case_00",
+      "title": "空账套：尚无期初余额与凭证",
+      "company": "空账套示例（展示模拟）",
+      "period": {
+        "start": "2026-11-01",
+        "end": "2026-11-30"
+      },
+      "book_status": "draft",
+      "display_only": true
+    }
+  ],
+  "cases": {
+    "case_01": {
+      "title": "账例一：单月业务完整并月末结转",
+      "company": "云帆商贸有限公司（账例一）",
+      "display_only": false,
+      "book_status": "ready",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000001",
+        "period": {
+          "start": "2026-12-01",
+          "end": "2026-12-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:8f3c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:21:05+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000001",
+          "period": {
+            "start": "2026-12-01",
+            "end": "2026-12-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:8f3c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:21:05+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "696000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "50000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "746000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "100000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "100000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "846000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "226000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "30000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "22500.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "278500.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "278500.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "500000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "67500.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "567500.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "846000.00",
+              "year_opening": null
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套起日非 1 月 1 日，年初余额不可用。",
+            "target": {
+              "columns": [
+                "year_opening"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:41ab1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 12
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000001",
+          "period": {
+            "start": "2026-12-01",
+            "end": "2026-12-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:8f3c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:21:05+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "amounts": {
+              "period": "300000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "amounts": {
+              "period": "150000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "amounts": {
+              "period": "20000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "amounts": {
+              "period": "40000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "amounts": {
+              "period": "90000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "amounts": {
+              "period": "90000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "amounts": {
+              "period": "22500.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "amounts": {
+              "period": "67500.00",
+              "ytd": null
+            },
+            "level": 1
+          }
+        ],
+        "checks": [
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套起日非 1 月 1 日，本年累计不可用。",
+            "target": {
+              "columns": [
+                "ytd"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:41ab1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 9
+        }
+      },
+      "trace": {
+        "balance_sheet:BS_CASH:closing": {
+          "report": {
+            "id": "K0",
+            "kind": "balance_sheet",
+            "template_version": "1.2.0"
+          },
+          "item": "BS_CASH",
+          "column": "closing",
+          "amount": "696000.00",
+          "state": {
+            "digest": "sha256:8f3c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+            "engine_version": "1.2.0",
+            "template_version": "1.2.0",
+            "checks_version": "1.2.0"
+          },
+          "rules": [
+            {
+              "account": "1002",
+              "name": "银行存款",
+              "basis": "closing_net",
+              "sign": 1,
+              "amount": "696000.00",
+              "vouchers": [
+                {
+                  "number": "记-001",
+                  "date": "2026-12-02",
+                  "position": 2,
+                  "debit": "839000.00",
+                  "credit": null
+                },
+                {
+                  "number": "记-006",
+                  "date": "2026-12-18",
+                  "position": 1,
+                  "debit": null,
+                  "credit": "143000.00"
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "total_vouchers": 2,
+          "checks": [],
+          "meta": {
+            "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+            "voucher_digest": "sha256:41ab1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f"
+          }
+        },
+        "income_statement:IS_OPERATING_REVENUE:period": {
+          "report": {
+            "id": "K0",
+            "kind": "income_statement",
+            "template_version": "1.2.0"
+          },
+          "item": "IS_OPERATING_REVENUE",
+          "column": "period",
+          "amount": "300000.00",
+          "state": {
+            "digest": "sha256:8f3c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+            "engine_version": "1.2.0",
+            "template_version": "1.2.0",
+            "checks_version": "1.2.0"
+          },
+          "rules": [
+            {
+              "account": "6001",
+              "name": "主营业务收入",
+              "basis": "period_net",
+              "sign": 1,
+              "amount": "300000.00",
+              "vouchers": [
+                {
+                  "number": "记-001",
+                  "date": "2026-12-02",
+                  "position": 2,
+                  "debit": null,
+                  "credit": "300000.00"
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "total_vouchers": 1,
+          "checks": [],
+          "meta": {
+            "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+            "voucher_digest": "sha256:41ab1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f"
+          }
+        }
+      }
+    },
+    "case_07": {
+      "title": "账例七：未映射其他收益，仅阻断利润表",
+      "company": "启明机电有限公司（账例七）",
+      "display_only": false,
+      "book_status": "ready",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000007",
+        "period": {
+          "start": "2026-10-01",
+          "end": "2026-10-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:9a021a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:22:11+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000007",
+          "period": {
+            "start": "2026-10-01",
+            "end": "2026-10-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:9a021a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:22:11+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "80000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "80000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "80000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "50000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "30000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "80000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "80000.00",
+              "year_opening": null
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套起日非 1 月 1 日，年初余额不可用。",
+            "target": {
+              "columns": [
+                "year_opening"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:52cd1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 11
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000007",
+          "period": {
+            "start": "2026-10-01",
+            "end": "2026-10-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:9a021a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:22:11+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          }
+        ],
+        "checks": [
+          {
+            "code": "C03b",
+            "severity": "block_report",
+            "owner": "teacher",
+            "message": "科目 6117 其他收益发生额 10000.00 在 K0 利润表无对应项目，利润表不予出数。",
+            "target": {
+              "account": "6117",
+              "name": "其他收益",
+              "amount": "10000.00",
+              "report": "income_statement"
+            }
+          },
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套起日非 1 月 1 日，本年累计不可用。",
+            "target": {
+              "columns": [
+                "ytd"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:52cd1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 10
+        }
+      },
+      "trace": {}
+    },
+    "case_08": {
+      "title": "账例八：中途启用，年度列降级",
+      "company": "联信科技服务有限公司（账例八）",
+      "display_only": false,
+      "book_status": "ready",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000008",
+        "period": {
+          "start": "2026-07-01",
+          "end": "2026-07-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:b7d11a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:23:40+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000008",
+          "period": {
+            "start": "2026-07-01",
+            "end": "2026-07-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:b7d11a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:23:40+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "60000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "60000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "60000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "40000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "20000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "60000.00",
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "60000.00",
+              "year_opening": null
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套 2026-07 启用，起日非 1 月 1 日，年初余额不可用。",
+            "target": {
+              "columns": [
+                "year_opening"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:63ef1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 8
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000008",
+          "period": {
+            "start": "2026-07-01",
+            "end": "2026-07-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:b7d11a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:23:40+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": false,
+            "reason": "period_not_start_from_january"
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "amounts": {
+              "period": "50000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "amounts": {
+              "period": "30000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "amounts": {
+              "period": null,
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "amounts": {
+              "period": "20000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "amounts": {
+              "period": "20000.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "amounts": {
+              "period": "0.00",
+              "ytd": null
+            },
+            "level": 1
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "amounts": {
+              "period": "20000.00",
+              "ytd": null
+            },
+            "level": 1
+          }
+        ],
+        "checks": [
+          {
+            "code": "C19b",
+            "severity": "degrade_column",
+            "owner": "system",
+            "message": "账套 2026-07 启用，本年累计不可用。",
+            "target": {
+              "columns": [
+                "ytd"
+              ]
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:63ef1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "duration_ms": 8
+        }
+      },
+      "trace": {}
+    },
+    "case_00": {
+      "title": "空账套：尚无期初余额与凭证",
+      "company": "空账套示例（展示模拟）",
+      "display_only": true,
+      "book_status": "draft",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000000",
+        "period": {
+          "start": "2026-11-01",
+          "end": "2026-11-30"
+        }
+      },
+      "state": {
+        "digest": "sha256:1959e1538e0fdcf9d6666bd233d8be4ec9f4b82ca6ecd88c6bc06c404392ac0d",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:20:00+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000000",
+          "period": {
+            "start": "2026-11-01",
+            "end": "2026-11-30"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:1959e1538e0fdcf9d6666bd233d8be4ec9f4b82ca6ecd88c6bc06c404392ac0d",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:20:00+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付款项",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收款项",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": null,
+              "year_opening": null
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C00",
+            "severity": "info",
+            "owner": "system",
+            "message": "账套尚无期初余额与凭证，资产负债表无金额可展示。",
+            "target": {}
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000000",
+          "period": {
+            "start": "2026-11-01",
+            "end": "2026-11-30"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:1959e1538e0fdcf9d6666bd233d8be4ec9f4b82ca6ecd88c6bc06c404392ac0d",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:20:00+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C00",
+            "severity": "info",
+            "owner": "system",
+            "message": "账套尚无期初余额与凭证，利润表无金额可展示。",
+            "target": {}
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "trace": {}
+    },
+    "case_02": {
+      "title": "年度列可用：1 月 1 日起账且期初完整",
+      "company": "新程商贸有限公司（展示模拟）",
+      "display_only": true,
+      "book_status": "ready",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000002",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-01-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:f3a77aba060aa337450a073a634e7f0b4b35ded921b37f83eb53ad018f013cee",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:24:10+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000002",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:f3a77aba060aa337450a073a634e7f0b4b35ded921b37f83eb53ad018f013cee",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:24:10+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "620000.00",
+              "year_opening": "600000.00"
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "47500.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付款项",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "50000.00",
+              "year_opening": "50000.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "100000.00",
+              "year_opening": "100000.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "20000.00",
+              "year_opening": "20000.00"
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收款项",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "30000.00",
+              "year_opening": "30000.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "150000.00",
+              "year_opening": "150000.00"
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "150000.00",
+              "year_opening": "150000.00"
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "500000.00",
+              "year_opening": "500000.00"
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "67500.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "567500.00",
+              "year_opening": "500000.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          }
+        ],
+        "checks": [],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000002",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:f3a77aba060aa337450a073a634e7f0b4b35ded921b37f83eb53ad018f013cee",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:24:10+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "300000.00",
+              "ytd": "300000.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "150000.00",
+              "ytd": "150000.00"
+            }
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "20000.00",
+              "ytd": "20000.00"
+            }
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "25000.00",
+              "ytd": "25000.00"
+            }
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "5000.00",
+              "ytd": "5000.00"
+            }
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "level": 1,
+            "amounts": {
+              "period": "5000.00",
+              "ytd": "5000.00"
+            }
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "100000.00",
+              "ytd": "100000.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "10000.00",
+              "ytd": "10000.00"
+            }
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "90000.00",
+              "ytd": "90000.00"
+            }
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "22500.00",
+              "ytd": "22500.00"
+            }
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "level": 1,
+            "amounts": {
+              "period": "67500.00",
+              "ytd": "67500.00"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C14c",
+            "severity": "info",
+            "owner": "student",
+            "message": "完整 1 月账例：本年累计等于本期金额，仅作展示口径。",
+            "target": {}
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "trace": {}
+    },
+    "case_05": {
+      "title": "合法亏损：未分配利润为负，不阻断报表",
+      "company": "远航文化传播有限公司（展示模拟）",
+      "display_only": true,
+      "book_status": "ready",
+      "pending_write": false,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000005",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-01-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:91e34718ee6095523f2eefc36b271ca80ec6f86c79bba1a2fd5c50e6c6f59c76",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:25:30+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000005",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:91e34718ee6095523f2eefc36b271ca80ec6f86c79bba1a2fd5c50e6c6f59c76",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:25:30+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "320000.00",
+              "year_opening": "400000.00"
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付款项",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "320000.00",
+              "year_opening": "400000.00"
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "320000.00",
+              "year_opening": "400000.00"
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收款项",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "400000.00",
+              "year_opening": "400000.00"
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "-80000.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "320000.00",
+              "year_opening": "400000.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "320000.00",
+              "year_opening": "400000.00"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C14c",
+            "severity": "info",
+            "owner": "student",
+            "message": "未分配利润为负，属合法亏损，只提示不阻断。",
+            "target": {
+              "item": "BS_UNDISTRIBUTED_PROFIT"
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000005",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:91e34718ee6095523f2eefc36b271ca80ec6f86c79bba1a2fd5c50e6c6f59c76",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:25:30+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "100000.00",
+              "ytd": "100000.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "150000.00",
+              "ytd": "150000.00"
+            }
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "20000.00",
+              "ytd": "20000.00"
+            }
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "10000.00",
+              "ytd": "10000.00"
+            }
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "level": 1,
+            "amounts": {
+              "period": null,
+              "ytd": null
+            }
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "-80000.00",
+              "ytd": "-80000.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "-80000.00",
+              "ytd": "-80000.00"
+            }
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "level": 1,
+            "amounts": {
+              "period": "-80000.00",
+              "ytd": "-80000.00"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C14c",
+            "severity": "info",
+            "owner": "student",
+            "message": "净利润为负，属合法亏损，只提示不阻断。",
+            "target": {
+              "item": "IS_NET_PROFIT"
+            }
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "trace": {}
+    },
+    "case_09": {
+      "title": "版本冲突：报表读取后凭证发生变化",
+      "company": "恒达物流有限公司（展示模拟）",
+      "display_only": true,
+      "book_status": "ready",
+      "pending_write": true,
+      "book": {
+        "id": "5f0c0000-0000-4000-8000-000000000009",
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-01-31"
+        }
+      },
+      "state": {
+        "digest": "sha256:de360749d8186e49ea7a0b69ecb2c7cf8d9a12db26d12d81c1a9213e77e88ec0",
+        "engine_version": "1.2.0",
+        "template_version": "1.2.0",
+        "checks_version": "1.2.0",
+        "generated_at": "2026-12-13T10:26:00+08:00"
+      },
+      "balance_sheet": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000009",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "balance_sheet",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:de360749d8186e49ea7a0b69ecb2c7cf8d9a12db26d12d81c1a9213e77e88ec0",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:26:00+08:00"
+        },
+        "columns": [
+          {
+            "key": "closing",
+            "label": "期末余额",
+            "available": true
+          },
+          {
+            "key": "year_opening",
+            "label": "年初余额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "BS_CASH",
+            "label": "货币资金",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "620000.00",
+              "year_opening": "600000.00"
+            }
+          },
+          {
+            "id": "BS_NOTES_RECEIVABLE",
+            "label": "应收票据",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_RECEIVABLE",
+            "label": "应收账款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "47500.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_PREPAYMENTS",
+            "label": "预付款项",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_RECEIVABLES",
+            "label": "其他应收款",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INVENTORY",
+            "label": "存货",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "50000.00",
+              "year_opening": "50000.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_CURRENT_ASSETS",
+            "label": "其他流动资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_ASSETS",
+            "label": "流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          },
+          {
+            "id": "BS_FIXED_ASSETS",
+            "label": "固定资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_INTANGIBLE_ASSETS",
+            "label": "无形资产",
+            "type": "detail",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+            "label": "非流动资产合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_ASSETS",
+            "label": "资产总计",
+            "type": "total",
+            "level": 1,
+            "section": "assets",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          },
+          {
+            "id": "BS_SHORT_TERM_LOANS",
+            "label": "短期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "100000.00",
+              "year_opening": "100000.00"
+            }
+          },
+          {
+            "id": "BS_ACCOUNTS_PAYABLE",
+            "label": "应付账款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "20000.00",
+              "year_opening": "20000.00"
+            }
+          },
+          {
+            "id": "BS_ADVANCES_FROM_CUSTOMERS",
+            "label": "预收款项",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+            "label": "应付职工薪酬",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TAXES_PAYABLE",
+            "label": "应交税费",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "30000.00",
+              "year_opening": "30000.00"
+            }
+          },
+          {
+            "id": "BS_OTHER_PAYABLES",
+            "label": "其他应付款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_CURRENT_LIABILITIES",
+            "label": "流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "150000.00",
+              "year_opening": "150000.00"
+            }
+          },
+          {
+            "id": "BS_LONG_TERM_LOANS",
+            "label": "长期借款",
+            "type": "detail",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+            "label": "非流动负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES",
+            "label": "负债合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "liabilities",
+            "amounts": {
+              "closing": "150000.00",
+              "year_opening": "150000.00"
+            }
+          },
+          {
+            "id": "BS_PAID_IN_CAPITAL",
+            "label": "实收资本",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "500000.00",
+              "year_opening": "500000.00"
+            }
+          },
+          {
+            "id": "BS_CAPITAL_RESERVE",
+            "label": "资本公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_SURPLUS_RESERVE",
+            "label": "盈余公积",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "0.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_UNDISTRIBUTED_PROFIT",
+            "label": "未分配利润",
+            "type": "detail",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "67500.00",
+              "year_opening": "0.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_EQUITY",
+            "label": "所有者权益合计",
+            "type": "subtotal",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "567500.00",
+              "year_opening": "500000.00"
+            }
+          },
+          {
+            "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+            "label": "负债和所有者权益总计",
+            "type": "total",
+            "level": 1,
+            "section": "equity",
+            "amounts": {
+              "closing": "717500.00",
+              "year_opening": "650000.00"
+            }
+          }
+        ],
+        "checks": [],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "income_statement": {
+        "book": {
+          "id": "5f0c0000-0000-4000-8000-000000000009",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-01-31"
+          }
+        },
+        "report": {
+          "id": "K0",
+          "kind": "income_statement",
+          "template_version": "1.2.0",
+          "unit": "元"
+        },
+        "state": {
+          "digest": "sha256:de360749d8186e49ea7a0b69ecb2c7cf8d9a12db26d12d81c1a9213e77e88ec0",
+          "engine_version": "1.2.0",
+          "template_version": "1.2.0",
+          "checks_version": "1.2.0",
+          "generated_at": "2026-12-13T10:26:00+08:00"
+        },
+        "columns": [
+          {
+            "key": "period",
+            "label": "本期金额",
+            "available": true
+          },
+          {
+            "key": "ytd",
+            "label": "本年累计金额",
+            "available": true
+          }
+        ],
+        "items": [
+          {
+            "id": "IS_OPERATING_REVENUE",
+            "label": "营业收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "300000.00",
+              "ytd": "300000.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_COST",
+            "label": "营业成本",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "150000.00",
+              "ytd": "150000.00"
+            }
+          },
+          {
+            "id": "IS_TAXES_AND_SURCHARGES",
+            "label": "税金及附加",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_SELLING_EXPENSES",
+            "label": "销售费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "20000.00",
+              "ytd": "20000.00"
+            }
+          },
+          {
+            "id": "IS_ADMIN_EXPENSES",
+            "label": "管理费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "25000.00",
+              "ytd": "25000.00"
+            }
+          },
+          {
+            "id": "IS_FINANCE_EXPENSES",
+            "label": "财务费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "5000.00",
+              "ytd": "5000.00"
+            }
+          },
+          {
+            "id": "IS_INTEREST_EXPENSE",
+            "label": "其中：利息费用",
+            "type": "memo",
+            "level": 1,
+            "amounts": {
+              "period": "5000.00",
+              "ytd": "5000.00"
+            }
+          },
+          {
+            "id": "IS_ASSET_IMPAIRMENT_LOSS",
+            "label": "资产减值损失",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_OPERATING_PROFIT",
+            "label": "营业利润",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "100000.00",
+              "ytd": "100000.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_INCOME",
+            "label": "营业外收入",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "0.00",
+              "ytd": "0.00"
+            }
+          },
+          {
+            "id": "IS_NON_OPERATING_EXPENSE",
+            "label": "营业外支出",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "10000.00",
+              "ytd": "10000.00"
+            }
+          },
+          {
+            "id": "IS_PROFIT_BEFORE_TAX",
+            "label": "利润总额",
+            "type": "subtotal",
+            "level": 1,
+            "amounts": {
+              "period": "90000.00",
+              "ytd": "90000.00"
+            }
+          },
+          {
+            "id": "IS_INCOME_TAX_EXPENSE",
+            "label": "所得税费用",
+            "type": "detail",
+            "level": 1,
+            "amounts": {
+              "period": "22500.00",
+              "ytd": "22500.00"
+            }
+          },
+          {
+            "id": "IS_NET_PROFIT",
+            "label": "净利润",
+            "type": "total",
+            "level": 1,
+            "amounts": {
+              "period": "67500.00",
+              "ytd": "67500.00"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "code": "C14c",
+            "severity": "info",
+            "owner": "student",
+            "message": "完整 1 月账例：本年累计等于本期金额，仅作展示口径。",
+            "target": {}
+          }
+        ],
+        "meta": {
+          "template_digest": "sha256:6d1e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+          "voucher_digest": "sha256:7e41562b6ba7a3bd69482041883d4682f7cadae523b48846c6f5fbaacdf3ba5d",
+          "duration_ms": 9
+        }
+      },
+      "trace": {}
+    }
+  },
+  "error_samples": {
+    "state_changed": {
+      "http": 409,
+      "body": {
+        "error": {
+          "code": "report_state_changed",
+          "message": "数据已变化，请刷新后重试。",
+          "field": "state_digest",
+          "params": {}
+        },
+        "state": {
+          "digest": "sha256:c9e21a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f"
+        }
+      }
+    },
+    "column_unavailable": {
+      "http": 422,
+      "body": {
+        "error": {
+          "code": "report_column_unavailable",
+          "message": "请求列不可用，不能提供追溯金额。",
+          "field": "column",
+          "params": {
+            "column": "year_opening",
+            "reason": "period_not_start_from_january"
+          }
+        }
+      }
+    },
+    "capacity_exceeded": {
+      "http": 422,
+      "body": {
+        "error": {
+          "code": "report_capacity_exceeded",
+          "message": "凭证数量超过账套上限，无法生成报表。",
+          "field": "vouchers",
+          "params": {
+            "limit": 2000,
+            "actual": 2001
+          }
+        }
+      }
+    },
+    "internal_inconsistency": {
+      "http": 500,
+      "body": {
+        "error": {
+          "code": "report_internal_inconsistency",
+          "message": "报表自检未通过，请稍后重试并联系管理员。",
+          "field": null,
+          "params": {}
+        }
+      }
+    }
+  },
+  "check_samples": [
+    {
+      "code": "C03b",
+      "severity": "block_report",
+      "owner": "teacher",
+      "message": "未支持科目发生额导致利润表不可出数。",
+      "case": "case_07"
+    },
+    {
+      "code": "C06b",
+      "severity": "info",
+      "owner": "student",
+      "message": "结转已冲回后按正确金额重做。",
+      "case": "构造样例"
+    },
+    {
+      "code": "C06d",
+      "severity": "info",
+      "owner": "student",
+      "message": "同一科目分三笔结转，累计等于应结转额。",
+      "case": "构造样例"
+    },
+    {
+      "code": "C06c",
+      "severity": "warn",
+      "owner": "student",
+      "message": "结转金额小于被结转科目余额，属部分结转。",
+      "case": "构造样例"
+    },
+    {
+      "code": "C06a",
+      "severity": "block_report",
+      "owner": "student",
+      "message": "反向冲回金额超过正向结转金额，利润表不予出数。",
+      "case": "构造样例"
+    },
+    {
+      "code": "C14c",
+      "severity": "info",
+      "owner": "student",
+      "message": "未分配利润为负，属合法亏损。",
+      "case": "账例五"
+    },
+    {
+      "code": "C19b",
+      "severity": "degrade_column",
+      "owner": "system",
+      "message": "起日非 1 月 1 日，年度列降级。",
+      "case": "case_01/case_08"
+    }
+  ]
+}

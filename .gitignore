@@ -2,3 +2,6 @@
 __pycache__/
 *.py[cod]
 db.sqlite3*
+
+# 3B-3-FINAL 本地联调运行产物（隔离 sqlite、上传目录），不入版本控制
+.local-state/

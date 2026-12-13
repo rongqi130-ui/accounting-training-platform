@@ -27,6 +27,7 @@
     <a href="{% url 'accounting_ui:general-ledger' book_id %}"{% if ledger_kind == 'general' %} aria-current="page"{% endif %}>动态总账</a>
     <a href="{% url 'accounting_ui:trial-balance' book_id %}"{% if ledger_kind == 'trial_balance' %} aria-current="page"{% endif %}>试算平衡表</a>
     {% endif %}
+    <a href="{% url 'accounting_ui:report-balance-sheet' book_id %}"{% if accounting_page == 'reports' %} aria-current="location"{% endif %}>财务报表</a>
     {% endif %}
   </nav>
   <div class="wb-account">

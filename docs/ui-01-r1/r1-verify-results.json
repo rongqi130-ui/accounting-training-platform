@@ -1,0 +1,155 @@
+{
+  "results": [
+    {
+      "name": "普通行高已收窄至 30px 以内",
+      "ok": true,
+      "detail": "{\"detail\":30,\"total\":31,\"subtotal\":30,\"align\":\"right\",\"weightSub\":650,\"weightTotal\":700}"
+    },
+    {
+      "name": "合计行加粗未被破坏",
+      "ok": true,
+      "detail": "650"
+    },
+    {
+      "name": "总计行加粗未被破坏",
+      "ok": true,
+      "detail": "700"
+    },
+    {
+      "name": "合计/总计行高与普通行接近，无跳变",
+      "ok": true,
+      "detail": "{\"detail\":30,\"total\":31,\"subtotal\":30,\"align\":\"right\",\"weightSub\":650,\"weightTotal\":700}"
+    },
+    {
+      "name": "金额列仍右对齐",
+      "ok": true,
+      "detail": "right"
+    },
+    {
+      "name": "表头吸顶保留",
+      "ok": true,
+      "detail": "{\"pos\":\"sticky\",\"top\":\"0px\"}"
+    },
+    {
+      "name": "负数仍保留符号与醒目颜色",
+      "ok": true,
+      "detail": "{\"cls\":\"rp-amount-btn is-negative\",\"color\":\"rgb(139, 42, 35)\"}"
+    },
+    {
+      "name": "1366 下账套信息排成规则多列，无半行空白",
+      "ok": true,
+      "detail": "{\"rows\":2,\"cols\":3,\"lastRowCount\":3,\"count\":6}"
+    },
+    {
+      "name": "1366 下报表区可见行数不少于 8 行",
+      "ok": true,
+      "detail": "{\"wrapH\":348,\"rowH\":30,\"fit\":11}"
+    },
+    {
+      "name": "390 下账套信息默认折叠，首屏留给报表主体",
+      "ok": true,
+      "detail": "{\"open\":false,\"tableTop\":529,\"hintVisible\":\"block\"}"
+    },
+    {
+      "name": "390 下显示折叠提示",
+      "ok": true,
+      "detail": "{\"open\":false,\"tableTop\":529,\"hintVisible\":\"block\"}"
+    },
+    {
+      "name": "折叠状态下报表主体已进入首屏",
+      "ok": true,
+      "detail": "529"
+    },
+    {
+      "name": "390 下账套信息为双列",
+      "ok": true,
+      "detail": "{\"perRow\":2,\"count\":6}"
+    },
+    {
+      "name": "展开账套信息后报表主体下移",
+      "ok": true,
+      "detail": "529 -> 679"
+    },
+    {
+      "name": "再次折叠可回到首屏位置",
+      "ok": true,
+      "detail": "679 -> 529"
+    },
+    {
+      "name": "390 下报表主体可纵向滚动",
+      "ok": true,
+      "detail": "{\"scrollable\":true,\"before\":0,\"after\":200,\"overflow\":\"auto\"}"
+    },
+    {
+      "name": "390 下键盘可滚动报表",
+      "ok": true,
+      "detail": "200 -> 514"
+    },
+    {
+      "name": "390 抽屉占满宽度",
+      "ok": true,
+      "detail": "{\"width\":390,\"viewport\":390,\"focusIn\":true}"
+    },
+    {
+      "name": "打开抽屉后焦点进入抽屉",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "凭证表格五列齐全（凭证号/日期/行/借方/贷方）",
+      "ok": true,
+      "detail": "[\"凭证号\",\"日期\",\"行\",\"借方\",\"贷方\"]"
+    },
+    {
+      "name": "390 下贷方列可完整查看（或在可滚容器内）",
+      "ok": true,
+      "detail": "{\"present\":true,\"cols\":[\"凭证号\",\"日期\",\"行\",\"借方\",\"贷方\"],\"rows\":2,\"wrapScrollable\":false,\"creditVisible\":true,\"wrapTab\":0}"
+    },
+    {
+      "name": "凭证表格容器可聚焦以键盘横向滚动",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "Esc 关闭抽屉",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭后焦点回到金额按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1366 抽屉宽度足以容纳五列，无整体横向溢出",
+      "ok": true,
+      "detail": "{\"drawerW\":600,\"overflowX\":false,\"wrapScroll\":false,\"lastColWithin\":true,\"rows\":2}"
+    },
+    {
+      "name": "1366 下贷方列完整可见",
+      "ok": true,
+      "detail": "{\"drawerW\":600,\"overflowX\":false,\"wrapScroll\":false,\"lastColWithin\":true,\"rows\":2}"
+    },
+    {
+      "name": "空态文案不含 null/接口等术语",
+      "ok": true,
+      "detail": "本期暂无金额这个账套在所选期间还没有登记期初余额或记账凭证，因此本期报表没有可显示的数。显示为“—”的项目，表示该项暂时取不到数，不代表金额为零。先补登期初余额"
+    },
+    {
+      "name": "空态给出下一步操作",
+      "ok": true,
+      "detail": "本期暂无金额这个账套在所选期间还没有登记期初余额或记账凭证，因此本期报表没有可显示的数。显示为“—”的项目，表示该项暂时取不到数，不代表金额为零。先补登期初余额"
+    },
+    {
+      "name": "阻断标题改为使用者语言",
+      "ok": true,
+      "detail": "本次暂不出数这张报表还有需要处理的问题，处理前不显示金额，以免给出不准确的数。C03b · 科目 6117 其他收益发生"
+    },
+    {
+      "name": "阻断提示不含“不按 0 处理”",
+      "ok": true,
+      "detail": "本次暂不出数这张报表还有需要处理的问题，处理前不显示金额，以免给出不准确的数。C03b · 科目 6117 其他收益发生额 10000.00 在 K0 利润表无对应项目，利润表不予出数。（科目 6117 其他收益 · 金额 10,000.0"
+    }
+  ],
+  "failed": 0
+}

@@ -1,0 +1,48 @@
+{% extends "teaching/base.html" %}
+{% block title %}动态账套报表（K0）{% endblock %}
+{% block body_class %}teacher-workbench accounting-ui reports-ui{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}{% include "teaching/reports_ui/reports.css" %}</style>{% endblock %}
+{% block site_header %}
+<aside class="wb-rail" aria-label="教师工作区">
+  <a class="wb-brand" href="{% url 'dashboard' %}">
+    <span class="wb-brand-mark" aria-hidden="true">账</span>
+    <span>大数据与会计综合实训<small>教学平台</small></span>
+  </a>
+  <nav class="wb-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
+  <nav class="wb-page-nav" aria-label="报表导航">
+    <h2>动态账套报表</h2>
+    <a href="{{ balance_sheet_page }}"{% if report_kind == 'balance_sheet' %} aria-current="page"{% endif %}>资产负债表</a>
+    <a href="{{ income_statement_page }}"{% if report_kind == 'income_statement' %} aria-current="page"{% endif %}>利润表</a>
+    <a href="{{ index_url }}">账套管理</a>
+  </nav>
+  <div class="wb-account">
+    <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="wb-account-name">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="wb-button wb-button--rail" type="submit">退出</button>
+    </form>
+  </div>
+</aside>
+{% endblock %}
+{% block content %}
+<header class="au-toolbar">
+  <div class="au-heading">
+    <a href="{{ index_url }}">动态会计工作台</a>
+    <span aria-hidden="true">/</span>
+    <h1>动态账套报表（K0）</h1>
+  </div>
+  <div class="au-actions">
+    <label class="rp-switch" for="rp-book">账套
+      <select id="rp-book">
+        {% for option in book_options %}<option value="{{ option.url }}"{% if option.current %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button id="rp-refresh" class="wb-button" type="button">刷新</button>
+  </div>
+</header>
+<div class="au-content rp-content">
+  {% block reports_content %}{% endblock %}
+  <noscript><p class="au-feedback au-error">请启用 JavaScript 后使用动态账套报表。</p></noscript>
+</div>
+{% block page_script %}<script>{% include "teaching/reports_ui/reports.js" %}{% include "teaching/reports_ui/reports_page.js" %}</script>{% endblock %}
+{% endblock %}

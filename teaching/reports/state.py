@@ -31,6 +31,7 @@ class ReportState:
     diagnostics: tuple
     template: ReportTemplate
     state_digest: str
+    has_draft_vouchers: bool = False
 
 
 def _report_vouchers(vouchers):
@@ -130,7 +131,7 @@ def read_report_state(actor, book_id):
     return ReportState(
         book_id=str(book.pk), period=period, accounts=accounts, opening=opening, direct=direct,
         aggregate=aggregate, vouchers=vouchers, counts=counts, flags=flags,
-        diagnostics=tuple(diagnostics), template=template,
+        diagnostics=tuple(diagnostics), template=template, has_draft_vouchers=evidence["has_drafts"],
         state_digest=build_state_digest(template=template, book_id=str(book.pk), period=period,
                                         accounts=accounts, opening=opening, vouchers=vouchers,
                                         annual_evidence=evidence, flags=flags),

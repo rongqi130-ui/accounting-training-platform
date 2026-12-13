@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 from .balance_sheet import (
@@ -92,22 +93,13 @@ def _labels(state):
     return {row["id"]: row for row in state.template.items["balance_sheet"]}
 
 
-def _voucher_evidence(state, account, sign, shown):
-    """按凭证顺序收集某科目的分录引用，只保留 allowed 凭证集合内的行。"""
-    references = []
-    for voucher in state.vouchers:
-        if voucher["id"] not in shown:
-            continue
-        for line in voucher["lines"]:
-            if line["account_code"] != account:
-                continue
-            references.append(VoucherReference(
-                voucher_id=voucher["id"], number=voucher["number"], date=voucher["date"],
-                memo=voucher["memo"], business_id=voucher["business_id"],
-                line_id=line["id"], position=line["position"],
-                debit_cents=line["debit_cents"], credit_cents=line["credit_cents"],
-                signed_cents=sign * (line["debit_cents"] - line["credit_cents"])))
-    return tuple(references)
+def _voucher_evidence(entries, sign):
+    return tuple(VoucherReference(
+        voucher_id=voucher["id"], number=voucher["number"], date=voucher["date"],
+        memo=voucher["memo"], business_id=voucher["business_id"], line_id=line["id"],
+        position=line["position"], debit_cents=line["debit_cents"], credit_cents=line["credit_cents"],
+        signed_cents=sign * (line["debit_cents"] - line["credit_cents"]),
+    ) for voucher, line in entries)
 
 
 def _detail_trace(sheet, state, item_id, column, data, limit):
@@ -118,15 +110,20 @@ def _detail_trace(sheet, state, item_id, column, data, limit):
         _fail("report_internal_inconsistency", f"{item_id} 缺少计算贡献记录。")
     accounts, notes = [], []
     codes = {row.account for row in rows}
+    all_ids = []
+    sources = defaultdict(list)
     if column == "closing":
-        all_ids = [voucher["id"] for voucher in state.vouchers
-                   if any(line["account_code"] in codes for line in voucher["lines"])]
-        shown = set(all_ids[:limit])
-    else:
-        all_ids, shown = [], set()
+        for voucher in state.vouchers:
+            matching = [line for line in voucher["lines"] if line["account_code"] in codes]
+            if matching:
+                all_ids.append(voucher["id"])
+                if len(all_ids) <= limit:
+                    for line in matching:
+                        sources[line["account_code"]].append((voucher, line))
+    shown = min(len(all_ids), limit)
     for row in rows:
         meta = state.accounts.get(row.account, {})
-        vouchers = _voucher_evidence(state, row.account, row.sign, shown) if column == "closing" else ()
+        vouchers = _voucher_evidence(sources[row.account], row.sign)
         accounts.append(AccountTrace(
             code=row.account, name=meta.get("name", row.account), kind=meta.get("kind", ""),
             mode=row.mode, condition=row.condition, sign=row.sign, reclass=row.reclass,
@@ -134,7 +131,7 @@ def _detail_trace(sheet, state, item_id, column, data, limit):
             period_debit_cents=row.period_debit_cents, period_credit_cents=row.period_credit_cents,
             net_cents=row.net_cents, amount_cents=row.amount_cents,
             excluded_cents=row.excluded_cents, vouchers=vouchers,
-            voucher_count=len(all_ids), truncated=len(all_ids) > len(shown),
+            voucher_count=len(all_ids), truncated=len(all_ids) > shown,
         ))
         if row.condition == "debit_balance" and row.excluded_cents:
             notes.append(f"科目 {row.account} 为贷方余额，按重分类规则不计入 {item_id}。")
@@ -142,15 +139,15 @@ def _detail_trace(sheet, state, item_id, column, data, limit):
             notes.append(f"科目 {row.account} 为借方余额，按重分类规则不计入 {item_id}。")
         if row.contra:
             notes.append(f"科目 {row.account} 作为备抵科目按 {row.sign} 方向抵减。")
-    if len(all_ids) > len(shown):
-        notes.append(f"仅展示前 {len(shown)} 张不同凭证，金额按全部 {len(all_ids)} 张凭证计算。")
+    if len(all_ids) > shown:
+        notes.append(f"仅展示前 {shown} 张不同凭证，金额按全部 {len(all_ids)} 张凭证计算。")
     if sum(row.amount_cents for row in rows) != data.amounts[item_id]:
         _fail("report_internal_inconsistency", f"{item_id} 的贡献合计与报表金额不一致。")
     if item_id == UNDISTRIBUTED:
         notes.append("未分配利润 = −(本年利润 4103 + 利润分配 4104 + 未结转损益净额)，只计一次。")
     if item_id == FIXED_ASSETS:
         notes.append("固定资产按原值减累计折旧后的净额列示。")
-    return tuple(accounts), tuple(notes), len(all_ids), len(all_ids) > len(shown)
+    return tuple(accounts), tuple(notes), len(all_ids), len(all_ids) > shown
 
 
 def _formula_trace(state, item_id, data):

@@ -104,7 +104,7 @@ def fixture_state(case):
     return ReportState(
         book_id=book_id, period=period, accounts=accounts, opening=opening, direct=direct,
         aggregate=aggregate, vouchers=tuple(vouchers), counts={}, flags=flags, diagnostics=(),
-        template=template,
+        template=template, has_draft_vouchers=any(row["status"] == "draft" for row in case["case_businesses"]),
         state_digest=build_state_digest(
             template=template, book_id=book_id, period=period, accounts=accounts,
             opening=opening, vouchers=tuple(vouchers),

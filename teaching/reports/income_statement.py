@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .checks import opening_data_missing
 from .closing import ClosingAnalysis, analyze_closing
 from .income_trace import (
     FormulaContribution, FormulaTermContribution, IncomeContributions, capture_contributions, record_scope,
@@ -180,7 +181,7 @@ def _check_v12(state, closing, net_profit):
            for code, row in opening.items()):
         reasons.append("opening_ledger_basis_mismatch")
     if reasons:
-        return V12Check("not_applicable", tuple(reasons))
+        return V12Check("not_applicable", tuple(reasons), transfer_net_cents=transfer)
     assert transfer is not None
     observed = transfer + sum(state.direct[code]["opening_net"] - state.direct[code]["closing_net"]
                               for code in current | profit_loss)
@@ -218,14 +219,9 @@ def calculate_income_statement(state: ReportState) -> IncomeStatement:
     if closing.business_movements is None:
         return _result(state, None, diagnostics, V12Check("not_applicable", ("closing_blocked",)))
 
-    if not state.vouchers:
-        missing = sorted(code for code, account in state.accounts.items()
-                         if account["kind"] in PROFIT_LOSS_KINDS and code not in state.opening)
-        if missing:
-            diagnostics.extend(IncomeDiagnostic("C20", "block_report", "system",
-                                                "missing_profit_loss_opening_without_ready_vouchers", code)
-                               for code in missing)
-            return _result(state, None, diagnostics, V12Check("not_applicable", ("opening_incomplete",)))
+    if opening_data_missing(state):
+        diagnostics.append(IncomeDiagnostic("C20", "block_report", "system", "opening_data_missing"))
+        return _result(state, None, diagnostics, V12Check("not_applicable", ("opening_incomplete",)))
 
     active = {code for code, movement in closing.business_movements.items()
               if movement.debit_cents or movement.credit_cents}

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .mapping import PROFIT_LOSS_KINDS, resolve_mapping
+from .checks import balance_checks, opening_data_missing
+from .mapping import resolve_mapping
 from .period_rules import (
     AFTER_JANUARY_START,
     ANNUAL_ACTIVITY_INCOMPLETE,
@@ -99,14 +100,16 @@ class BalanceSheet:
 def _column_amounts(plan, template, direct, column, aggregate=None):
     """按映射范围计算明细，并按模板公式派生合计项目。"""
     rows, amounts, mismatches = [], {}, []
+    verified_roots = set()
     for scope in plan.scopes:
         rule = template.mappings[scope.rule_index]
         condition, sign = rule["condition"], rule["sign"]
         if condition not in {"always", *RECLASS_SIDES}:
             continue
-        total = 0
+        total, raw_total = 0, 0
         for code in scope.accounts:
             net = direct[code]["closing_net"]
+            raw_total += net
             if condition == "always":
                 included = True
             elif condition == "debit_balance":
@@ -117,7 +120,8 @@ def _column_amounts(plan, template, direct, column, aggregate=None):
             total += amount
             rows.append(AccountContribution(
                 item=scope.item, account=code, sign=sign, mode=scope.mode, condition=condition,
-                reclass=rule.get("reclass"), contra=rule.get("contra") and scope.root,
+                reclass=rule["reclass"], contra=(rule["contra"]["base"] if rule["contra"]
+                                                 and scope.root.upper() == rule["contra"]["offset"].upper() else None),
                 opening_net_cents=direct[code]["opening_net"],
                 period_debit_cents=direct[code]["period_debit"],
                 period_credit_cents=direct[code]["period_credit"],
@@ -125,11 +129,11 @@ def _column_amounts(plan, template, direct, column, aggregate=None):
                 excluded_cents=0 if included else sign * net,
             ))
         amounts[scope.item] = amounts.get(scope.item, 0) + total
-        if (aggregate is not None and scope.mode == "aggregate" and condition == "always"
-                and scope.root in aggregate):
-            expected = aggregate[scope.root]["closing_net"]
-            if expected != total * sign:
-                mismatches.append((scope.item, scope.root, expected, total * sign))
+        if aggregate is not None and scope.mode == "aggregate" and scope.root not in verified_roots:
+            verified_roots.add(scope.root)
+            expected = aggregate.get(scope.root, {}).get("closing_net")
+            if expected != raw_total:
+                mismatches.append((scope.item, scope.root, expected, raw_total))
     for calc in template.calculations:
         if calc["item"] not in FORMULA_ITEMS:
             continue
@@ -180,16 +184,13 @@ def _mapping_diagnostics(plan, template, direct, diagnostics):
             add("C04", "teacher", "block_report",
                 f"科目 {issue.account} 的取数范围存在重复、遗漏或类型冲突。", reason,
                 issue.account, issue.items[0] if issue.items else None)
-        elif reason == "account_unmapped":
-            code = "C03b" if issue.account in unsupported else "C03"
-            add(code, "teacher", "block_report",
+        elif reason == "account_unmapped" and issue.account.upper() not in unsupported:
+            add("C03", "teacher", "block_report",
                 f"科目 {issue.account} 有余额但未映射到任何资产负债表项目。", reason, issue.account)
-    for code in sorted(unsupported):
-        entry = direct.get(code)
-        if entry is None:
-            continue
-        if entry["opening_net"] or entry["closing_net"]:
-            add("C03b", "teacher", "block_report",
+    for code, entry in sorted(direct.items()):
+        if code.upper() in unsupported and entry["closing_net"]:
+            check = "C21c" if code.upper() in {"5301", "5401"} else "C03b"
+            add(check, "teacher", "block_report",
                 f"科目 {code} 属 K0 首版不支持范围，其余额使报表不可靠。",
                 "unsupported_account", code)
 
@@ -210,20 +211,15 @@ def calculate_balance_sheet(state):
     template = state.template
     accounts, direct = state.accounts, state.direct
     required = tuple(sorted(code for code, entry in direct.items()
-                            if entry["closing_net"] or entry["opening_net"]))
+                            if entry["closing_net"]))
     plan = resolve_mapping(template, "balance_sheet", accounts, direct,
                            required_accounts=required)
     diagnostics = []
     _mapping_diagnostics(plan, template, direct, diagnostics)
-    opening_reliable = (bool(state.opening) and set(state.opening) == set(accounts)
-                        and not plan.issues)
-    if not opening_reliable:
+    if opening_data_missing(state):
         diagnostics.append(BalanceDiagnostic(
-            code="C19c", owner="teacher", severity="degrade_column", reason="opening_incomplete",
-            message="期初余额不完整，期末余额无法可靠推导，年初列同时降级。"))
-        diagnostics.append(BalanceDiagnostic(
-            code="C20", owner="teacher", severity="block_report", reason="opening_incomplete",
-            message="期初数据缺失导致报表不可信，拒绝返回金额，不归责学生。"))
+            code="C20", owner="system", severity="block_report", reason="opening_data_missing",
+            message="缺少期初数据，且无已校验凭证可确认期末金额。"))
 
     closing_amounts, closing_rows, closing_formulas, closing_mismatches = _column_amounts(
         plan, template, direct, "closing", aggregate=state.aggregate)
@@ -247,6 +243,7 @@ def calculate_balance_sheet(state):
             opening_plan, template, opening_direct, "year_opening")
     _column_diagnostics(state, diagnostics)
 
+    diagnostics.extend(balance_checks(closing_amounts, closing_rows, state.aggregate))
     blocked = any(row.severity == "block_report" for row in diagnostics)
     totals = (closing_amounts.get("BS_TOTAL_ASSETS", 0),
               closing_amounts.get("BS_TOTAL_LIABILITIES_AND_EQUITY", 0))
@@ -261,12 +258,6 @@ def calculate_balance_sheet(state):
         diagnostics.append(BalanceDiagnostic(
             code="C14c", owner="student", severity="info", reason="legal_loss",
             message="未分配利润为负数，属合法亏损，正常展示负号。", item_id=UNDISTRIBUTED))
-    for item in ("BS_TOTAL_LIABILITIES",):
-        if not blocked and closing_amounts.get(item, 0) < 0:
-            diagnostics.append(BalanceDiagnostic(
-                code="C14", owner="student", severity="warn", reason="negative_liabilities",
-                message="负债合计为负数，请核对负债科目方向。", item_id=item))
-
     for existing in state.diagnostics:
         diagnostics.append(BalanceDiagnostic(
             code=existing.get("code", "C18"), owner=existing.get("owner", "system"),
@@ -290,7 +281,10 @@ def calculate_balance_sheet(state):
         items=tuple(items),
         blocked=blocked,
         diagnostics=tuple(diagnostics),
-        closing=ColumnContributions("closing", True, None, closed, closing_rows, closing_formulas),
-        year_opening=ColumnContributions("year_opening", opening_available, opening_reason,
-                                         opened, opening_rows, opening_formulas),
+        closing=ColumnContributions("closing", not blocked, "balance_sheet_blocked" if blocked else None,
+                                    closed, closing_rows if not blocked else (), closing_formulas if not blocked else ()),
+        year_opening=ColumnContributions("year_opening", opened is not None,
+                                         "balance_sheet_blocked" if blocked else opening_reason,
+                                         opened, opening_rows if opened is not None else (),
+                                         opening_formulas if opened is not None else ()),
     )

@@ -60,10 +60,10 @@ ITEMS = (
 )
 
 
-def fixture_files():
+def fixture_files(repository=FIXTURE_REPO):
     def read(name):
         return subprocess.check_output(
-            ["git", "-C", str(Path(FIXTURE_REPO)), "show", f"{FIXTURE_COMMIT}:{FIXTURE_DIR}/{name}"],
+            ["git", "-C", str(Path(repository)), "show", f"{FIXTURE_COMMIT}:{FIXTURE_DIR}/{name}"],
         )
 
     blobs = {}
@@ -96,7 +96,7 @@ class IncomeFinalFixtureTests(TestCase):
         cls.owner = teacher("income_final")
         cls.fixtures = fixture_files()
 
-    def import_book(self, key, *, linked=True, keep_closing=True):
+    def import_book(self, key, *, linked=True, keep_closing=True, native_writer=False):
         fixture = self.fixtures[key]
         period = fixture["company"]["book"]["period"]
         resource = CaseResource.objects.create(creator=self.owner, code=f"FINAL-{key}-{uuid4().hex[:8]}",
@@ -146,6 +146,20 @@ class IncomeFinalFixtureTests(TestCase):
                 business_id = identifier(f"unlinked/{posting['number']}")
             else:
                 business_id = business_ids[declared_row["id"]]
+            if native_writer:
+                self.assertIsNotNone(declared_row)
+                create_voucher(
+                    self.owner, book.pk, uuid4(),
+                    {"number": f"{key}-{index + 1:03}", "date": posting["date"], "memo": posting["memo"],
+                     "business_id": str(business_id),
+                     "lines": [
+                         {"account": row["account_code"],
+                          "debit": serialize_cents(row["debit_cents"]) if row["debit_cents"] else None,
+                          "credit": serialize_cents(row["credit_cents"]) if row["credit_cents"] else None}
+                         for row in posting["lines"]
+                     ]}, ready=True,
+                )
+                continue
             voucher = DynamicVoucher.objects.create(
                 book=book, number=posting["number"], date=posting["date"], memo=posting["memo"],
                 business_id=business_id, request_key=uuid4(), creation_fingerprint="0" * 64,

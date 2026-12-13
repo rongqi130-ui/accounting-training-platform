@@ -546,6 +546,21 @@
     }
     byId("back").href = listDestination.href;
 
+    const ledgerRevisionText = incoming.get("ledger_revision") || "";
+    const ledgerRevision = Number(ledgerRevisionText);
+    const fromLedger = initialId && incoming.get("ledger_account_code") &&
+      /^\d+$/.test(ledgerRevisionText) && isCount(ledgerRevision);
+    if (fromLedger) {
+      const back = byId("back-ledger");
+      const destination = new URL(back.href);
+      for (const field of ["account_code", "start_date", "end_date", "page", "page_size"]) {
+        const value = incoming.get("ledger_" + field);
+        if (value) destination.searchParams.set(field, value);
+      }
+      back.href = destination.href;
+      back.hidden = false;
+    }
+
     function updateSaveState() {
       const node = byId("save-state");
       const save = byId("save");
@@ -800,6 +815,15 @@
 
     function adopt(source) {
       voucher = source;
+      if (fromLedger && source.id === initialId && isCount(source.revision)) {
+        const notice = byId("ledger-revision");
+        const changed = source.revision !== ledgerRevision;
+        notice.classList.toggle("au-pending", changed);
+        notice.classList.toggle("au-info", !changed);
+        notice.textContent = "明细账记录的凭证修订为 " + ledgerRevision + "，当前显示修订 " +
+          source.revision + (changed ? "。凭证修订已变化，可返回明细账重新查询。" : "。");
+        notice.hidden = false;
+      }
       editingReady = false;
       readonly = source.status === "ready";
       showWorkingCopy(source);

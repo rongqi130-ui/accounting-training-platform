@@ -1,0 +1,72 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}动态明细账 · 动态会计工作台{% endblock %}
+{% block accounting_title %}动态明细账{% endblock %}
+{% block extra_styles %}{% include "teaching/accounting_ui/account_ledger.css" %}{% endblock %}
+{% block accounting_data %} data-book-id="{{ book_id }}" data-voucher-context="{{ voucher_context }}"
+     data-ledger-query="{{ ledger_query }}" data-editor-pattern="{{ editor_pattern }}"{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
+{% endblock %}
+{% block accounting_content %}
+<form id="au-ledger-form" class="au-panel au-summary au-ledger" novalidate>
+  <fieldset id="au-ledger-filters" disabled>
+    <legend class="au-ledger-visually-hidden">明细账查询条件</legend>
+    <label class="au-ledger-account">末级科目
+      <select id="au-ledger-account" name="account_code" required>
+        <option value="">请选择末级科目</option>
+      </select>
+    </label>
+    <label>开始日期<input id="au-ledger-start" name="start_date" type="date" aria-describedby="au-ledger-period"></label>
+    <label>结束日期<input id="au-ledger-end" name="end_date" type="date" aria-describedby="au-ledger-period"></label>
+    <div class="au-actions">
+      <button class="wb-button wb-button--primary" type="submit">查询</button>
+      <button class="wb-button" id="au-ledger-reset" type="button">重置</button>
+    </div>
+  </fieldset>
+  <p id="au-ledger-period" class="au-note" hidden></p>
+</form>
+{% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套和末级科目…" %}
+<button id="au-retry" class="wb-button au-retry" type="button" hidden>重试</button>
+<section class="au-panel au-ledger" id="au-ledger-result" aria-labelledby="au-ledger-heading" hidden>
+  <div class="au-summary">
+    <h2 id="au-ledger-heading"></h2>
+    <p class="au-note" id="au-ledger-range"></p>
+    <dl class="au-facts au-totals">
+      <div><dt>账套原期初（元）</dt><dd id="au-ledger-opening"></dd>
+        <dd id="au-ledger-opening-sides" class="au-ledger-opening-sides"></dd></div>
+      <div><dt>查询期初（元）</dt><dd id="au-ledger-range-opening"></dd></div>
+      <div><dt>本期发生额合计（元）</dt><dd id="au-ledger-total"></dd></div>
+      <div><dt>查询期末（元）</dt><dd id="au-ledger-closing"></dd></div>
+    </dl>
+  </div>
+  <ul id="au-ledger-warnings" class="au-feedback au-pending" hidden></ul>
+  <p id="au-ledger-empty" class="au-feedback" hidden>该科目在查询期间没有发生额。</p>
+  <div id="au-ledger-scroll" class="au-scroll" tabindex="0" role="region" aria-label="明细账分录表，可滚动">
+    <table>
+      <thead><tr>
+        <th scope="col">日期</th>
+        <th scope="col">凭证字号</th>
+        <th scope="col">摘要</th>
+        <th scope="col" class="au-ledger-amount">借方（元）</th>
+        <th scope="col" class="au-ledger-amount">贷方（元）</th>
+        <th scope="col">方向</th>
+        <th scope="col" class="au-ledger-amount">余额（元）</th>
+      </tr></thead>
+      <tbody id="au-ledger-rows"></tbody>
+    </table>
+  </div>
+  <nav id="au-ledger-pager" class="au-pager" aria-label="明细账分页" hidden>
+    <span id="au-ledger-page-label" aria-live="polite"></span>
+    <label>每页
+      <select id="au-ledger-size"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select>
+    </label>
+    <button id="au-ledger-prev" class="wb-button" type="button">上一页</button>
+    <label>页码 <select id="au-ledger-page"></select></label>
+    <button id="au-ledger-next" class="wb-button" type="button">下一页</button>
+  </nav>
+</section>
+{% endblock %}
+{% block page_script %}<script>
+{% include "teaching/accounting_ui/account_ledger.js" %}
+{% include "teaching/accounting_ui/workspace.js" %}
+</script>{% endblock %}

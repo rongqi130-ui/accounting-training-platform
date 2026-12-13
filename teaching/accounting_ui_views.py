@@ -39,6 +39,17 @@ def overview(request, book_id):
                       book_id=str(book_id))
 
 
+@resource_teacher
+@require_GET
+def account_ledger(request, book_id):
+    return _workspace(
+        request, "account_ledger", book_id=str(book_id),
+        voucher_context=reverse("books:context", args=[book_id]),
+        ledger_query=reverse("ledgers:account", args=[book_id]),
+        editor_pattern=reverse("accounting_ui:voucher-edit", args=[book_id, UUID(int=0)]),
+    )
+
+
 def _voucher_links(book_id):
     return {
         "book_id": str(book_id),

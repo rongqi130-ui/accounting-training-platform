@@ -6,18 +6,46 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from .accounting_books import initialize_book
 from .ledger_guards import SNAPSHOT_FIELDS
 from .models import AccountingBook, Case, CaseAssessment, CaseContent, CaseResource
 from .test_accounting_books import source_case, teacher
 
 
 class AccountingWorkspaceTests(TestCase):
+    def test_account_ledger_shell_reuses_the_authorized_context_and_existing_routes(self):
+        url = reverse("accounting_ui:account-ledger", args=[self.book.pk])
+        response = self.client.get(url)
+        self.assertContains(response, '<tbody id="au-ledger-rows"></tbody>')
+        self.assertContains(response, '<fieldset id="au-ledger-filters" disabled>')
+        self.assertContains(response, 'aria-current="page">动态明细账')
+        self.assertContains(response, f'data-ledger-query="{reverse("ledgers:account", args=[self.book.pk])}"')
+        self.assertContains(response, f'data-voucher-context="{reverse("books:context", args=[self.book.pk])}"')
+        overview = reverse("accounting_ui:overview", args=[self.book.pk])
+        self.assertContains(self.client.get(overview), f'href="{url}"')
+        self.assertEqual(self.client.post(url).status_code, 405)
+
+    def test_account_ledger_shell_keeps_teacher_and_book_access_boundaries(self):
+        url = reverse("accounting_ui:account-ledger", args=[self.book.pk])
+        self.client.logout()
+        self.assertRedirects(self.client.get(url), f'{reverse("login")}?next={url}')
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.other)
+        self.assertContains(self.client.get(url), '<tbody id="au-ledger-rows"></tbody>')
+        context = reverse("books:context", args=[self.book.pk])
+        query = reverse("ledgers:account", args=[self.book.pk])
+        self.assertEqual(self.client.get(context).status_code, 404)
+        self.assertEqual(self.client.get(query, {"account_code": "1002"}).status_code, 404)
+
     @classmethod
     def setUpTestData(cls):
         cls.owner = teacher("i1_owner")
         cls.other = teacher("i1_other")
         cls.student = get_user_model().objects.create_user("i1_student")
         cls.resource, source = source_case(cls.owner)
+        ledger_source, _ = source_case(cls.owner, "I5-LEDGER")
+        cls.book = initialize_book(cls.owner, ledger_source.pk, uuid4(), draft_revision=ledger_source.revision)
         cls.foreign, _ = source_case(cls.other)
         cls.builtin = CaseResource.objects.create(
             code="I1-BUILTIN", title="内置案例", status=CaseResource.Status.BUILTIN, mode=Case.Mode.INDIVIDUAL,

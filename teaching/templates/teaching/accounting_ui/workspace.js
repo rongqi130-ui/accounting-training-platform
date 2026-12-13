@@ -33,10 +33,12 @@
   }
 
   class BookRequestError extends Error {
-    constructor(status, code) {
-      super(code || "Unexpected book response");
+    constructor(status, detail) {
+      super(detail?.code || "Unexpected book response");
       this.status = status;
-      this.code = code;
+      this.code = detail?.code;
+      this.publicMessage = detail?.message;
+      this.params = detail?.params;
     }
   }
 
@@ -50,7 +52,7 @@
       const type = response.headers.get("Content-Type") || "";
       if (!type.toLowerCase().startsWith("application/json")) throw new BookRequestError(response.status);
       const data = await response.json();
-      if (!response.ok) throw new BookRequestError(response.status, data?.error?.code);
+      if (!response.ok) throw new BookRequestError(response.status, data?.error);
       return {data, status: response.status};
     } finally {
       clearTimeout(timeout);
@@ -421,7 +423,9 @@
   window.addEventListener("pageshow", event => {
     if (event.persisted) location.reload();
   });
-  if (root.dataset.accountingPage === "initialize") setupInitialization();
+  if (root.dataset.accountingPage === "account_ledger") {
+    window.AccountingLedgerPage.start({ byId, bookRequest, feedback, showReadError, periodText, uuid });
+  } else if (root.dataset.accountingPage === "initialize") setupInitialization();
   else {
     try {
       readJournal();

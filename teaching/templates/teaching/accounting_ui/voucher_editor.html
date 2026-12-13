@@ -48,8 +48,8 @@
         <div class="au-field au-field--docs">
           <span class="au-label">原始单据</span>
           <p class="au-docs-summary" id="au-docs-summary">尚未关联</p>
-          <p class="au-note">单据关联在本阶段只读展示；切换经济业务会清除不属于该业务的关联。</p>
         </div>
+        <p class="au-note au-business-selection" id="au-business-selection" hidden></p>
       </div>
       <div class="au-lines" id="au-lines-scroll">
         <table class="au-lines-table">
@@ -113,14 +113,29 @@
     </dialog>
 
     <aside class="au-docs" aria-label="原始业务与单据">
-      <h2>原始业务与单据</h2>
-      <div id="au-biz" class="au-biz">
-        <p class="au-note">未选择经济业务。</p>
-      </div>
-      <h3>关联单据</h3>
-      <ul id="au-docs-list" class="au-doc-list"><li class="au-note">尚未关联单据。</li></ul>
+      <details id="au-source-panel" open>
+        <summary>原始业务与单据</summary>
+        <div id="au-biz" class="au-biz">
+          <p class="au-note">未选择经济业务。</p>
+        </div>
+        <h3>业务单据</h3>
+        <ul id="au-docs-list" class="au-doc-list"></ul>
+      </details>
     </aside>
+    <dialog id="au-attachment-dialog" class="au-dialog au-dialog--attachment" aria-labelledby="au-attachment-title">
+      <h2 id="au-attachment-title">附件预览</h2>
+      <p id="au-attachment-status" role="status"></p>
+      <div id="au-attachment-content" class="au-attachment-content" hidden></div>
+      <div class="au-actions">
+        <button id="au-attachment-close" class="wb-button" type="button" autofocus>关闭预览</button>
+        <button id="au-attachment-retry" class="wb-button" type="button" hidden>重试预览</button>
+        <button id="au-attachment-zoom-out" class="wb-button" type="button" hidden>缩小图片</button>
+        <button id="au-attachment-zoom-in" class="wb-button" type="button" hidden>放大图片</button>
+        <a id="au-attachment-open" class="wb-button" target="_blank" rel="noopener">在新标签打开</a>
+        <a id="au-attachment-download" class="wb-button" target="_blank" rel="noopener" download>下载附件</a>
+      </div>
+    </dialog>
   </div>
 </div>
 {% endblock %}
-{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/voucher_diff.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}
+{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/voucher_diff.js" %}{% include "teaching/accounting_ui/voucher_documents.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

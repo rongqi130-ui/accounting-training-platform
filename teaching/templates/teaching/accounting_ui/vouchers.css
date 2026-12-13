@@ -85,6 +85,7 @@
   background: #f6f7f9; color: var(--wb-muted); border-color: var(--wb-divider);
 }
 .accounting-ui .au-docs-summary { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.accounting-ui .au-business-selection { display: none; }
 .accounting-ui .au-field-error { margin: 0; color: #8b2a23; font-size: 11px; line-height: 15px; }
 
 .accounting-ui .au-lines { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 10px; }
@@ -136,18 +137,21 @@
   min-height: 0; overflow: auto; padding: 10px 12px;
   background: #fff; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
 }
-.accounting-ui .au-docs h2 { margin: 0 0 8px; font-size: 13px; }
+.accounting-ui .au-docs summary { cursor: pointer; overflow-wrap: anywhere; }
+.accounting-ui .au-docs #au-source-panel > summary { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 .accounting-ui .au-docs h3 { margin: 12px 0 6px; font-size: 12px; color: var(--wb-muted); }
-.accounting-ui .au-biz dl { margin: 0; display: grid; gap: 4px; }
-.accounting-ui .au-biz dt { color: var(--wb-muted); font-size: 11px; }
-.accounting-ui .au-biz dd { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; }
-.accounting-ui .au-biz dd.au-mono { font-family: var(--wb-mono); }
+.accounting-ui .au-source-fields { margin: 4px 0; display: grid; gap: 4px; }
+.accounting-ui .au-source-fields dt { color: var(--wb-muted); font-size: 11px; }
+.accounting-ui .au-source-fields dd { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; white-space: pre-line; }
 .accounting-ui .au-doc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .accounting-ui .au-doc-list li {
   padding: 6px 8px; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
   background: #fbfbfd; font-size: 12px; overflow-wrap: anywhere;
 }
-.accounting-ui .au-doc-list .au-doc-name { display: block; font-weight: 600; }
+.accounting-ui .au-doc-list summary { font-weight: 600; }
+.accounting-ui .au-doc-reference { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+.accounting-ui .au-doc-reference input { margin: 0; }
+.accounting-ui .au-doc-list .wb-button { white-space: normal; overflow-wrap: anywhere; }
 .accounting-ui .au-doc-list .au-note { font-size: 11px; }
 .accounting-ui .au-voucher[data-readonly="true"] .au-lines { background: #fbfbfd; }
 .accounting-ui .au-voucher[data-readonly="true"] .au-remove,
@@ -157,9 +161,12 @@
 @media (max-width: 1080px) {
   .accounting-ui .au-editor { height: auto; }
   .accounting-ui .au-editor-grid { grid-template-columns: minmax(0, 1fr); }
-  .accounting-ui .au-docs { max-height: 220px; }
 }
 @media (max-width: 480px) {
+  .accounting-ui .au-business-selection:not([hidden]) {
+    display: block; grid-column: 1 / -1; grid-row: 3;
+    margin: 0; font-size: 12px; overflow-wrap: anywhere; white-space: pre-line;
+  }
   .accounting-ui #au-date { padding-inline: 3px; }
   .accounting-ui #au-date::-webkit-datetime-edit { padding: 0; }
   .accounting-ui #au-date::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
@@ -179,6 +186,12 @@
 .accounting-ui .au-dialog p { margin: 0 0 12px; }
 .accounting-ui .au-dialog .au-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
 .accounting-ui .au-dialog--comparison { width: min(940px, calc(100vw - 24px)); }
+.accounting-ui .au-dialog--attachment { width: min(900px, calc(100vw - 24px)); overflow-wrap: anywhere; }
+.accounting-ui .au-attachment-content {
+  max-height: 62dvh; overflow: auto; background: var(--wb-subtle); border: 1px solid var(--wb-divider);
+}
+.accounting-ui .au-attachment-content iframe { display: block; width: 100%; height: 58dvh; border: 0; }
+.accounting-ui .au-attachment-content img { display: block; max-width: none; height: auto; }
 .accounting-ui .au-comparison-scroll { overflow: auto; max-height: 55dvh; }
 .accounting-ui .au-comparison-scroll table { width: 100%; min-width: 470px; table-layout: fixed; }
 .accounting-ui .au-comparison-scroll td { white-space: pre-line; overflow-wrap: anywhere; }

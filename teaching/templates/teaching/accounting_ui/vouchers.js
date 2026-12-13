@@ -372,6 +372,9 @@
     const updateKey = (id) => UPDATE_PREFIX + bookId + "." + id;
     const scopedKey = (key) => key + "." + actor;
     const fieldsLocked = () => readonly || !ready || saving || Boolean(pending || conflict);
+    const documentPanel = window.VoucherDocuments.create({
+      byId, contextUrl, fieldsLocked, getReferences: () => documentIds, changeReference,
+    });
 
     const csrf = () => (form.elements.csrfmiddlewaretoken ? form.elements.csrfmiddlewaretoken.value : "");
     const jsonHeaders = () => ({ "Content-Type": "application/json", "X-CSRFToken": csrf() });
@@ -586,6 +589,7 @@
       // remove/add affordances disappear for a ready voucher.
       form.dataset.readonly = String(readonly);
       numberInput.disabled = dateInput.disabled = businessSelect.disabled = memoInput.disabled = locked;
+      documentPanel.sync();
       for (const row of readRows()) {
         row.select.disabled = locked;
         row.debitField.disabled = locked;
@@ -779,67 +783,19 @@
       }
     }
 
-    function renderDocuments() {
-      const summary = byId("docs-summary");
-      const list = byId("docs-list");
-      list.replaceChildren();
-      const chosen = documents.filter((row) => documentIds.includes(row.id));
-      summary.textContent = chosen.length ? "已关联 " + chosen.length + " 份" : "尚未关联";
-      if (!chosen.length) {
-        const item = document.createElement("li");
-        item.className = "au-note";
-        item.textContent = "尚未关联单据。";
-        list.append(item);
-        return;
-      }
-      for (const row of chosen) {
-        const item = document.createElement("li");
-        const name = document.createElement("span");
-        name.className = "au-doc-name";
-        name.textContent = row.kind + " · " + row.id.slice(0, 8);
-        item.append(name);
-        const fields = Object.entries(row.fields || {})
-          .filter(([, value]) => value !== null && value !== "" && value !== undefined)
-          .slice(0, 6)
-          .map(([key, value]) => key + "：" + value);
-        if (fields.length) {
-          const detail = document.createElement("span");
-          detail.className = "au-note";
-          detail.textContent = fields.join(" · ");
-          item.append(detail);
-        }
-        list.append(item);
-      }
+    function renderBusiness() {
+      const selected = businesses.find((row) => row.id === businessSelect.value);
+      documentPanel.render(selected, selected ? documents.filter((row) => row.business_id === selected.id) : []);
     }
 
-    function renderBusiness() {
-      const box = byId("biz");
-      box.replaceChildren();
-      const selected = businesses.find((row) => row.id === businessSelect.value);
-      if (!selected) {
-        const note = document.createElement("p");
-        note.className = "au-note";
-        note.textContent = "未选择经济业务。";
-        box.append(note);
-        renderDocuments();
-        return;
+    function changeReference(row, checked) {
+      if (!fieldsLocked() && row.business_id === businessSelect.value) {
+        if (checked && !documentIds.includes(row.id)) documentIds = [...documentIds, row.id];
+        if (!checked) documentIds = documentIds.filter((id) => id !== row.id);
+        notice = null;
+        refresh();
       }
-      const dl = document.createElement("dl");
-      for (const [label, value] of [
-        ["业务编号", selected.number],
-        ["业务类型", selected.kind],
-        ["业务日期", selected.date],
-        ["说明", selected.description],
-        ["金额", selected.amount + " 元"],
-      ]) {
-        const dt = document.createElement("dt");
-        dt.textContent = label;
-        const dd = document.createElement("dd");
-        dd.textContent = value == null || value === "" ? "—" : String(value);
-        dl.append(dt, dd);
-      }
-      box.append(dl);
-      renderDocuments();
+      documentPanel.sync();
     }
 
     function adopt(source) {
@@ -1406,13 +1362,11 @@
 
     businessSelect.addEventListener("change", () => {
       notice = null;
-      const selected = businessSelect.value;
-      if (documentIds.length) {
-        const owned = documents.filter((row) => documentIds.includes(row.id));
-        if (owned.some((row) => row.business_id !== selected)) {
-          documentIds = [];
-          setNotice("info", "已切换经济业务，原关联单据不属于该业务，已清除关联。");
-        }
+      const eligible = new Set(documents.filter((row) => row.business_id === businessSelect.value).map((row) => row.id));
+      const retained = documentIds.filter((id) => eligible.has(id));
+      if (retained.length < documentIds.length) {
+        documentIds = retained;
+        setNotice("info", "已切换经济业务，已清除原业务的单据引用。");
       }
       renderBusiness();
       refresh();
@@ -1428,6 +1382,7 @@
     document.addEventListener("click", (event) => {
       const link = event.target.closest ? event.target.closest("a[href]") : null;
       if (!link || allowLeave || !needsLeaveConfirmation()) return;
+      if (link.closest("#au-attachment-dialog")) return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const message = pending || saving
         ? "保存结果仍待确认。可在本标签页重新打开此录入页确认。确定离开吗？"

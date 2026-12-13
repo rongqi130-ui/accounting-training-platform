@@ -1,7 +1,9 @@
 {% extends "teaching/accounting_ui/base.html" %}
 {% block title %}账套概览 · 动态会计工作台{% endblock %}
 {% block accounting_title %}账套概览{% endblock %}
-{% block accounting_data %} data-detail="{{ book_detail }}" data-book-id="{{ book_id }}"{% endblock %}
+{% block content_class %} au-content--overview{% endblock %}
+{% block accounting_data %} data-detail="{{ book_detail }}" data-book-id="{{ book_id }}"
+     data-capacity-service='{"vouchers":"detail","dimensions":["vouchers"]}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button wb-button--primary" href="{% url 'accounting_ui:voucher-list' book_id %}">凭证列表</a>
 <a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
@@ -28,5 +30,6 @@
       <div><dt>正式凭证</dt><dd id="au-ready"></dd></div>
     </dl>
   </section>
+  {% include "teaching/accounting_ui/capacity_banner.html" %}
 </div>
 {% endblock %}

@@ -1,6 +1,7 @@
 {% extends "teaching/accounting_ui/base.html" %}
 {% block title %}账套管理 · 动态会计工作台{% endblock %}
 {% block accounting_title %}账套管理{% endblock %}
+{% block accounting_data %} data-capacity-service='{"vouchers":"list","dimensions":["vouchers"]}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button wb-button--primary" href="{% url 'resources:index' %}">初始化账套</a>
 {% endblock %}
@@ -32,6 +33,7 @@
     <button id="au-next" class="wb-button" type="button">下一页</button>
   </nav>
 </section>
+{% include "teaching/accounting_ui/capacity_banner.html" %}
 <template id="au-book-row">
   <tr>
     <th scope="row" data-field="title"></th><td><span data-field="source"></span> <a data-version hidden>查看版本</a></td><td data-field="period"></td>

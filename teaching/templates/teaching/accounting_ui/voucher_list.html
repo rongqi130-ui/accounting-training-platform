@@ -5,7 +5,8 @@
 {% block accounting_data %} data-book-id="{{ book_id }}" data-book-detail="{{ book_detail }}"
      data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"
      data-voucher-pattern="{{ voucher_pattern }}" data-editor-new="{{ editor_new }}"
-     data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"{% endblock %}
+     data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"
+     data-capacity-service='{"vouchers":"none","dimensions":["vouchers"],"note":"当前筛选只返回本页凭证数与分页总数，不足以代表全账套正式凭证数，因此不显示使用量。"}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button" href="{{ overview_url }}">账套概览</a>
 <a class="wb-button wb-button--primary" href="{{ editor_new }}">新建凭证</a>
@@ -28,6 +29,7 @@
     <p class="au-note au-vhint">按创建时间倒序 · 仅支持状态与精确编号筛选</p>
   </div>
   {% include "teaching/accounting_ui/feedback.html" with initial="正在读取当前账套凭证列表…" %}
+{% include "teaching/accounting_ui/capacity_banner.html" %}
   <div id="au-vtable" class="au-scroll" tabindex="0" role="region" aria-label="凭证表格" hidden>
     <table class="au-vouchers">
       <thead><tr>
@@ -60,4 +62,4 @@
   </tr>
 </template>
 {% endblock %}
-{% block page_script %}<script>{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}
+{% block page_script %}<script>{% include "teaching/accounting_ui/capacity.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

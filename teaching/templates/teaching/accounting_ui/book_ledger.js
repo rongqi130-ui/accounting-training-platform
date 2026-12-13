@@ -55,7 +55,7 @@ window.AccountingBookLedgerPage = (() => {
     return row;
   }
 
-  function start({ byId, bookRequest, feedback, ledgerReadError, periodText }) {
+  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, capacity }) {
     const root = document.querySelector("[data-accounting-page]");
     const general = root.dataset.ledgerKind === "general";
     const id = key => byId("book-ledger-" + key);
@@ -110,6 +110,7 @@ window.AccountingBookLedgerPage = (() => {
 
     function clearResult() {
       receipt = null;
+      capacity?.publish("unknown", {reason: "pending"});
       result.hidden = retry.hidden = true;
       treeRows.clear();
       for (const key of ["rows", "range", "counts", "warnings", "checks", "balance", "totals"]) {
@@ -190,7 +191,7 @@ window.AccountingBookLedgerPage = (() => {
       updateTree();
       const {counts, closure} = data;
       id("counts").textContent = "科目 " + counts.accounts + " 个 · 截至查询截止日正式凭证 " +
-        counts.vouchers + " 张、分录 " + counts.lines + " 条、有效分录行 " + counts.rows + " 条";
+        (count(counts.vouchers) ? counts.vouchers + " 张" : "未知") + "、分录 " + counts.lines + " 条、有效分录行 " + counts.rows + " 条";
       id("checks").textContent = Object.entries(closureFields).map(([key, title]) =>
         title + "：" + (closure[key] ? "平衡" : "不平衡")).join(" · ") +
         " · 末级期末与父级自有期初净额 " + closure.leaf_plus_parent_openings_net +
@@ -218,7 +219,7 @@ window.AccountingBookLedgerPage = (() => {
       const {counts} = data;
       id("counts").textContent = "显示 " + counts.listed_accounts + " / " + counts.total_accounts +
         " 个科目 · 已省略全零科目 " + counts.omitted_empty_accounts + " 个 · 截至查询截止日正式凭证 " +
-        counts.vouchers + " 张、分录 " + counts.lines + " 条";
+        (count(counts.vouchers) ? counts.vouchers + " 张" : "未知") + "、分录 " + counts.lines + " 条";
       id("empty").hidden = Boolean(data.rows.length);
     }
 
@@ -237,6 +238,12 @@ window.AccountingBookLedgerPage = (() => {
       else renderTrial(data);
       result.hidden = false;
       feedback("查询完成。");
+      // `counts.vouchers` covers formal vouchers up to the actual end date of
+      // this read, which is the G-10 query basis, not the whole-book total.
+      capacity?.publish("observed", {
+        value: data.counts.vouchers, source: "ledger-query", basis: "query",
+        end: data.range.end, lines: data.counts.lines, at: new Date().toISOString(),
+      });
       scroll.scrollTo(view?.x || 0, view?.y || 0);
       if (view) {
         id("closure").open = view.closure === true;
@@ -258,7 +265,7 @@ window.AccountingBookLedgerPage = (() => {
         if (data?.book?.id !== root.dataset.bookId || !date(effective?.start) || !date(effective?.end) ||
             data.range?.start !== (query.get("start_date") || effective.start) ||
             data.range?.end !== (query.get("end_date") || effective.end) ||
-            !count(data.counts?.vouchers) || !count(data.counts?.lines) ||
+            !count(data.counts?.lines) ||
             !Array.isArray(data.warnings) || !data.warnings.every(w => typeof w?.message === "string") ||
             !(general ? validGeneral(data) : validTrial(data))) {
           throw new Error("Unexpected whole-book ledger receipt");

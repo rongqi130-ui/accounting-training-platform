@@ -3,7 +3,8 @@
 {% block accounting_title %}{{ ledger_title }}{% endblock %}
 {% block extra_styles %}{% include "teaching/accounting_ui/book_ledger.css" %}{% endblock %}
 {% block accounting_data %} data-book-id="{{ book_id }}" data-ledger-kind="{{ ledger_kind }}"
-     data-ledger-query="{{ ledger_query }}" data-account-ledger="{% url 'accounting_ui:account-ledger' book_id %}"{% endblock %}
+     data-ledger-query="{{ ledger_query }}" data-account-ledger="{% url 'accounting_ui:account-ledger' book_id %}"
+     data-capacity-service='{"vouchers":"query","dimensions":["vouchers","lines","accounts","depth","response"]}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
 {% endblock %}
@@ -19,6 +20,7 @@
 </form>
 {% include "teaching/accounting_ui/feedback.html" with initial="正在读取账簿…" %}
 <button id="au-retry" class="wb-button au-retry" type="button" hidden>重试</button>
+{% include "teaching/accounting_ui/capacity_banner.html" %}
 <section id="au-book-ledger-result" class="au-panel au-book-ledger" aria-labelledby="au-book-ledger-heading" hidden>
   <header class="au-summary">
     <h2 id="au-book-ledger-heading">{% if ledger_kind == 'general' %}科目余额与发生额{% else %}科目试算金额{% endif %}</h2>
@@ -84,6 +86,7 @@
 </section>
 {% endblock %}
 {% block page_script %}<script>
+{% include "teaching/accounting_ui/capacity.js" %}
 {% include "teaching/accounting_ui/book_ledger.js" %}
 {% include "teaching/accounting_ui/workspace.js" %}
 </script>{% endblock %}

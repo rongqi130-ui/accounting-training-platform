@@ -1,7 +1,8 @@
 {% extends "teaching/accounting_ui/base.html" %}
 {% block title %}账套初始化 · 动态会计工作台{% endblock %}
 {% block accounting_title %}账套初始化{% endblock %}
-{% block accounting_data %} data-resource-id="{{ resource.pk }}"{% endblock %}
+{% block accounting_data %} data-resource-id="{{ resource.pk }}"
+     data-capacity-service='{"vouchers":"none","dimensions":["snapshot"],"note":"初始化只依据提交时的快照校验结果；账套快照上限为 8 MiB，未超过时不提供精确用量。"}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
 <a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
@@ -52,4 +53,5 @@
     <p class="au-feedback">初始化需要本人案例、可用快照及完整会计内容，以提交时的校验结果为准。后续修改案例不会改变已建账套。</p>
   </section>
 </div>
+{% include "teaching/accounting_ui/capacity_banner.html" %}
 {% endblock %}

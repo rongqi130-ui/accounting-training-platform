@@ -20,6 +20,20 @@
   };
   const attachmentTypes = new Set(["application/pdf", "image/png", "image/jpeg"]);
 
+  // I7-04: the three steps are reported separately, because only images give
+  // the page a real "painted" signal. Chrome's native PDF viewer draws inside
+  // an out-of-process plugin and exposes no first-paint event, so the copy
+  // stops at "handed to the browser viewer" instead of claiming a render.
+  const ATTACHMENT_STATE = {
+    requesting: "正在读取附件…",
+    received: "附件已取得，正在交给浏览器预览…",
+    handed: "附件已交给浏览器内置 PDF 查看器。页面是否已显示取决于浏览器，若下方为空白，可重试或在新标签打开。",
+    container: "PDF 预览容器已加载。页面是否已显示取决于浏览器，若下方为空白，可重试或在新标签打开。",
+    painted: "附件已加载。",
+    unsupported: "当前浏览器无法在页面内预览 PDF，可在新标签打开或下载附件。",
+    failed: "附件预览失败。可重试或通过授权地址下载附件。",
+  };
+
   function node(tag, text, className) {
     const element = document.createElement(tag);
     if (text != null) element.textContent = text;
@@ -51,6 +65,12 @@
     let image = null;
     let zoom = 1;
 
+    function setStatus(state, level = "") {
+      status.textContent = ATTACHMENT_STATE[state] || "";
+      status.dataset.state = state;
+      status.className = level ? "au-attachment-status au-" + level : "au-attachment-status";
+    }
+
     function clear() {
       controller?.abort();
       controller = null;
@@ -70,7 +90,7 @@
       clear();
       if (document.activeElement === retry) close.focus();
       retry.hidden = true;
-      status.textContent = "正在加载附件…";
+      setStatus("requesting");
       const { url, name, type } = preview;
       const request = new AbortController();
       controller = request;
@@ -85,8 +105,9 @@
         const blob = await response.blob();
         if (!blob.size) throw new Error("Empty attachment");
         if (!current()) return;
+        setStatus("received");
         if (type === "application/pdf" && navigator.pdfViewerEnabled === false) {
-          status.textContent = "当前浏览器无法内嵌预览 PDF，可下载附件。";
+          setStatus("unsupported");
           return;
         }
         blobUrl = URL.createObjectURL(blob);
@@ -97,7 +118,15 @@
           media.alt = name;
         }
         media.src = blobUrl;
-        if (type !== "application/pdf") await media.decode();
+        if (type === "application/pdf") {
+          // The iframe's load event reports that the container took the
+          // document, not that a page was painted. No further claim is made.
+          media.addEventListener("load", () => {
+            if (current()) setStatus("container");
+          }, {once: true});
+        } else {
+          await media.decode();
+        }
         if (!current()) return;
         content.hidden = false;
         content.replaceChildren(media);
@@ -106,12 +135,15 @@
           image = media;
           scale(1);
           zoomIn.hidden = zoomOut.hidden = false;
+          setStatus("painted");
+        } else {
+          setStatus("handed");
+          retry.hidden = false;
         }
-        status.textContent = "附件已加载。";
       } catch {
         if (!current()) return;
         clear();
-        status.textContent = "附件预览失败。可重试或通过授权地址下载附件。";
+        setStatus("failed", "error");
         retry.hidden = false;
       } finally {
         clearTimeout(timeout);

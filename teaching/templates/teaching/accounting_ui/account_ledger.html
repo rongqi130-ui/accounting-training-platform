@@ -3,7 +3,8 @@
 {% block accounting_title %}动态明细账{% endblock %}
 {% block extra_styles %}{% include "teaching/accounting_ui/account_ledger.css" %}{% endblock %}
 {% block accounting_data %} data-book-id="{{ book_id }}" data-voucher-context="{{ voucher_context }}"
-     data-ledger-query="{{ ledger_query }}" data-editor-pattern="{{ editor_pattern }}"{% endblock %}
+     data-ledger-query="{{ ledger_query }}" data-editor-pattern="{{ editor_pattern }}"
+     data-capacity-service='{"vouchers":"none","dimensions":["vouchers","entries"]}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button" id="au-back-general" href="{% url 'accounting_ui:general-ledger' book_id %}" hidden>返回总账</a>
 <a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
@@ -28,6 +29,7 @@
 </form>
 {% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套和末级科目…" %}
 <button id="au-retry" class="wb-button au-retry" type="button" hidden>重试</button>
+{% include "teaching/accounting_ui/capacity_banner.html" %}
 <section class="au-panel au-ledger" id="au-ledger-result" aria-labelledby="au-ledger-heading" hidden>
   <div class="au-summary">
     <h2 id="au-ledger-heading"></h2>
@@ -68,6 +70,7 @@
 </section>
 {% endblock %}
 {% block page_script %}<script>
+{% include "teaching/accounting_ui/capacity.js" %}
 {% include "teaching/accounting_ui/account_ledger.js" %}
 {% include "teaching/accounting_ui/workspace.js" %}
 </script>{% endblock %}

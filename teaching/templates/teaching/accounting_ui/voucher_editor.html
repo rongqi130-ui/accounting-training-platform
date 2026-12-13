@@ -6,7 +6,8 @@
      data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"
      data-voucher-pattern="{{ voucher_pattern }}" data-editor-new="{{ editor_new }}"
      data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"
-     data-voucher-id="{{ voucher_id|default:'' }}"{% endblock %}
+     data-voucher-id="{{ voucher_id|default:'' }}"
+     data-capacity-service='{"vouchers":"detail","dimensions":["vouchers","entries","request","snapshot"],"note":"写操作不受账簿读取容量提示限制；写入成功后相关凭证统计与账簿观察值失效，需要时重新读取账套概览。"}'{% endblock %}
 {% block content_class %} au-content--editor{% endblock %}
 {% block toolbar_actions %}
 <span class="au-badge" id="au-vstatus" data-state="new">正在读取…</span>
@@ -20,6 +21,7 @@
   </p>
   {% include "teaching/accounting_ui/feedback.html" %}
   {% if voucher_id %}<p id="au-ledger-revision" class="au-feedback au-info" role="status" hidden></p>{% endif %}
+  {% include "teaching/accounting_ui/capacity_banner.html" %}
   <div class="au-editor-grid">
     <form id="au-voucher" class="au-voucher" novalidate>
       {% csrf_token %}
@@ -140,4 +142,4 @@
   </div>
 </div>
 {% endblock %}
-{% block page_script %}<script>{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/voucher_diff.js" %}{% include "teaching/accounting_ui/voucher_documents.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}
+{% block page_script %}<script>{% include "teaching/accounting_ui/capacity.js" %}{% include "basic_accounting/voucher_workspace.js" %}{% include "teaching/accounting_ui/voucher_diff.js" %}{% include "teaching/accounting_ui/voucher_documents.js" %}{% include "teaching/accounting_ui/vouchers.js" %}</script>{% endblock %}

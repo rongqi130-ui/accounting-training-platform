@@ -12,7 +12,7 @@ window.AccountingLedgerPage = (() => {
   const balance = value => Boolean(value && Object.hasOwn(directions, value.side) && money(value.amount));
   const balanceText = value => directions[value.side] + " " + value.amount;
 
-  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid }) {
+  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid, capacity }) {
     const root = document.querySelector("[data-accounting-page]");
     const form = byId("ledger-form");
     const filters = byId("ledger-filters");
@@ -61,6 +61,7 @@ window.AccountingLedgerPage = (() => {
 
     function clearResult() {
       receipt = null;
+      capacity?.publish("unknown", {reason: "pending"});
       result.hidden = retry.hidden = true;
       rows.replaceChildren();
       byId("ledger-warnings").replaceChildren();
@@ -73,6 +74,8 @@ window.AccountingLedgerPage = (() => {
     function fail(error, retryWith) {
       retryAction = retryWith;
       retry.hidden = false;
+      // The retry entry sits in the result area; a capacity rejection also
+      // says which limit applied and that the figures could not be read.
       ledgerReadError(error, "明细账");
     }
 
@@ -140,10 +143,17 @@ window.AccountingLedgerPage = (() => {
           ? "父级科目期初余额未分摊至末级明细账。" : warning.message;
         warnings.append(item);
       }
+      if (data.totals.entry_count >= 5000) {
+        // Mirrors the published entry limit; the result itself is complete.
+        const item = document.createElement("li");
+        item.textContent = "本查询明细行达到上限 5000 行。如需更早的记录，可缩小查询区间或选择其他末级科目。";
+        warnings.append(item);
+      }
       warnings.hidden = !warnings.children.length;
       renderPage(requested, query);
       result.hidden = false;
       feedback("查询完成。");
+      capacity?.publish("unknown", {reason: "unsupported", bookId: root.dataset.bookId, entries: data.totals.entry_count, at: new Date().toISOString()});
     }
 
     function validReceipt(data, query) {

@@ -76,6 +76,14 @@
     return label + "读取失败，请重试。";
   }
 
+  function serviceSupport() {
+    try {
+      return JSON.parse(root.dataset.capacityService || "{}");
+    } catch {
+      return {};
+    }
+  }
+
   function shortStamp(value) {
     const date = typeof value === "string" ? new Date(value) : null;
     if (!date || !Number.isFinite(date.getTime())) return "—";
@@ -123,6 +131,11 @@
     const contextUrl = root.dataset.voucherContext;
     const editorPattern = root.dataset.editorPattern;
     const PAGE_SIZE = 50;
+    // The list receipt counts vouchers under the current filter, not the whole
+    // book, so this page states the dimensions but publishes no used figure.
+    const listCapacity = window.AccountingCapacity
+      ? window.AccountingCapacity.create({ scope: root, service: serviceSupport() }) : null;
+    listCapacity?.publish("unknown", { reason: "unsupported" });
 
     const queryState = new URLSearchParams(location.search);
     const requestedPage = Number(queryState.get("page"));
@@ -338,6 +351,20 @@
     const editorPattern = root.dataset.editorPattern;
     const bookId = root.dataset.bookId;
     const initialId = root.dataset.voucherId || "";
+    // I7: the editor only publishes a whole-book voucher count; it never
+    // derives one from the page it is editing.
+    const capacity = window.AccountingCapacity
+      ? window.AccountingCapacity.create({ scope: root, service: serviceSupport() }) : null;
+    let capacityStale = false;
+
+    // A write changes the whole-book count, so the figure from before the
+    // write may no longer hold. It is dropped rather than adjusted by hand.
+    function invalidateCapacity() {
+      if (!capacity) return;
+      capacityStale = true;
+      window.AccountingCapacity.notifyWrite(bookId);
+      capacity.publish("unknown", { reason: "unavailable" });
+    }
 
     const numberInput = byId("number");
     const dateInput = byId("date");
@@ -1010,7 +1037,9 @@
       if (error instanceof RequestError && [404, 413].includes(error.status)) {
         pending = null;
         drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
-        setNotice("error", "保存失败。请核对凭证访问权限或请求内容大小。当前录入已保留。");
+        setNotice("error", error.status === 413
+          ? "保存失败，单次请求内容过大。请缩减本次录入内容后重试，现有录入已保留。"
+          : "保存失败。请核对凭证访问权限，当前录入已保留。");
         return;
       }
       holdForConfirmation(frozen, frozen.formal ?
@@ -1039,6 +1068,7 @@
         drop(CREATE_KEY);
         pending = null;
         blocked = false;
+        invalidateCapacity();
         adopt(data.voucher);
         history.replaceState(null, "", editorUrl(data.voucher.id));
         setNotice("success", status === 201 ? "草稿已保存。" : "草稿已保存（同一请求的重放回执）。");
@@ -1074,6 +1104,7 @@
         }
         drop(updateKey(voucher.id));
         pending = null;
+        invalidateCapacity();
         adopt(data.voucher);
         setNotice("success", replay ? "已确认上次保存结果。" : formal ? "正式凭证已保存。" : "草稿已保存。");
       } catch (error) {
@@ -1183,6 +1214,7 @@
                 matchesPendingBody(current, entry.body)) {
               drop(updateKey(voucher.id));
               pending = null;
+              invalidateCapacity();
               adopt(current);
               setNotice("success", "已核对服务器当前状态，凭证为草稿。");
             } else {
@@ -1196,6 +1228,7 @@
         });
         if (action === "discard") {
           if (data?.id !== voucher.id || typeof data.deleted !== "boolean") throw new Error("Invalid discard receipt");
+          invalidateCapacity();
           drop(updateKey(voucher.id));
           try {
             sessionStorage.setItem("accounting-ui.voucher-discard-result." + bookId + "." + actor,
@@ -1208,6 +1241,7 @@
         if (!validVersion(data?.voucher) || data.voucher.status !== "draft") throw new Error("Invalid reopen receipt");
         drop(updateKey(voucher.id));
         pending = null;
+        invalidateCapacity();
         adopt(data.voucher);
         setNotice("success", data.already_draft ? "服务器凭证当前为草稿。" : "凭证已退回草稿。");
       } catch (error) {
@@ -1422,9 +1456,25 @@
 
     // -------------------------------------------------- 初始化
 
+    // The authorized book detail carries the whole-book formal voucher count.
+    // A failed read leaves the dimension unknown instead of showing a zero.
+    function readCapacity() {
+      fillBookBar().then(data => {
+        if (!capacity || capacityStale) return;
+        const value = data?.counts?.vouchers?.ready;
+        if (data?.id === bookId && isCount(value)) {
+          capacity.publish("observed", {value, source: "book", basis: "book", title: data.title,
+            at: new Date().toISOString()});
+        } else {
+          capacity.publish("unknown", {reason: "unavailable"});
+        }
+      });
+    }
+
     async function boot() {
       feedback("正在读取账套科目与业务…", "info");
       tabId = await identifyTab();
+      readCapacity();
       try {
         const { data: context } = await request(contextUrl);
         accounts = Array.isArray(context.accounts) ? context.accounts : [];
@@ -1491,7 +1541,6 @@
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) location.reload();
     });
-    fillBookBar();
     boot();
   }
 

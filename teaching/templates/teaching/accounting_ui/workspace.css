@@ -80,6 +80,27 @@
 .accounting-ui button:disabled { background: #f1f2f6; color: #565961; border-color: #e2e5eb; cursor: default; }
 .accounting-ui .au-completion { margin: 0 0 12px; }
 .accounting-ui #au-retry-init { margin-top: 8px; }
+/* G-10 容量状态条：只承载带口径与观察时间的成功回执，未知量不画数字。 */
+.accounting-ui .au-capacity { padding: 10px 12px; }
+.accounting-ui .au-capacity-heading { margin: 0 0 6px; }
+.accounting-ui .au-capacity-summary {
+  margin: 0; font-size: 12px; line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.accounting-ui .au-capacity-summary[data-state="near"],
+.accounting-ui .au-capacity-summary[data-state="unknown"] { color: #444652; }
+.accounting-ui .au-capacity-grid { margin-top: 8px; }
+.accounting-ui .au-capacity-grid dd { font-family: Consolas, ui-monospace, monospace; }
+.accounting-ui .au-capacity-note { margin: 8px 0 0; }
+.accounting-ui .au-capacity-note--limit { border-color: #ba1a1a; background: #fff6f5; color: #8b2a23; }
+.accounting-ui .au-capacity-note--near { border-color: #d97706; background: #fef3c7; color: #78350f; }
+.accounting-ui .au-capacity-unknown { margin: 6px 0 0; font-size: 11px; line-height: 16px; color: #565961; }
+.accounting-ui .au-capacity-dimensions { margin: 0 0 4px; padding-inline-start: 18px; }
+.accounting-ui .au-capacity-dimensions li { margin: 0; }
+.accounting-ui .au-capacity-unknown p { margin: 0; }
+.accounting-ui .au-retry:focus-visible,
+.accounting-ui .au-capacity button:focus-visible,
+.accounting-ui .au-capacity a:focus-visible { outline: 2px solid #0d368b; outline-offset: 1px; }
 @media (max-width: 880px) {
   .accounting-ui .au-init { grid-template-columns: minmax(0, 1fr); }
   .accounting-ui .au-content { padding-inline: 12px; }

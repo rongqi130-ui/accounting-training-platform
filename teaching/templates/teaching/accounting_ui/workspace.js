@@ -92,6 +92,8 @@
   function showReadError(error, label) {
     if (error.status === 401 || error.status === 403) {
       feedback("会话已失效或当前身份无权访问。请重新登录后再试。", "error");
+    } else if (error.status === 422 && error.code === "snapshot_capacity_exceeded") {
+      feedback(window.AccountingCapacity.snapshotMessage(error.params), "error");
     } else if (error.status === 404) {
       feedback("账套不存在或无权访问。可返回账套管理。", "error");
     } else {
@@ -99,34 +101,39 @@
     }
   }
 
-  const capacityScopes = {
-    vouchers: ["正式凭证", "可提前结束日期后重试。"],
-    lines: ["凭证分录", "可提前结束日期后重试。"],
-    entries: ["明细行", "可缩小查询区间或选择其他末级科目。"],
-    response: ["响应体", "可缩小查询区间后重试。"],
-    accounts: ["科目数量", "请核对账套来源或联系管理员。"],
-    depth: ["科目层级", "请核对账套来源或联系管理员。"],
-    snapshot_accounts: ["科目快照", "请核对账套来源或联系管理员。"],
-    snapshot_total: ["账套快照", "请核对账套来源或联系管理员。"],
-  };
-
+  // Capacity wording lives in capacity.js so every page reports the same
+  // dimensions, limits and next steps for a 422.
   function capacityMessage(params) {
-    const fallback = "本次查询超出系统处理能力，请调整查询条件或联系管理员。";
-    if (!params || !Object.hasOwn(capacityScopes, params.scope)) return fallback;
-    const [label, advice] = capacityScopes[params.scope];
-    const byteScope = ["snapshot_accounts", "snapshot_total", "response"].includes(params.scope);
-    const unit = byteScope ? " 字节" : "";
-    const cutoff = ["vouchers", "lines"].includes(params.scope) && /^\d{4}-\d{2}-\d{2}$/.test(params.end) ? "截至 " + params.end + "，" : "";
-    const detail = count(params.limit) && count(params.actual)
-      ? "（上限 " + params.limit + unit + "，本次" + (params.truncated === true ? "至少 " : " ") + params.actual + unit + "）"
-      : "";
-    return cutoff + label + "超出查询容量" + detail + "。" + advice;
+    return window.AccountingCapacity.rejection(params).text;
+  }
+
+  function createCapacity() {
+    return window.AccountingCapacity.create({scope: root, service: capacitySupport()});
+  }
+
+  // Pages whose only figure is "unknown" (editor, initialization) still state
+  // the published limits so the reader is not left guessing.
+  function announceUnknown(capacity) {
+    if (!capacity || !capacitySupport().vouchers) return;
+    capacity.publish("unknown", {reason: "unsupported"});
+  }
+
+  // The service advertises which receipt carries the voucher dimension.
+  // `none` means no reliable source exists on this page, so nothing is drawn.
+  function capacitySupport() {
+    try {
+      return JSON.parse(root.dataset.capacityService || "{}");
+    } catch {
+      return {};
+    }
   }
 
   function ledgerReadError(error, label) {
     if (error.status === 422 && error.code === "ledger_capacity_exceeded") {
       feedback(capacityMessage(error.params), "error");
-    } else if (([400, 422].includes(error.status) || error.status === 500) && error.publicMessage) {
+      return;
+    }
+    if (([400, 422].includes(error.status) || error.status === 500) && error.publicMessage) {
       feedback(error.publicMessage, "error");
     } else {
       showReadError(error, label);
@@ -140,6 +147,8 @@
     let page = positive(current) && current <= 2147483647 ? current : 1;
     const filter = byId("filter");
     const rows = byId("rows");
+    const capacity = createCapacity();
+    let loadedAt = null;
 
     function render() {
       if (!data) return;
@@ -175,16 +184,21 @@
       byId("previous").disabled = data.pagination.page <= 1;
       byId("next").disabled = data.pagination.page >= data.pagination.pages;
       byId("clear").disabled = !filter.value;
+      const observation = visible.length ? bookObservation(visible[0], loadedAt) : null;
+      if (observation && capacity) capacity.publish("observed", observation);
+      else if (capacity) capacity.publish("unknown", {reason: "unavailable"});
     }
 
     async function load(requested) {
       const ticket = ++generation;
       page = requested;
       data = null;
+      loadedAt = null;
       rows.replaceChildren();
       byId("count").textContent = "";
       byId("table").hidden = byId("pagination").hidden = byId("retry").hidden = true;
       filter.disabled = byId("clear").disabled = true;
+      capacity?.publish("unknown", {reason: "pending"});
       feedback("正在读取账套…", "info");
       const url = new URL(location.href);
       if (page === 1) url.searchParams.delete("page");
@@ -198,6 +212,7 @@
           return load(result.pagination.pages);
         }
         data = result;
+        loadedAt = new Date().toISOString();
         filter.disabled = false;
         render();
       } catch (error) {
@@ -219,10 +234,23 @@
     load(page);
   }
 
+  // Whole-book formal voucher count from an authorized list or detail receipt.
+  // It describes the book, not the current query, and the note says so.
+  function bookObservation(data, at) {
+    // Detail payloads nest the counts under `counts`; list rows carry
+    // `voucher_counts` at the top level, so accept both shapes.
+    const counts = data?.counts?.vouchers || data?.voucher_counts;
+    if (!voucherCounts(counts)) return null;
+    return {value: counts.ready, source: "book", basis: "book", title: data.title, bookId: data.id, at};
+  }
+
   function setupOverview() {
+    const capacity = createCapacity();
     async function load() {
       byId("overview").hidden = byId("retry").hidden = true;
       feedback("正在读取账套概览…", "info");
+      // A failed read must not leave the previous capacity figures on screen.
+      capacity?.publish("unknown", {reason: "unavailable"});
       try {
         const {data, status} = await bookRequest(root.dataset.detail);
         if (status !== 200 || !bookHeader(data) || data.id !== root.dataset.bookId ||
@@ -237,6 +265,9 @@
         byId("source").href = resourceUrl(root.dataset.resourcePattern, data.resource_id);
         for (const key of ["accounts", "businesses", "documents"]) byId(key).textContent = data.counts[key];
         for (const key of ["draft", "ready"]) byId(key).textContent = data.counts.vouchers[key];
+        const observation = bookObservation(data, new Date().toISOString());
+        if (observation) capacity?.publish("observed", observation);
+        else capacity?.publish("unknown", {reason: "unavailable"});
         feedback("");
         byId("overview").hidden = false;
       } catch (error) {
@@ -372,7 +403,9 @@
             blocked = true;
             feedback("原请求与所选来源不一致。请在账套管理核对已建账套，再重新选择来源。", "error");
           } else if (error.status === 422) {
-            feedback("初始化失败。案例快照超出可读取容量，请回案例详情检查来源后再试。", "error");
+            feedback(window.AccountingCapacity
+              ? window.AccountingCapacity.rejection(error.params).text + "来源快照需在案例详情中核对后重新选择。"
+              : "初始化失败。案例快照超出可读取容量，请回案例详情检查来源后再试。", "error");
           } else {
             feedback("初始化失败。请确认快照包含完整、有效的会计内容，再选择来源重试。", "error");
           }
@@ -458,11 +491,19 @@
     if (event.persisted) location.reload();
   });
   if (root.dataset.accountingPage === "account_ledger") {
-    window.AccountingLedgerPage.start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid });
+    window.AccountingLedgerPage.start({
+      byId, bookRequest, feedback, ledgerReadError, periodText, uuid,
+      capacity: createCapacity(), service: capacitySupport(),
+    });
   } else if (root.dataset.accountingPage === "book_ledger") {
-    window.AccountingBookLedgerPage.start({ byId, bookRequest, feedback, ledgerReadError, periodText });
-  } else if (root.dataset.accountingPage === "initialize") setupInitialization();
-  else {
+    window.AccountingBookLedgerPage.start({
+      byId, bookRequest, feedback, ledgerReadError, periodText,
+      capacity: createCapacity(), service: capacitySupport(),
+    });
+  } else if (root.dataset.accountingPage === "initialize") {
+    announceUnknown(createCapacity());
+    setupInitialization();
+  } else {
     try {
       readJournal();
     } catch {

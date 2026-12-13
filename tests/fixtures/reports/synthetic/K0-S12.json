@@ -1,0 +1,83 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S12",
+  "title": "合成 12：数据缺失账套",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。期初只覆盖 1002 与 4001，缺 1405 与 6001 的期初行；声明业务仅停留在草稿。两表均不出数，诊断归属教师/系统，不得归责学生。",
+  "source": {
+    "document": "技术设计 V1.2 §3.3、§11.2 C19c/C20、§11.7 阻断范围、§12 责任归属",
+    "errata": "K0_V1.1_勘误与补充规则 §九（数据缺失不归责学生）",
+    "rule_refs": ["C19c", "C20", "C22", "D09"]
+  },
+  "company": {
+    "name": "合成测试企业 S12（期初缺失，合成账号）",
+    "book": {"id": "K0-S12", "name": "2026 年 1 月缺数据账套", "period": {"start": "2026-01-01", "end": "2026-01-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1405", "name": "库存商品", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 1000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 1000000}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-01-10", "status": "draft", "memo": "销售业务仅有草稿，未过账"}
+  ],
+  "vouchers": [],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 1000000,
+      "opening_credit_cents": 1000000,
+      "period_debit_cents": 0,
+      "period_credit_cents": 0,
+      "closing_debit_cents": 1000000,
+      "closing_credit_cents": 1000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 1000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 1000000},
+      {"code": "1405", "opening_net_cents": null, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": null},
+      {"code": "4001", "opening_net_cents": -1000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -1000000},
+      {"code": "6001", "opening_net_cents": null, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": null}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "opening_incomplete"},
+      "ytd": {"available": false, "reason": "opening_incomplete"}
+    },
+    "balance_sheet": {
+      "status": "blocked",
+      "zero_default": true,
+      "amounts": {"closing": null, "year_opening": null}
+    },
+    "income_statement": {
+      "status": "blocked",
+      "zero_default": true,
+      "amounts": {"period": null, "ytd": null}
+    },
+    "blocking": {
+      "balance_sheet": true,
+      "income_statement": true,
+      "scope": "数据缺失：1405、6001 无期初行，声明业务 B01 未过账，两表均无法出数（C20）"
+    },
+    "v12": {"applicable": false, "net_profit_cents": null, "diff_cents": null,
+            "note": "期初不完整且无已校验凭证，V12 不适用。"},
+    "checks": [
+      {"code": "C19c", "owner": "teacher", "severity": "degrade_column",
+       "message": "期初缺少 1405、6001 的期初行，年初余额与本年累计列不可用。",
+       "target": {"columns": ["year_opening", "ytd"], "accounts": ["1405", "6001"]}},
+      {"code": "C20", "owner": "teacher", "severity": "ungradeable",
+       "message": "系统数据不足，资产负债表与利润表均不出数；此情形不得归责学生。",
+       "target": {"report": "balance_sheet+income_statement", "business": "B01"}}
+    ],
+    "key_amounts": {
+      "net_profit": null,
+      "total_assets": null
+    }
+  },
+  "discrepancies": []
+}

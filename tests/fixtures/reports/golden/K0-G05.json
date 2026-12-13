@@ -1,0 +1,161 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-G05",
+  "title": "账例五：企业亏损",
+  "kind": "official_golden",
+  "k0_scope_note": "K0 正式账例。验证负号在净利润、未分配利润、所有者权益合计三处同时出现；合法亏损按 C14c 只提示，不阻断。",
+  "source": {
+    "document": "K0教学简表业务规范_V1.1 第九章（五）表27",
+    "errata": "K0_V1.1_勘误与补充规则 第十章（四）表10-14、表10-15、表10-16、表10-17",
+    "rule_refs": ["F05", "C14c", "V06"]
+  },
+  "company": {
+    "name": "教学示例企业丁（亏损，合成账号）",
+    "book": {"id": "K0-G05", "name": "2026 年 6 月账套", "period": {"start": "2026-06-01", "end": "2026-06-30"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1405", "name": "库存商品", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6401", "name": "主营业务成本", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "6601", "name": "销售费用", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "6602", "name": "管理费用", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 20000000, "credit_cents": 0},
+    {"code": "1405", "debit_cents": 0, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 20000000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6401", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6601", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6602", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-06-03", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-06-05", "status": "ready", "memo": "现购商品"},
+    {"id": "B03", "date": "2026-06-10", "status": "ready", "memo": "结转销售成本"},
+    {"id": "B04", "date": "2026-06-20", "status": "ready", "memo": "支付管理费用"},
+    {"id": "B05", "date": "2026-06-25", "status": "ready", "memo": "支付销售费用"},
+    {"id": "B06", "date": "2026-06-30", "status": "ready", "memo": "结转收入"},
+    {"id": "B07", "date": "2026-06-30", "status": "ready", "memo": "结转成本费用"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-06-03", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 12000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 12000000}
+    ]},
+    {"number": "记-002", "date": "2026-06-05", "memo": "现购商品", "type": "business", "lines": [
+      {"position": 1, "account_code": "1405", "debit_cents": 16000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1002", "debit_cents": 0, "credit_cents": 16000000}
+    ]},
+    {"number": "记-003", "date": "2026-06-10", "memo": "结转销售成本", "type": "business", "lines": [
+      {"position": 1, "account_code": "6401", "debit_cents": 16000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1405", "debit_cents": 0, "credit_cents": 16000000}
+    ]},
+    {"number": "记-004", "date": "2026-06-20", "memo": "支付管理费用", "type": "business", "lines": [
+      {"position": 1, "account_code": "6602", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1002", "debit_cents": 0, "credit_cents": 3000000}
+    ]},
+    {"number": "记-005", "date": "2026-06-25", "memo": "支付销售费用", "type": "business", "lines": [
+      {"position": 1, "account_code": "6601", "debit_cents": 1000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1002", "debit_cents": 0, "credit_cents": 1000000}
+    ]},
+    {"number": "记-006", "date": "2026-06-30", "memo": "结转收入", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 12000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 12000000}
+    ]},
+    {"number": "记-007", "date": "2026-06-30", "memo": "结转成本费用", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 20000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6401", "debit_cents": 0, "credit_cents": 16000000},
+      {"position": 3, "account_code": "6602", "debit_cents": 0, "credit_cents": 3000000},
+      {"position": 4, "account_code": "6601", "debit_cents": 0, "credit_cents": 1000000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 20000000,
+      "opening_credit_cents": 20000000,
+      "period_debit_cents": 80000000,
+      "period_credit_cents": 80000000,
+      "closing_debit_cents": 20000000,
+      "closing_credit_cents": 20000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 20000000, "period_debit_cents": 12000000, "period_credit_cents": 20000000, "closing_net_cents": 12000000},
+      {"code": "1405", "opening_net_cents": 0, "period_debit_cents": 16000000, "period_credit_cents": 16000000, "closing_net_cents": 0},
+      {"code": "4001", "opening_net_cents": -20000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -20000000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 20000000, "period_credit_cents": 12000000, "closing_net_cents": 8000000},
+      {"code": "6001", "opening_net_cents": 0, "period_debit_cents": 12000000, "period_credit_cents": 12000000, "closing_net_cents": 0},
+      {"code": "6401", "opening_net_cents": 0, "period_debit_cents": 16000000, "period_credit_cents": 16000000, "closing_net_cents": 0},
+      {"code": "6601", "opening_net_cents": 0, "period_debit_cents": 1000000, "period_credit_cents": 1000000, "closing_net_cents": 0},
+      {"code": "6602", "opening_net_cents": 0, "period_debit_cents": 3000000, "period_credit_cents": 3000000, "closing_net_cents": 0}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "120000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "120000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "120000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "200000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "-80000.00",
+          "BS_TOTAL_EQUITY": "120000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "120000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "120000.00",
+          "IS_OPERATING_COST": "160000.00",
+          "IS_TAXES_AND_SURCHARGES": "0.00",
+          "IS_SELLING_EXPENSES": "10000.00",
+          "IS_ADMIN_EXPENSES": "30000.00",
+          "IS_FINANCE_EXPENSES": "0.00",
+          "IS_INTEREST_EXPENSE": null,
+          "IS_ASSET_IMPAIRMENT_LOSS": "0.00",
+          "IS_OPERATING_PROFIT": "-80000.00",
+          "IS_NON_OPERATING_INCOME": "0.00",
+          "IS_NON_OPERATING_EXPENSE": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "-80000.00",
+          "IS_INCOME_TAX_EXPENSE": "0.00",
+          "IS_NET_PROFIT": "-80000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": -8000000, "diff_cents": 0},
+    "checks": [
+      {"code": "C14c", "owner": "student", "severity": "info",
+       "message": "未分配利润为 −80,000.00 元，属合法亏损，只提示不阻断。",
+       "target": {"item": "BS_UNDISTRIBUTED_PROFIT", "amount": "-80000.00"}}
+    ],
+    "key_amounts": {
+      "net_profit": "-80000.00",
+      "undistributed_profit": "-80000.00",
+      "total_assets": "120000.00",
+      "total_equity": "120000.00"
+    }
+  },
+  "discrepancies": []
+}

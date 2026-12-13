@@ -1,0 +1,131 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S08",
+  "title": "合成 08：部分结转",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。只结转收入的一半、成本完全未结转，满足 0 < F − R < E；报表金额仍正确（未结转损益留在损益类科目），只记 WARN 结转不完整与 INFO 本期未结转，不阻断。",
+  "source": {
+    "document": "技术设计 V1.2 §8.4（部分结转）、§8.7 诊断；§9.5 未分配利润",
+    "errata": "K0_V1.1_勘误与补充规则 §七（五）部分结转的边界",
+    "rule_refs": ["F02", "C06c", "C07", "C08"]
+  },
+  "company": {
+    "name": "合成测试企业 S08（部分结转，合成账号）",
+    "book": {"id": "K0-S08", "name": "2026 年 5 月账套", "period": {"start": "2026-05-01", "end": "2026-05-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1405", "name": "库存商品", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6401", "name": "主营业务成本", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 2000000, "credit_cents": 0},
+    {"code": "1405", "debit_cents": 4000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 6000000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6401", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-05-08", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-05-10", "status": "ready", "memo": "结转销售成本"},
+    {"id": "B03", "date": "2026-05-20", "status": "ready", "memo": "结转收入（只结转一半）"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-05-08", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 5000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 5000000}
+    ]},
+    {"number": "记-002", "date": "2026-05-10", "memo": "结转销售成本", "type": "business", "lines": [
+      {"position": 1, "account_code": "6401", "debit_cents": 3500000, "credit_cents": 0},
+      {"position": 2, "account_code": "1405", "debit_cents": 0, "credit_cents": 3500000}
+    ]},
+    {"number": "记-003", "date": "2026-05-20", "memo": "结转收入（只结转一半）", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 2500000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 2500000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 6000000,
+      "opening_credit_cents": 6000000,
+      "period_debit_cents": 11000000,
+      "period_credit_cents": 11000000,
+      "closing_debit_cents": 11000000,
+      "closing_credit_cents": 11000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 2000000, "period_debit_cents": 5000000, "period_credit_cents": 0, "closing_net_cents": 7000000},
+      {"code": "1405", "opening_net_cents": 4000000, "period_debit_cents": 0, "period_credit_cents": 3500000, "closing_net_cents": 500000},
+      {"code": "4001", "opening_net_cents": -6000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -6000000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 0, "period_credit_cents": 2500000, "closing_net_cents": -2500000},
+      {"code": "6001", "opening_net_cents": 0, "period_debit_cents": 2500000, "period_credit_cents": 5000000, "closing_net_cents": -2500000},
+      {"code": "6401", "opening_net_cents": 0, "period_debit_cents": 3500000, "period_credit_cents": 0, "closing_net_cents": 3500000}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "70000.00",
+          "BS_INVENTORY": "5000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "75000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "75000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "60000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "15000.00",
+          "BS_TOTAL_EQUITY": "75000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "75000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "50000.00",
+          "IS_OPERATING_COST": "35000.00",
+          "IS_OPERATING_PROFIT": "15000.00",
+          "IS_PROFIT_BEFORE_TAX": "15000.00",
+          "IS_NET_PROFIT": "15000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 1500000, "diff_cents": 0,
+            "note": "已转 25,000.00 进 4103，未转部分留在 6001 与 6401，两段相加仍为 15,000.00。"},
+    "checks": [
+      {"code": "C06c", "owner": "student", "severity": "warn",
+       "message": "6001 应结转 50,000.00 元，实际结转 25,000.00 元，判为部分结转；报表金额不受影响。",
+       "target": {"account": "6001", "amount": "25000.00"}},
+      {"code": "C07", "owner": "student", "severity": "warn",
+       "message": "结转不完整：6401 本期发生额 35,000.00 元尚未结转。",
+       "target": {"account": "6401", "amount": "35000.00"}},
+      {"code": "C08", "owner": "student", "severity": "info",
+       "message": "期末损益类科目仍有余额（6001 贷方 25,000.00、6401 借方 35,000.00），提示期末未结转，不阻断。",
+       "target": {"accounts": ["6001", "6401"]}}
+    ],
+    "key_amounts": {
+      "net_profit": "15000.00",
+      "undistributed_profit": "15000.00",
+      "total_assets": "75000.00"
+    }
+  },
+  "discrepancies": []
+}

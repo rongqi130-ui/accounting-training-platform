@@ -1,0 +1,94 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S11",
+  "title": "合成 11：真实零余额账套",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。期初完整且真实为零、本期无任何业务与凭证：两表各列应为真实 0.00，而不是 null；累计列因无已校验业务而降级，用于验证 null 与 0.00 的严格区分。",
+  "source": {
+    "document": "技术设计 V1.2 §3.3 null 与 0.00、§5.2 累计判定、§7.3 空态",
+    "errata": "K0_V1.1_勘误与补充规则 §九（空账套）",
+    "rule_refs": ["F03", "C19", "V11"]
+  },
+  "company": {
+    "name": "合成测试企业 S11（零余额，合成账号）",
+    "book": {"id": "K0-S11", "name": "2026 年 1 月空账套", "period": {"start": "2026-01-01", "end": "2026-01-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "case_businesses": [],
+  "vouchers": [],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 0,
+      "opening_credit_cents": 0,
+      "period_debit_cents": 0,
+      "period_credit_cents": 0,
+      "closing_debit_cents": 0,
+      "closing_credit_cents": 0
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 0, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 0},
+      {"code": "4001", "opening_net_cents": 0, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 0}
+    ],
+    "availability": {
+      "year_opening": {"available": true, "reason": null},
+      "ytd": {"available": false, "reason": "annual_activity_incomplete"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_TOTAL_ASSETS": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_TOTAL_EQUITY": "0.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "0.00"
+        },
+        "year_opening": {
+          "BS_TOTAL_ASSETS": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_TOTAL_EQUITY": "0.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "0.00"
+        }
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "0.00",
+          "IS_OPERATING_PROFIT": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "0.00",
+          "IS_NET_PROFIT": "0.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 0, "diff_cents": 0},
+    "checks": [
+      {"code": "C19-ACT", "owner": "system", "severity": "degrade_column",
+       "message": "账套无任何已校验业务，本年累计列降级为 null；本期列与期末列仍输出真实 0.00。",
+       "target": {"columns": ["ytd"]}}
+    ],
+    "key_amounts": {
+      "net_profit": "0.00",
+      "total_assets": "0.00",
+      "ytd": null
+    }
+  },
+  "discrepancies": []
+}

@@ -1,0 +1,111 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S04",
+  "title": "合成 04：父子科目跨项目重复映射",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。1221 被挂到 1122 之下，同时命中断言“应收账款（根 1122 汇总）”与“其他应收款（根 1221）”，构成重复计算，按 C04 阻断资产负债表；利润表无损益业务，可正常出 0。",
+  "source": {
+    "document": "技术设计 V1.2 §4.4 第 2 项、§11.2 C04、§11.7 阻断范围",
+    "errata": "K0_V1.1_勘误与补充规则 §八（未映射与重复计数）",
+    "rule_refs": ["C04", "D04", "D09"]
+  },
+  "company": {
+    "name": "合成测试企业 S04（重复映射，合成账号）",
+    "book": {"id": "K0-S04", "name": "2026 年 1 月重复映射账套", "period": {"start": "2026-01-01", "end": "2026-01-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1122", "name": "应收账款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1221", "name": "其他应收款", "kind": "asset", "normal_side": "debit", "parent": "1122", "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "1122", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "1221", "debit_cents": 500000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 3500000}
+  ],
+  "year_opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "1122", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "1221", "debit_cents": 500000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 3500000}
+  ],
+  "case_businesses": [
+    {"id": "B01", "date": "2026-01-15", "status": "ready", "memo": "收到追加投资"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-01-15", "memo": "收到追加投资", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 100000, "credit_cents": 0},
+      {"position": 2, "account_code": "4001", "debit_cents": 0, "credit_cents": 100000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 3500000,
+      "opening_credit_cents": 3500000,
+      "period_debit_cents": 100000,
+      "period_credit_cents": 100000,
+      "closing_debit_cents": 3600000,
+      "closing_credit_cents": 3600000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 0, "period_debit_cents": 100000, "period_credit_cents": 0, "closing_net_cents": 100000},
+      {"code": "1122", "opening_net_cents": 3000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 3000000},
+      {"code": "1221", "opening_net_cents": 500000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 500000},
+      {"code": "4001", "opening_net_cents": -3500000, "period_debit_cents": 0, "period_credit_cents": 100000, "closing_net_cents": -3600000}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "opening_incomplete"},
+      "ytd": {"available": false, "reason": "opening_incomplete"}
+    },
+    "balance_sheet": {
+      "status": "blocked",
+      "zero_default": true,
+      "amounts": {"closing": null, "year_opening": null}
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "0.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_OPERATING_PROFIT": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "0.00",
+          "IS_INCOME_TAX_EXPENSE": "0.00",
+          "IS_NET_PROFIT": "0.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {
+      "balance_sheet": true,
+      "income_statement": false,
+      "scope": "资产负债表：1221 同时命中 BS_ACCOUNTS_RECEIVABLE（根 1122 汇总）与 BS_OTHER_RECEIVABLES（根 1221），构成父子重复计数（C04）"
+    },
+    "v12": {"applicable": true, "net_profit_cents": 0, "diff_cents": 0},
+    "checks": [
+      {"code": "C04", "owner": "teacher", "severity": "block_report",
+       "message": "1221 同时被 BS_ACCOUNTS_RECEIVABLE 的根 1122 汇总范围与 BS_OTHER_RECEIVABLES 的根 1221 命中，重复计算，阻断资产负债表。",
+       "target": {"report": "balance_sheet", "accounts": ["1122", "1221"],
+                  "items": ["BS_ACCOUNTS_RECEIVABLE", "BS_OTHER_RECEIVABLES"]}},
+      {"code": "C19c", "owner": "teacher", "severity": "degrade_column",
+       "message": "期初映射存在重复计数，年初余额与本年累计列不可用。",
+       "target": {"columns": ["year_opening", "ytd"]}}
+    ],
+    "key_amounts": {
+      "total_assets": null,
+      "accounts_receivable": null
+    }
+  },
+  "discrepancies": [
+    {
+      "id": "D-05",
+      "description": "现有实现的 annual_column_flags 只把期初完整性用于年初列，不用于累计列；本账例按 V1.2 §5.2 的 S3（累计列亦须期初完整）把两列同时降级，与实现存在差异（同 D-04）。",
+      "resolution": "按 V1.2 §5.2 出预期；实现差异登记，不修改实现。"
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S07",
+  "title": "合成 07：合法分批结转",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。同一收入科目分两笔正向结转，累计结转额等于应结转额，笔数不构成阻断判据，按 C06d 记 INFO。",
+  "source": {
+    "document": "技术设计 V1.2 §8.4（多次分批结转）、§11.4",
+    "errata": "K0_V1.1_勘误与补充规则 §六（删除“第三笔即阻断”）",
+    "rule_refs": ["F02", "C06d"]
+  },
+  "company": {
+    "name": "合成测试企业 S07（分批结转，合成账号）",
+    "book": {"id": "K0-S07", "name": "2026 年 4 月账套", "period": {"start": "2026-04-01", "end": "2026-04-30"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6602", "name": "管理费用", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 3000000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6602", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-04-05", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-04-15", "status": "ready", "memo": "支付管理费用"},
+    {"id": "B03", "date": "2026-04-20", "status": "ready", "memo": "结转收入（第一批）"},
+    {"id": "B04", "date": "2026-04-25", "status": "ready", "memo": "结转收入（第二批）"},
+    {"id": "B05", "date": "2026-04-30", "status": "ready", "memo": "结转费用"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-04-05", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 6000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 6000000}
+    ]},
+    {"number": "记-002", "date": "2026-04-15", "memo": "支付管理费用", "type": "business", "lines": [
+      {"position": 1, "account_code": "6602", "debit_cents": 2000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1002", "debit_cents": 0, "credit_cents": 2000000}
+    ]},
+    {"number": "记-003", "date": "2026-04-20", "memo": "结转收入（第一批）", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 3000000}
+    ]},
+    {"number": "记-004", "date": "2026-04-25", "memo": "结转收入（第二批）", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 3000000}
+    ]},
+    {"number": "记-005", "date": "2026-04-30", "memo": "结转费用", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 2000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6602", "debit_cents": 0, "credit_cents": 2000000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 3000000,
+      "opening_credit_cents": 3000000,
+      "period_debit_cents": 16000000,
+      "period_credit_cents": 16000000,
+      "closing_debit_cents": 7000000,
+      "closing_credit_cents": 7000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 3000000, "period_debit_cents": 6000000, "period_credit_cents": 2000000, "closing_net_cents": 7000000},
+      {"code": "4001", "opening_net_cents": -3000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -3000000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 2000000, "period_credit_cents": 6000000, "closing_net_cents": -4000000},
+      {"code": "6001", "opening_net_cents": 0, "period_debit_cents": 6000000, "period_credit_cents": 6000000, "closing_net_cents": 0},
+      {"code": "6602", "opening_net_cents": 0, "period_debit_cents": 2000000, "period_credit_cents": 2000000, "closing_net_cents": 0}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "70000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "70000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "70000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "30000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "40000.00",
+          "BS_TOTAL_EQUITY": "70000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "70000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "60000.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_ADMIN_EXPENSES": "20000.00",
+          "IS_OPERATING_PROFIT": "40000.00",
+          "IS_PROFIT_BEFORE_TAX": "40000.00",
+          "IS_NET_PROFIT": "40000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 4000000, "diff_cents": 0},
+    "checks": [
+      {"code": "C06d", "owner": "student", "severity": "info",
+       "message": "6001 分两笔结转共 60,000.00 元，等于应结转额，属合法分批结转，不因笔数阻断。",
+       "target": {"account": "6001", "vouchers": ["记-003", "记-004"]}}
+    ],
+    "key_amounts": {
+      "net_profit": "40000.00",
+      "operating_revenue": "60000.00",
+      "total_assets": "70000.00"
+    }
+  },
+  "discrepancies": []
+}

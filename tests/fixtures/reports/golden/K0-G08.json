@@ -1,0 +1,137 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-G08",
+  "title": "账例八：年度数据不足（7 月启用）",
+  "kind": "official_golden",
+  "k0_scope_note": "K0 正式账例。年初余额列与本年累计列必须降级为 null，本期列与资产负债表正常；不得用期初冒充年初、不得用本期冒充累计。",
+  "source": {
+    "document": "K0教学简表业务规范_V1.1 第九章（八）表30",
+    "errata": "K0_V1.1_勘误与补充规则 第十章（七）表10-26、表10-27、表10-28、表10-29",
+    "rule_refs": ["F05-5", "F05-6", "C19b", "V10", "V11"]
+  },
+  "company": {
+    "name": "教学示例企业庚（2026 年 7 月启用，合成账号）",
+    "book": {"id": "K0-G08", "name": "2026 年 7 月账套", "period": {"start": "2026-07-01", "end": "2026-07-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1405", "name": "库存商品", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6401", "name": "主营业务成本", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 1000000, "credit_cents": 0},
+    {"code": "1405", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 4000000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6401", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-07-05", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-07-10", "status": "ready", "memo": "结转销售成本"},
+    {"id": "B03", "date": "2026-07-31", "status": "ready", "memo": "结转收入"},
+    {"id": "B04", "date": "2026-07-31", "status": "ready", "memo": "结转成本"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-07-05", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 5000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 5000000}
+    ]},
+    {"number": "记-002", "date": "2026-07-10", "memo": "结转销售成本", "type": "business", "lines": [
+      {"position": 1, "account_code": "6401", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "1405", "debit_cents": 0, "credit_cents": 3000000}
+    ]},
+    {"number": "记-003", "date": "2026-07-31", "memo": "结转收入", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 5000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 5000000}
+    ]},
+    {"number": "记-004", "date": "2026-07-31", "memo": "结转成本", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6401", "debit_cents": 0, "credit_cents": 3000000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 4000000,
+      "opening_credit_cents": 4000000,
+      "period_debit_cents": 16000000,
+      "period_credit_cents": 16000000,
+      "closing_debit_cents": 6000000,
+      "closing_credit_cents": 6000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 1000000, "period_debit_cents": 5000000, "period_credit_cents": 0, "closing_net_cents": 6000000},
+      {"code": "1405", "opening_net_cents": 3000000, "period_debit_cents": 0, "period_credit_cents": 3000000, "closing_net_cents": 0},
+      {"code": "4001", "opening_net_cents": -4000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -4000000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 3000000, "period_credit_cents": 5000000, "closing_net_cents": -2000000},
+      {"code": "6001", "opening_net_cents": 0, "period_debit_cents": 5000000, "period_credit_cents": 5000000, "closing_net_cents": 0},
+      {"code": "6401", "opening_net_cents": 0, "period_debit_cents": 3000000, "period_credit_cents": 3000000, "closing_net_cents": 0}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "60000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "60000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "60000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "40000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "20000.00",
+          "BS_TOTAL_EQUITY": "60000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "60000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "50000.00",
+          "IS_OPERATING_COST": "30000.00",
+          "IS_TAXES_AND_SURCHARGES": "0.00",
+          "IS_SELLING_EXPENSES": "0.00",
+          "IS_ADMIN_EXPENSES": "0.00",
+          "IS_FINANCE_EXPENSES": "0.00",
+          "IS_INTEREST_EXPENSE": null,
+          "IS_ASSET_IMPAIRMENT_LOSS": "0.00",
+          "IS_OPERATING_PROFIT": "20000.00",
+          "IS_NON_OPERATING_INCOME": "0.00",
+          "IS_NON_OPERATING_EXPENSE": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "20000.00",
+          "IS_INCOME_TAX_EXPENSE": "0.00",
+          "IS_NET_PROFIT": "20000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 2000000, "diff_cents": 0},
+    "checks": [
+      {"code": "C19b", "owner": "system", "severity": "degrade_column",
+       "message": "账套起日为 2026-07-01，年初余额与本年累计不可用，两列置为 null。",
+       "target": {"columns": ["year_opening", "ytd"]}}
+    ],
+    "key_amounts": {
+      "net_profit": "20000.00",
+      "total_assets": "60000.00",
+      "undistributed_profit": "20000.00"
+    }
+  },
+  "discrepancies": []
+}

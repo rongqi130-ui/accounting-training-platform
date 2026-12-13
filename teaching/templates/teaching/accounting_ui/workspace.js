@@ -107,8 +107,34 @@
     return window.AccountingCapacity.rejection(params).text;
   }
 
-  function createCapacity() {
-    return window.AccountingCapacity.create({scope: root, service: capacitySupport()});
+  function createCapacity(onLedgerWrite) {
+    return window.AccountingCapacity.create({scope: root, service: capacitySupport(), onLedgerWrite});
+  }
+
+  function ledgerQueries(clearResult) {
+    let generation = 0;
+    let active = false;
+    function invalidate() {
+      ++generation;
+      active = false;
+      clearResult();
+    }
+    const capacity = createCapacity(() => {
+      if (!active) return false;
+      invalidate();
+      feedback("账套凭证已更新，请重新查询。", "info");
+      return true;
+    });
+    return {
+      capacity,
+      begin() {
+        invalidate();
+        active = true;
+        return generation;
+      },
+      invalidate,
+      isCurrent: ticket => ticket === generation,
+    };
   }
 
   // Pages whose only figure is "unknown" (editor, initialization) still state
@@ -493,12 +519,12 @@
   if (root.dataset.accountingPage === "account_ledger") {
     window.AccountingLedgerPage.start({
       byId, bookRequest, feedback, ledgerReadError, periodText, uuid,
-      capacity: createCapacity(), service: capacitySupport(),
+      ledgerQueries,
     });
   } else if (root.dataset.accountingPage === "book_ledger") {
     window.AccountingBookLedgerPage.start({
       byId, bookRequest, feedback, ledgerReadError, periodText,
-      capacity: createCapacity(), service: capacitySupport(),
+      ledgerQueries,
     });
   } else if (root.dataset.accountingPage === "initialize") {
     announceUnknown(createCapacity());

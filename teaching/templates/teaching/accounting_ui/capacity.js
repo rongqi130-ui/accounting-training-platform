@@ -167,7 +167,14 @@ window.AccountingCapacity = (() => {
     if (page?.dataset.actorScope && typeof BroadcastChannel === "function") {
       const channel = new BroadcastChannel("accounting-capacity:" + page.dataset.actorScope);
       channel.onmessage = event => {
-        if (event.data === observedBook) publish("unknown", {reason: "stale"});
+        // Ledger queries remain bound to their book while the summary is hidden.
+        if (options.onLedgerWrite) {
+          if (page.dataset.bookId && event.data === page.dataset.bookId && options.onLedgerWrite()) {
+            publish("unknown", {reason: "stale"});
+          }
+        } else if (event.data === observedBook) {
+          publish("unknown", {reason: "stale"});
+        }
       };
       window.addEventListener("pagehide", () => channel.close(), {once: true});
     }

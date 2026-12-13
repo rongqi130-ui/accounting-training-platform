@@ -12,7 +12,7 @@ window.AccountingLedgerPage = (() => {
   const balance = value => Boolean(value && Object.hasOwn(directions, value.side) && money(value.amount));
   const balanceText = value => directions[value.side] + " " + value.amount;
 
-  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid, capacity }) {
+  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid, ledgerQueries }) {
     const root = document.querySelector("[data-accounting-page]");
     const form = byId("ledger-form");
     const filters = byId("ledger-filters");
@@ -43,7 +43,8 @@ window.AccountingLedgerPage = (() => {
       back.hidden = false;
     }
     let period, receipt, retryAction;
-    let generation = 0;
+    const queries = ledgerQueries(clearResult);
+    const {capacity} = queries;
     let page = 1;
     let size = pageSizes.includes(Number(initial.get("page_size"))) ? Number(initial.get("page_size")) : 20;
 
@@ -173,19 +174,18 @@ window.AccountingLedgerPage = (() => {
     }
 
     async function queryLedger(query, requested) {
-      const ticket = ++generation;
-      clearResult();
+      const ticket = queries.begin();
       feedback("正在查询动态明细账…", "info");
       page = requested;
       persist(query);
       try {
         const { data } = await bookRequest(root.dataset.ledgerQuery + "?" + query);
-        if (ticket !== generation) return;
+        if (!queries.isCurrent(ticket)) return;
         if (!validReceipt(data, query)) throw new Error("Unexpected ledger receipt");
         render(data, requested, query);
       } catch (error) {
-        if (ticket === generation) {
-          clearResult();
+        if (queries.isCurrent(ticket)) {
+          queries.invalidate();
           fail(error, () => queryLedger(query, requested));
         }
       }
@@ -208,9 +208,8 @@ window.AccountingLedgerPage = (() => {
     }
 
     function invalidate() {
-      ++generation;
       page = 1;
-      clearResult();
+      queries.invalidate();
       feedback(account.value ? "查询条件已更新，请查询。" : "请选择末级科目后查询。");
     }
 

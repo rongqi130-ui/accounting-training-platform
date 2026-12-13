@@ -55,7 +55,7 @@ window.AccountingBookLedgerPage = (() => {
     return row;
   }
 
-  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, capacity }) {
+  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, ledgerQueries }) {
     const root = document.querySelector("[data-accounting-page]");
     const general = root.dataset.ledgerKind === "general";
     const id = key => byId("book-ledger-" + key);
@@ -69,7 +69,8 @@ window.AccountingBookLedgerPage = (() => {
     const initial = new URLSearchParams(location.search);
     const storageKey = "accounting-ui.general-return." + root.dataset.actorScope + "." + root.dataset.bookId;
     let period, receipt, retryAction;
-    let generation = 0;
+    const queries = ledgerQueries(clearResult);
+    const {capacity} = queries;
     const expanded = new Set();
     const treeRows = new Map();
     const queryFromForm = () => new URLSearchParams(
@@ -252,15 +253,14 @@ window.AccountingBookLedgerPage = (() => {
     }
 
     async function queryLedger(query, view) {
-      const ticket = ++generation;
-      clearResult();
+      const ticket = queries.begin();
       feedback("正在查询账簿…", "info");
       const url = new URL(location.href);
       url.search = currentSearch(query);
       if (url.href !== location.href) history.replaceState(history.state, "", url);
       try {
         const {data} = await bookRequest(root.dataset.ledgerQuery + "?" + query);
-        if (ticket !== generation) return;
+        if (!queries.isCurrent(ticket)) return;
         const effective = data?.book?.period;
         if (data?.book?.id !== root.dataset.bookId || !date(effective?.start) || !date(effective?.end) ||
             data.range?.start !== (query.get("start_date") || effective.start) ||
@@ -272,8 +272,8 @@ window.AccountingBookLedgerPage = (() => {
         }
         render(data, view);
       } catch (error) {
-        if (ticket !== generation) return;
-        clearResult();
+        if (!queries.isCurrent(ticket)) return;
+        queries.invalidate();
         retryAction = () => queryLedger(query, view);
         retry.hidden = false;
         ledgerReadError(error, general ? "动态总账" : "试算平衡表");
@@ -287,8 +287,7 @@ window.AccountingBookLedgerPage = (() => {
       const reversed = start && end && start > end;
       const invalid = inputs.find(input => !input.validity.valid);
       if (invalid || reversed) {
-        ++generation;
-        clearResult();
+        queries.invalidate();
         feedback(reversed ? "开始日期不能晚于结束日期。" : "请输入账套会计期间内的有效日期。", "error");
         (invalid || first).focus();
         return;
@@ -301,8 +300,7 @@ window.AccountingBookLedgerPage = (() => {
       submit();
     });
     form.addEventListener("input", () => {
-      ++generation;
-      clearResult();
+      queries.invalidate();
       feedback("查询条件已更新，请查询。");
     });
     form.addEventListener("reset", event => {

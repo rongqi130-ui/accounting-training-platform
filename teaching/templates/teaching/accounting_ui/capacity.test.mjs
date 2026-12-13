@@ -100,6 +100,44 @@ test("limits mirror the published service constants", () => {
   );
 });
 
+test("a same-book write invalidates a held query even with no visible observation", () => {
+  const summary = {dataset: {}, removeAttribute() {}};
+  const page = {
+    dataset: {actorScope: "fixture-actor", bookId: "book-a"},
+    matches: () => true,
+    querySelector: selector => selector === "[data-capacity-summary]" ? summary : null,
+  };
+  let channel;
+  sandbox.document = {querySelector: () => page};
+  sandbox.window.addEventListener = () => {};
+  sandbox.BroadcastChannel = class {
+    constructor() { channel = this; }
+  };
+  let generation = 1;
+  let active = true;
+  const controller = capacity.create({scope: page, onLedgerWrite() {
+    if (!active) return false;
+    active = false;
+    generation++;
+    return true;
+  }});
+  controller.publish("observed", {basis: "query", value: 4});
+  const oldTicket = generation;
+  controller.publish("unknown", {reason: "pending"});
+  channel.onmessage({data: "book-b"});
+  assert.equal(generation, oldTicket, "a different book must leave the query active");
+  channel.onmessage({data: "book-a"});
+  if (generation === oldTicket) controller.publish("observed", {basis: "query", value: 4});
+  assert.equal(summary.dataset.state, "unknown", "a delayed pre-write receipt must not restore the count");
+  assert.match(summary.textContent, /凭证已更新/);
+  channel.onmessage({data: "book-a"});
+  assert.equal(generation, oldTicket + 1, "duplicate notifications while stale are idle");
+  const freshTicket = ++generation;
+  active = true;
+  if (generation === freshTicket) controller.publish("observed", {basis: "query", value: 5});
+  assert.match(summary.textContent, /已使用 5 张.*剩余 1995/);
+});
+
 for (const [status, name] of cases) console.log(status.padEnd(5), name);
 const failed = cases.filter(([status]) => status === "FAIL");
 console.log(`\n${cases.length - failed.length}/${cases.length} passed`);

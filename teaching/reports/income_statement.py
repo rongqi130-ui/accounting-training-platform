@@ -1,10 +1,13 @@
 """Calculate the K0 income statement from one already validated report state."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .closing import ClosingAnalysis, analyze_closing
+from .income_trace import (
+    FormulaContribution, FormulaTermContribution, IncomeContributions, capture_contributions, record_scope,
+)
 from .mapping import PROFIT_LOSS_KINDS, MappingPlan, resolve_mapping
 from .period_rules import ANNUAL_ACTIVITY_INCOMPLETE
 from .state import ReportState
@@ -55,6 +58,7 @@ class IncomeStatement:
     ytd_reason: str | None
     diagnostics: tuple[IncomeDiagnostic, ...]
     v12: V12Check
+    contributions: IncomeContributions | None = field(default=None, repr=False, compare=False)
 
     @property
     def blocked(self):
@@ -106,34 +110,38 @@ def _calculate_details(state, plan: MappingPlan, closing: ClosingAnalysis, diagn
     movements = closing.business_movements
     assert movements is not None
     amounts = {item["id"]: 0 for item in state.template.items[_REPORT] if item["type"] == "detail"}
+    scopes = defaultdict(list)
     interest = None
     interest_invalid = any(entry.code == "C17" for entry in diagnostics)
     interest_scope = False
     impairment_enabled = any(state.template.options["switches"].values())
     for scope in plan.scopes:
         rule = state.template.mappings[scope.rule_index]
-        moved = [movements[code] for code in scope.accounts if code in movements]
-        net = rule["sign"] * sum(row.debit_cents - row.credit_cents for row in moved)
+        contribution = record_scope(scope, rule, state.accounts, movements)
+        net = sum(row.amount_cents for row in contribution.accounts)
         if scope.item == _INTEREST:
             interest_scope = True
             if interest_invalid:
                 continue
-            if not moved or net < 0:
-                reason = "interest_no_business_activity" if not moved else "interest_negative"
+            has_activity = any(code in movements for code in scope.accounts)
+            if not has_activity or net < 0:
+                reason = "interest_no_business_activity" if not has_activity else "interest_negative"
                 diagnostics.append(IncomeDiagnostic("C17", "degrade_item", "system", reason, scope.root, _INTEREST))
             else:
                 interest = net
+                scopes[scope.item].append(contribution)
         elif rule["condition"] == "impairment_enabled" and not impairment_enabled:
             if net:
                 diagnostics.append(IncomeDiagnostic("C03b", "block_report", "teacher",
                                                     "impairment_disabled_with_net_activity", scope.root, scope.item))
         else:
             amounts[scope.item] += net
+            scopes[scope.item].append(contribution)
     if not interest_scope:
         diagnostics.append(IncomeDiagnostic("C17", "degrade_item", "teacher",
                                             "interest_detail_missing", item_id=_INTEREST))
     amounts[_INTEREST] = interest
-    return amounts
+    return amounts, scopes
 
 
 def _check_v12(state, closing, net_profit):
@@ -178,7 +186,7 @@ def _check_v12(state, closing, net_profit):
     return V12Check("passed", transfer_net_cents=transfer, difference_cents=0)
 
 
-def _result(state, amounts, diagnostics, v12):
+def _result(state, amounts, diagnostics, v12, contributions=None):
     period_available = amounts is not None
     ytd_available = (period_available and state.flags["cumulative_available"]
                      and state.flags["cumulative_source"] == "period")
@@ -195,7 +203,7 @@ def _result(state, amounts, diagnostics, v12):
         for row in state.template.items[_REPORT]
     )
     return IncomeStatement(state.state_digest, items, period_available, ytd_available,
-                           ytd_reason, tuple(diagnostics), v12)
+                           ytd_reason, tuple(diagnostics), v12, contributions)
 
 
 def calculate_income_statement(state: ReportState) -> IncomeStatement:
@@ -212,17 +220,22 @@ def calculate_income_statement(state: ReportState) -> IncomeStatement:
     if any(entry.severity == "block_report" for entry in diagnostics):
         return _result(state, None, diagnostics, V12Check("not_applicable", ("income_mapping_unreliable",)))
 
-    amounts = _calculate_details(state, plan, closing, diagnostics)
+    amounts, scopes = _calculate_details(state, plan, closing, diagnostics)
     if any(entry.severity == "block_report" for entry in diagnostics):
         return _result(state, None, diagnostics, V12Check("not_applicable", ("income_mapping_unreliable",)))
 
+    formulas = {}
     for formula in state.template.calculations:
         if not formula["id"].startswith("F-IS-"):
             continue
-        amounts[formula["item"]] = sum(term["sign"] * amounts[term["item"]] for term in formula["terms"])
+        terms = tuple(FormulaTermContribution(term["item"], term["sign"], term["sign"] * amounts[term["item"]])
+                      for term in formula["terms"])
+        amounts[formula["item"]] = sum(term.amount_cents for term in terms)
+        formulas[formula["item"]] = FormulaContribution(formula["id"], terms)
 
     v12 = _check_v12(state, closing, amounts[_NET_PROFIT])
     if v12.status == "failed":
         diagnostics.append(IncomeDiagnostic("C12", "block_report", "system", v12.reasons[0], item_id=_NET_PROFIT))
         return _result(state, None, diagnostics, v12)
-    return _result(state, amounts, diagnostics, v12)
+    evidence = capture_contributions(state, closing, scopes, formulas)
+    return _result(state, amounts, diagnostics, v12, evidence)

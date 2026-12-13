@@ -1,0 +1,113 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S09",
+  "title": "合成 09：期初存在未结转损益",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。期初 6001 仍有贷方 8,000 元（以前期间未结转），本期只结转本期发生额；未分配利润必须包含期初损益余额，利润表本期列不得包含它。",
+  "source": {
+    "document": "技术设计 V1.2 §9.5 未分配利润单一公式；§8.3 期初损益处理",
+    "errata": "K0_V1.1_勘误与补充规则 §七（期初未结转）",
+    "rule_refs": ["F02", "C08", "V12"]
+  },
+  "company": {
+    "name": "合成测试企业 S09（期初未结转，合成账号）",
+    "book": {"id": "K0-S09", "name": "2026 年 6 月账套", "period": {"start": "2026-06-01", "end": "2026-06-30"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 2200000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 800000}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-06-10", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-06-30", "status": "ready", "memo": "结转本期收入"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-06-10", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 1200000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 1200000}
+    ]},
+    {"number": "记-002", "date": "2026-06-30", "memo": "结转本期收入", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 1200000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 1200000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 3000000,
+      "opening_credit_cents": 3000000,
+      "period_debit_cents": 2400000,
+      "period_credit_cents": 2400000,
+      "closing_debit_cents": 4200000,
+      "closing_credit_cents": 4200000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 3000000, "period_debit_cents": 1200000, "period_credit_cents": 0, "closing_net_cents": 4200000},
+      {"code": "4001", "opening_net_cents": -2200000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -2200000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 0, "period_credit_cents": 1200000, "closing_net_cents": -1200000},
+      {"code": "6001", "opening_net_cents": -800000, "period_debit_cents": 1200000, "period_credit_cents": 1200000, "closing_net_cents": -800000}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "42000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "42000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "42000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "22000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "20000.00",
+          "BS_TOTAL_EQUITY": "42000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "42000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "12000.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_OPERATING_PROFIT": "12000.00",
+          "IS_PROFIT_BEFORE_TAX": "12000.00",
+          "IS_NET_PROFIT": "12000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 1200000, "diff_cents": 0,
+            "note": "期初 6001 贷方 8,000.00 未结转，只影响未分配利润，不影响本期净利润。"},
+    "checks": [
+      {"code": "C08", "owner": "student", "severity": "info",
+       "message": "期初 6001 仍有贷方余额 8,000.00 元（以前期间未结转），已并入未分配利润；本期列不含该金额。",
+       "target": {"account": "6001", "amount": "8000.00"}}
+    ],
+    "key_amounts": {
+      "net_profit": "12000.00",
+      "undistributed_profit": "20000.00",
+      "total_assets": "42000.00"
+    }
+  },
+  "discrepancies": []
+}

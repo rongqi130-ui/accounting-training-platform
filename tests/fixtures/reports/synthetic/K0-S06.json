@@ -1,0 +1,138 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S06",
+  "title": "合成 06：完整冲回后重新结转",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。结转 → 全额反向冲回 → 再次结转，任意扫描前缀均满足 R ≤ F，最终净额等于应结转额，按 C06b 记 INFO，不阻断。",
+  "source": {
+    "document": "技术设计 V1.2 §8.3、§8.4（冲回后重做）、§11.4",
+    "errata": "K0_V1.1_勘误与补充规则 §六（结转边界）",
+    "rule_refs": ["F02", "C06b"]
+  },
+  "company": {
+    "name": "合成测试企业 S06（冲回重做，合成账号）",
+    "book": {"id": "K0-S06", "name": "2026 年 3 月账套", "period": {"start": "2026-03-01", "end": "2026-03-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1405", "name": "库存商品", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6001", "name": "主营业务收入", "kind": "income", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "6401", "name": "主营业务成本", "kind": "expense", "normal_side": "debit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 1000000, "credit_cents": 0},
+    {"code": "1405", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 4000000},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6001", "debit_cents": 0, "credit_cents": 0},
+    {"code": "6401", "debit_cents": 0, "credit_cents": 0}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-03-10", "status": "ready", "memo": "销售收现"},
+    {"id": "B02", "date": "2026-03-15", "status": "ready", "memo": "结转销售成本"},
+    {"id": "B03", "date": "2026-03-20", "status": "ready", "memo": "结转收入（首次）"},
+    {"id": "B04", "date": "2026-03-25", "status": "ready", "memo": "冲回结转收入"},
+    {"id": "B05", "date": "2026-03-31", "status": "ready", "memo": "结转收入（重做）"},
+    {"id": "B06", "date": "2026-03-31", "status": "ready", "memo": "结转成本"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-03-10", "memo": "销售收现", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 4000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 4000000}
+    ]},
+    {"number": "记-002", "date": "2026-03-15", "memo": "结转销售成本", "type": "business", "lines": [
+      {"position": 1, "account_code": "6401", "debit_cents": 2500000, "credit_cents": 0},
+      {"position": 2, "account_code": "1405", "debit_cents": 0, "credit_cents": 2500000}
+    ]},
+    {"number": "记-003", "date": "2026-03-20", "memo": "结转收入（首次）", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 4000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 4000000}
+    ]},
+    {"number": "记-004", "date": "2026-03-25", "memo": "冲回结转收入", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 4000000, "credit_cents": 0},
+      {"position": 2, "account_code": "6001", "debit_cents": 0, "credit_cents": 4000000}
+    ]},
+    {"number": "记-005", "date": "2026-03-31", "memo": "结转收入（重做）", "type": "closing", "lines": [
+      {"position": 1, "account_code": "6001", "debit_cents": 4000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 4000000}
+    ]},
+    {"number": "记-006", "date": "2026-03-31", "memo": "结转成本", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 2500000, "credit_cents": 0},
+      {"position": 2, "account_code": "6401", "debit_cents": 0, "credit_cents": 2500000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 4000000,
+      "opening_credit_cents": 4000000,
+      "period_debit_cents": 21000000,
+      "period_credit_cents": 21000000,
+      "closing_debit_cents": 5500000,
+      "closing_credit_cents": 5500000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 1000000, "period_debit_cents": 4000000, "period_credit_cents": 0, "closing_net_cents": 5000000},
+      {"code": "1405", "opening_net_cents": 3000000, "period_debit_cents": 0, "period_credit_cents": 2500000, "closing_net_cents": 500000},
+      {"code": "4001", "opening_net_cents": -4000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": -4000000},
+      {"code": "4103", "opening_net_cents": 0, "period_debit_cents": 6500000, "period_credit_cents": 8000000, "closing_net_cents": -1500000},
+      {"code": "6001", "opening_net_cents": 0, "period_debit_cents": 8000000, "period_credit_cents": 8000000, "closing_net_cents": 0},
+      {"code": "6401", "opening_net_cents": 0, "period_debit_cents": 2500000, "period_credit_cents": 2500000, "closing_net_cents": 0}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "50000.00",
+          "BS_INVENTORY": "5000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "55000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "55000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "40000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "15000.00",
+          "BS_TOTAL_EQUITY": "55000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "55000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "40000.00",
+          "IS_OPERATING_COST": "25000.00",
+          "IS_OPERATING_PROFIT": "15000.00",
+          "IS_PROFIT_BEFORE_TAX": "15000.00",
+          "IS_NET_PROFIT": "15000.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 1500000, "diff_cents": 0},
+    "checks": [
+      {"code": "C06b", "owner": "student", "severity": "info",
+       "message": "6001 结转 40,000.00、冲回 40,000.00、重做 40,000.00，扫描前缀恒满足反向量不大于正向结转额，判定为冲回后重做，不阻断。",
+       "target": {"account": "6001", "vouchers": ["记-003", "记-004", "记-005"]}}
+    ],
+    "key_amounts": {
+      "net_profit": "15000.00",
+      "total_assets": "55000.00"
+    }
+  },
+  "discrepancies": []
+}

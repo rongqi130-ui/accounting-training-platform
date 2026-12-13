@@ -1,0 +1,110 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S10",
+  "title": "合成 10：本年利润转入利润分配及反向处理",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。T2 凭证（借 4103、贷 4104）及其反向处理不影响本期净利润；V12 通过加回净转移额 T 保持差额为零。",
+  "source": {
+    "document": "技术设计 V1.2 §8.2 四分类 T2、§10 V12",
+    "errata": "K0_V1.1_勘误与补充规则 §七（V12 公式与 T 调整项）",
+    "rule_refs": ["F04", "C11", "V12"]
+  },
+  "company": {
+    "name": "合成测试企业 S10（利润分配结转，合成账号）",
+    "book": {"id": "K0-S10", "name": "2026 年 12 月账套", "period": {"start": "2026-12-01", "end": "2026-12-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "4103", "name": "本年利润", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true},
+    {"code": "4104", "name": "利润分配", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 10000000, "credit_cents": 0},
+    {"code": "4103", "debit_cents": 0, "credit_cents": 6000000},
+    {"code": "4104", "debit_cents": 0, "credit_cents": 4000000}
+  ],
+  "year_opening": null,
+  "case_businesses": [
+    {"id": "B01", "date": "2026-12-20", "status": "ready", "memo": "本年利润转入利润分配"},
+    {"id": "B02", "date": "2026-12-21", "status": "ready", "memo": "部分反向冲回"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-12-20", "memo": "本年利润转入利润分配", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4103", "debit_cents": 6000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4104", "debit_cents": 0, "credit_cents": 6000000}
+    ]},
+    {"number": "记-002", "date": "2026-12-21", "memo": "部分反向冲回", "type": "closing", "lines": [
+      {"position": 1, "account_code": "4104", "debit_cents": 3000000, "credit_cents": 0},
+      {"position": 2, "account_code": "4103", "debit_cents": 0, "credit_cents": 3000000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 10000000,
+      "opening_credit_cents": 10000000,
+      "period_debit_cents": 9000000,
+      "period_credit_cents": 9000000,
+      "closing_debit_cents": 10000000,
+      "closing_credit_cents": 10000000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 10000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 10000000},
+      {"code": "4103", "opening_net_cents": -6000000, "period_debit_cents": 6000000, "period_credit_cents": 3000000, "closing_net_cents": -3000000},
+      {"code": "4104", "opening_net_cents": -4000000, "period_debit_cents": 3000000, "period_credit_cents": 6000000, "closing_net_cents": -7000000}
+    ],
+    "availability": {
+      "year_opening": {"available": false, "reason": "period_not_start_from_january"},
+      "ytd": {"available": false, "reason": "period_not_start_from_january"}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "100000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "100000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "100000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "0.00",
+          "BS_UNDISTRIBUTED_PROFIT": "100000.00",
+          "BS_TOTAL_EQUITY": "100000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "100000.00"
+        },
+        "year_opening": null
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "0.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_OPERATING_PROFIT": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "0.00",
+          "IS_NET_PROFIT": "0.00"
+        },
+        "ytd": null
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 0, "diff_cents": 0,
+            "note": "4103 期末净额 30,000.00、期初 60,000.00，净减少 30,000.00；T = 60,000.00 − 30,000.00 = 30,000.00，加回后为 0，与利润表一致。"},
+    "checks": [
+      {"code": "C11", "owner": "student", "severity": "info",
+       "message": "4103 与 4104 之间发生 T2 结转 60,000.00 元及其反向 30,000.00 元，不影响本期净利润；未分配利润仍按单一公式计算。",
+       "target": {"accounts": ["4103", "4104"], "amount": "30000.00"}}
+    ],
+    "key_amounts": {
+      "net_profit": "0.00",
+      "undistributed_profit": "100000.00",
+      "total_assets": "100000.00"
+    }
+  },
+  "discrepancies": []
+}

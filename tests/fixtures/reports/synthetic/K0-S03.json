@@ -1,0 +1,137 @@
+{
+  "schema": "k0.report-case/1.0",
+  "case_id": "K0-S03",
+  "title": "合成 03：父级自身余额 10,000，子级 20,000 与 30,000，汇总 60,000",
+  "kind": "synthetic",
+  "k0_scope_note": "合成账例。验证 D04/F01 父子计数唯一性：父级 1122 自有余额 10,000 与两个子级 20,000、30,000 全部经 aggregate 计入一次，合计 60,000，不阻断、也不要求把父级余额改录到末级。",
+  "source": {
+    "document": "技术设计 V1.2 §4.4 父子计数唯一性；§11.3 C04 修正",
+    "errata": "K0_V1.1_勘误与补充规则 §八（成本类中间归集与父级余额）",
+    "rule_refs": ["C04", "D04", "F01"]
+  },
+  "company": {
+    "name": "合成测试企业 S03（父子科目，合成账号）",
+    "book": {"id": "K0-S03", "name": "2026 年 1 月父子科目账套", "period": {"start": "2026-01-01", "end": "2026-01-31"}}
+  },
+  "currency": "CNY",
+  "amount_unit": "cent",
+  "accounts": [
+    {"code": "1002", "name": "银行存款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "1122", "name": "应收账款", "kind": "asset", "normal_side": "debit", "parent": null, "postable": true},
+    {"code": "112201", "name": "应收账款—甲客户", "kind": "asset", "normal_side": "debit", "parent": "1122", "postable": true},
+    {"code": "112202", "name": "应收账款—乙客户", "kind": "asset", "normal_side": "debit", "parent": "1122", "postable": true},
+    {"code": "4001", "name": "实收资本", "kind": "equity", "normal_side": "credit", "parent": null, "postable": true}
+  ],
+  "opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "1122", "debit_cents": 1000000, "credit_cents": 0},
+    {"code": "112201", "debit_cents": 2000000, "credit_cents": 0},
+    {"code": "112202", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 6000000}
+  ],
+  "year_opening": [
+    {"code": "1002", "debit_cents": 0, "credit_cents": 0},
+    {"code": "1122", "debit_cents": 1000000, "credit_cents": 0},
+    {"code": "112201", "debit_cents": 2000000, "credit_cents": 0},
+    {"code": "112202", "debit_cents": 3000000, "credit_cents": 0},
+    {"code": "4001", "debit_cents": 0, "credit_cents": 6000000}
+  ],
+  "case_businesses": [
+    {"id": "B01", "date": "2026-01-15", "status": "ready", "memo": "收到追加投资"}
+  ],
+  "vouchers": [
+    {"number": "记-001", "date": "2026-01-15", "memo": "收到追加投资", "type": "business", "lines": [
+      {"position": 1, "account_code": "1002", "debit_cents": 500000, "credit_cents": 0},
+      {"position": 2, "account_code": "4001", "debit_cents": 0, "credit_cents": 500000}
+    ]}
+  ],
+  "expected": {
+    "trial_balance": {
+      "opening_debit_cents": 6000000,
+      "opening_credit_cents": 6000000,
+      "period_debit_cents": 500000,
+      "period_credit_cents": 500000,
+      "closing_debit_cents": 6500000,
+      "closing_credit_cents": 6500000
+    },
+    "ledger": [
+      {"code": "1002", "opening_net_cents": 0, "period_debit_cents": 500000, "period_credit_cents": 0, "closing_net_cents": 500000},
+      {"code": "1122", "opening_net_cents": 1000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 1000000},
+      {"code": "112201", "opening_net_cents": 2000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 2000000},
+      {"code": "112202", "opening_net_cents": 3000000, "period_debit_cents": 0, "period_credit_cents": 0, "closing_net_cents": 3000000},
+      {"code": "4001", "opening_net_cents": -6000000, "period_debit_cents": 0, "period_credit_cents": 500000, "closing_net_cents": -6500000}
+    ],
+    "availability": {
+      "year_opening": {"available": true, "reason": null},
+      "ytd": {"available": true, "reason": null}
+    },
+    "balance_sheet": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "closing": {
+          "BS_CASH": "5000.00",
+          "BS_ACCOUNTS_RECEIVABLE": "60000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "65000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "65000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "65000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "0.00",
+          "BS_TOTAL_EQUITY": "65000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "65000.00"
+        },
+        "year_opening": {
+          "BS_CASH": "0.00",
+          "BS_ACCOUNTS_RECEIVABLE": "60000.00",
+          "BS_TOTAL_CURRENT_ASSETS": "60000.00",
+          "BS_TOTAL_NON_CURRENT_ASSETS": "0.00",
+          "BS_TOTAL_ASSETS": "60000.00",
+          "BS_TOTAL_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_NON_CURRENT_LIABILITIES": "0.00",
+          "BS_TOTAL_LIABILITIES": "0.00",
+          "BS_PAID_IN_CAPITAL": "60000.00",
+          "BS_UNDISTRIBUTED_PROFIT": "0.00",
+          "BS_TOTAL_EQUITY": "60000.00",
+          "BS_TOTAL_LIABILITIES_AND_EQUITY": "60000.00"
+        }
+      }
+    },
+    "income_statement": {
+      "status": "ok",
+      "zero_default": true,
+      "amounts": {
+        "period": {
+          "IS_OPERATING_REVENUE": "0.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_OPERATING_PROFIT": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "0.00",
+          "IS_INCOME_TAX_EXPENSE": "0.00",
+          "IS_NET_PROFIT": "0.00"
+        },
+        "ytd": {
+          "IS_OPERATING_REVENUE": "0.00",
+          "IS_OPERATING_COST": "0.00",
+          "IS_OPERATING_PROFIT": "0.00",
+          "IS_PROFIT_BEFORE_TAX": "0.00",
+          "IS_INCOME_TAX_EXPENSE": "0.00",
+          "IS_NET_PROFIT": "0.00"
+        }
+      }
+    },
+    "blocking": {"balance_sheet": false, "income_statement": false, "scope": null},
+    "v12": {"applicable": true, "net_profit_cents": 0, "diff_cents": 0},
+    "checks": [
+      {"code": "C04", "owner": "teacher", "severity": "info",
+       "message": "父级 1122 自有余额 10,000.00 与子级 112201 的 20,000.00、112202 的 30,000.00 经 aggregate 合计 60,000.00，各计入一次，不阻断。",
+       "target": {"item": "BS_ACCOUNTS_RECEIVABLE", "accounts": ["1122", "112201", "112202"], "amount": "60000.00"}}
+    ],
+    "key_amounts": {
+      "accounts_receivable": "60000.00",
+      "total_assets": "65000.00"
+    }
+  },
+  "discrepancies": []
+}

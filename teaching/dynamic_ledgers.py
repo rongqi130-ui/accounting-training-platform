@@ -1643,3 +1643,10 @@ def _line_cents(value, voucher, line):
         raise _damaged_voucher(voucher, "分录金额不是有效的正两位小数。",
                                {"position": line["position"]})
     return cents
+
+
+def load_report_state(actor, book_id):
+    """Return the K0 report foundation state from one consistent read."""
+    from .reports.state import read_report_state
+
+    return read_report_state(actor, book_id)

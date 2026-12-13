@@ -1,0 +1,942 @@
+{
+  "meta": {
+    "template_id": "K0",
+    "version": "1.2.0",
+    "effective_from": "2026-12-13"
+  },
+  "columns": {
+    "balance_sheet": [
+      {
+        "key": "closing",
+        "label": "期末余额"
+      },
+      {
+        "key": "year_opening",
+        "label": "年初余额"
+      }
+    ],
+    "income_statement": [
+      {
+        "key": "period",
+        "label": "本期金额"
+      },
+      {
+        "key": "ytd",
+        "label": "本年累计金额"
+      }
+    ]
+  },
+  "items": {
+    "balance_sheet": [
+      {
+        "id": "BS_CASH",
+        "label": "货币资金",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_NOTES_RECEIVABLE",
+        "label": "应收票据",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_ACCOUNTS_RECEIVABLE",
+        "label": "应收账款",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_PREPAYMENTS",
+        "label": "预付账款",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_OTHER_RECEIVABLES",
+        "label": "其他应收款",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_INVENTORY",
+        "label": "存货",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_OTHER_CURRENT_ASSETS",
+        "label": "其他流动资产",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_TOTAL_CURRENT_ASSETS",
+        "label": "流动资产合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_FIXED_ASSETS",
+        "label": "固定资产",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_INTANGIBLE_ASSETS",
+        "label": "无形资产",
+        "type": "detail",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_TOTAL_NON_CURRENT_ASSETS",
+        "label": "非流动资产合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_TOTAL_ASSETS",
+        "label": "资产总计",
+        "type": "total",
+        "level": 1,
+        "section": "assets"
+      },
+      {
+        "id": "BS_SHORT_TERM_LOANS",
+        "label": "短期借款",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_ACCOUNTS_PAYABLE",
+        "label": "应付账款",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_ADVANCES_FROM_CUSTOMERS",
+        "label": "预收账款",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+        "label": "应付职工薪酬",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_TAXES_PAYABLE",
+        "label": "应交税费",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_OTHER_PAYABLES",
+        "label": "其他应付款",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_TOTAL_CURRENT_LIABILITIES",
+        "label": "流动负债合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_LONG_TERM_LOANS",
+        "label": "长期借款",
+        "type": "detail",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+        "label": "非流动负债合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_TOTAL_LIABILITIES",
+        "label": "负债合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "liabilities"
+      },
+      {
+        "id": "BS_PAID_IN_CAPITAL",
+        "label": "实收资本",
+        "type": "detail",
+        "level": 1,
+        "section": "equity"
+      },
+      {
+        "id": "BS_CAPITAL_RESERVE",
+        "label": "资本公积",
+        "type": "detail",
+        "level": 1,
+        "section": "equity"
+      },
+      {
+        "id": "BS_SURPLUS_RESERVE",
+        "label": "盈余公积",
+        "type": "detail",
+        "level": 1,
+        "section": "equity"
+      },
+      {
+        "id": "BS_UNDISTRIBUTED_PROFIT",
+        "label": "未分配利润",
+        "type": "detail",
+        "level": 1,
+        "section": "equity"
+      },
+      {
+        "id": "BS_TOTAL_EQUITY",
+        "label": "所有者权益合计",
+        "type": "subtotal",
+        "level": 1,
+        "section": "equity"
+      },
+      {
+        "id": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+        "label": "负债和所有者权益总计",
+        "type": "total",
+        "level": 1,
+        "section": "equity"
+      }
+    ],
+    "income_statement": [
+      {
+        "id": "IS_OPERATING_REVENUE",
+        "label": "营业收入",
+        "type": "detail"
+      },
+      {
+        "id": "IS_OPERATING_COST",
+        "label": "营业成本",
+        "type": "detail"
+      },
+      {
+        "id": "IS_TAXES_AND_SURCHARGES",
+        "label": "税金及附加",
+        "type": "detail"
+      },
+      {
+        "id": "IS_SELLING_EXPENSES",
+        "label": "销售费用",
+        "type": "detail"
+      },
+      {
+        "id": "IS_ADMIN_EXPENSES",
+        "label": "管理费用",
+        "type": "detail"
+      },
+      {
+        "id": "IS_FINANCE_EXPENSES",
+        "label": "财务费用",
+        "type": "detail"
+      },
+      {
+        "id": "IS_INTEREST_EXPENSE",
+        "label": "其中：利息费用",
+        "type": "memo"
+      },
+      {
+        "id": "IS_ASSET_IMPAIRMENT_LOSS",
+        "label": "资产减值损失",
+        "type": "detail"
+      },
+      {
+        "id": "IS_OPERATING_PROFIT",
+        "label": "营业利润",
+        "type": "subtotal"
+      },
+      {
+        "id": "IS_NON_OPERATING_INCOME",
+        "label": "营业外收入",
+        "type": "detail"
+      },
+      {
+        "id": "IS_NON_OPERATING_EXPENSE",
+        "label": "营业外支出",
+        "type": "detail"
+      },
+      {
+        "id": "IS_PROFIT_BEFORE_TAX",
+        "label": "利润总额",
+        "type": "subtotal"
+      },
+      {
+        "id": "IS_INCOME_TAX_EXPENSE",
+        "label": "所得税费用",
+        "type": "detail"
+      },
+      {
+        "id": "IS_NET_PROFIT",
+        "label": "净利润",
+        "type": "total"
+      }
+    ]
+  },
+  "mappings": [
+    {
+      "item": "BS_CASH",
+      "accounts": [
+        "1001",
+        "1002",
+        "1012"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_NOTES_RECEIVABLE",
+      "accounts": [
+        "1121"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_ACCOUNTS_RECEIVABLE",
+      "accounts": [
+        "1122",
+        "2203"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "debit_balance",
+      "reclass": "receivables_advances",
+      "contra": null
+    },
+    {
+      "item": "BS_PREPAYMENTS",
+      "accounts": [
+        "1123",
+        "2202"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "debit_balance",
+      "reclass": "payables_prepayments",
+      "contra": null
+    },
+    {
+      "item": "BS_OTHER_RECEIVABLES",
+      "accounts": [
+        "1221"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_INVENTORY",
+      "accounts": [
+        "1401",
+        "1402",
+        "1403",
+        "1405",
+        "1408",
+        "1411",
+        "5001",
+        "5201"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_OTHER_CURRENT_ASSETS",
+      "accounts": [
+        "2221"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "debit_balance",
+      "reclass": "taxes",
+      "contra": null
+    },
+    {
+      "item": "BS_FIXED_ASSETS",
+      "accounts": [
+        "1601",
+        "1602"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": {
+        "base": "1601",
+        "offset": "1602"
+      }
+    },
+    {
+      "item": "BS_INTANGIBLE_ASSETS",
+      "accounts": [
+        "1701",
+        "1702"
+      ],
+      "sign": 1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": {
+        "base": "1701",
+        "offset": "1702"
+      }
+    },
+    {
+      "item": "BS_SHORT_TERM_LOANS",
+      "accounts": [
+        "2001"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_ACCOUNTS_PAYABLE",
+      "accounts": [
+        "1123",
+        "2202"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "credit_balance",
+      "reclass": "payables_prepayments",
+      "contra": null
+    },
+    {
+      "item": "BS_ADVANCES_FROM_CUSTOMERS",
+      "accounts": [
+        "1122",
+        "2203"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "credit_balance",
+      "reclass": "receivables_advances",
+      "contra": null
+    },
+    {
+      "item": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+      "accounts": [
+        "2211"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_TAXES_PAYABLE",
+      "accounts": [
+        "2221"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "credit_balance",
+      "reclass": "taxes",
+      "contra": null
+    },
+    {
+      "item": "BS_OTHER_PAYABLES",
+      "accounts": [
+        "2241",
+        "2231",
+        "2232"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_LONG_TERM_LOANS",
+      "accounts": [
+        "2501"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_PAID_IN_CAPITAL",
+      "accounts": [
+        "4001"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_CAPITAL_RESERVE",
+      "accounts": [
+        "4002"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_SURPLUS_RESERVE",
+      "accounts": [
+        "4101"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "BS_UNDISTRIBUTED_PROFIT",
+      "accounts": [
+        "4103",
+        "4104"
+      ],
+      "sign": -1,
+      "source": "closing",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null,
+      "kind": "profit_loss"
+    },
+    {
+      "item": "IS_OPERATING_REVENUE",
+      "accounts": [
+        "6001",
+        "6051"
+      ],
+      "sign": -1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_OPERATING_COST",
+      "accounts": [
+        "6401",
+        "6402"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_TAXES_AND_SURCHARGES",
+      "accounts": [
+        "6403"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_SELLING_EXPENSES",
+      "accounts": [
+        "6601"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_ADMIN_EXPENSES",
+      "accounts": [
+        "6602"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_FINANCE_EXPENSES",
+      "accounts": [
+        "6603"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_ASSET_IMPAIRMENT_LOSS",
+      "accounts": [
+        "6701"
+      ],
+      "sign": -1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "impairment_enabled",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_NON_OPERATING_INCOME",
+      "accounts": [
+        "6301"
+      ],
+      "sign": -1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_NON_OPERATING_EXPENSE",
+      "accounts": [
+        "6711"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_INCOME_TAX_EXPENSE",
+      "accounts": [
+        "6801"
+      ],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": true,
+      "condition": "always",
+      "reclass": null,
+      "contra": null
+    },
+    {
+      "item": "IS_INTEREST_EXPENSE",
+      "accounts": [],
+      "sign": 1,
+      "source": "period_net",
+      "aggregate": false,
+      "condition": "interest_detail",
+      "reclass": null,
+      "contra": null,
+      "descendant": {
+        "parent": "6603",
+        "name": "利息费用"
+      }
+    }
+  ],
+  "calculations": [
+    {
+      "id": "F-BS-01",
+      "item": "BS_TOTAL_CURRENT_ASSETS",
+      "terms": [
+        {
+          "item": "BS_CASH",
+          "sign": 1
+        },
+        {
+          "item": "BS_NOTES_RECEIVABLE",
+          "sign": 1
+        },
+        {
+          "item": "BS_ACCOUNTS_RECEIVABLE",
+          "sign": 1
+        },
+        {
+          "item": "BS_PREPAYMENTS",
+          "sign": 1
+        },
+        {
+          "item": "BS_OTHER_RECEIVABLES",
+          "sign": 1
+        },
+        {
+          "item": "BS_INVENTORY",
+          "sign": 1
+        },
+        {
+          "item": "BS_OTHER_CURRENT_ASSETS",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-02",
+      "item": "BS_TOTAL_NON_CURRENT_ASSETS",
+      "terms": [
+        {
+          "item": "BS_FIXED_ASSETS",
+          "sign": 1
+        },
+        {
+          "item": "BS_INTANGIBLE_ASSETS",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-03",
+      "item": "BS_TOTAL_ASSETS",
+      "terms": [
+        {
+          "item": "BS_TOTAL_CURRENT_ASSETS",
+          "sign": 1
+        },
+        {
+          "item": "BS_TOTAL_NON_CURRENT_ASSETS",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-04",
+      "item": "BS_TOTAL_CURRENT_LIABILITIES",
+      "terms": [
+        {
+          "item": "BS_SHORT_TERM_LOANS",
+          "sign": 1
+        },
+        {
+          "item": "BS_ACCOUNTS_PAYABLE",
+          "sign": 1
+        },
+        {
+          "item": "BS_ADVANCES_FROM_CUSTOMERS",
+          "sign": 1
+        },
+        {
+          "item": "BS_EMPLOYEE_BENEFITS_PAYABLE",
+          "sign": 1
+        },
+        {
+          "item": "BS_TAXES_PAYABLE",
+          "sign": 1
+        },
+        {
+          "item": "BS_OTHER_PAYABLES",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-05",
+      "item": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+      "terms": [
+        {
+          "item": "BS_LONG_TERM_LOANS",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-06",
+      "item": "BS_TOTAL_LIABILITIES",
+      "terms": [
+        {
+          "item": "BS_TOTAL_CURRENT_LIABILITIES",
+          "sign": 1
+        },
+        {
+          "item": "BS_TOTAL_NON_CURRENT_LIABILITIES",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-07",
+      "item": "BS_TOTAL_EQUITY",
+      "terms": [
+        {
+          "item": "BS_PAID_IN_CAPITAL",
+          "sign": 1
+        },
+        {
+          "item": "BS_CAPITAL_RESERVE",
+          "sign": 1
+        },
+        {
+          "item": "BS_SURPLUS_RESERVE",
+          "sign": 1
+        },
+        {
+          "item": "BS_UNDISTRIBUTED_PROFIT",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-BS-08",
+      "item": "BS_TOTAL_LIABILITIES_AND_EQUITY",
+      "terms": [
+        {
+          "item": "BS_TOTAL_LIABILITIES",
+          "sign": 1
+        },
+        {
+          "item": "BS_TOTAL_EQUITY",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-IS-01",
+      "item": "IS_OPERATING_PROFIT",
+      "terms": [
+        {
+          "item": "IS_OPERATING_REVENUE",
+          "sign": 1
+        },
+        {
+          "item": "IS_OPERATING_COST",
+          "sign": -1
+        },
+        {
+          "item": "IS_TAXES_AND_SURCHARGES",
+          "sign": -1
+        },
+        {
+          "item": "IS_SELLING_EXPENSES",
+          "sign": -1
+        },
+        {
+          "item": "IS_ADMIN_EXPENSES",
+          "sign": -1
+        },
+        {
+          "item": "IS_FINANCE_EXPENSES",
+          "sign": -1
+        },
+        {
+          "item": "IS_ASSET_IMPAIRMENT_LOSS",
+          "sign": 1
+        }
+      ]
+    },
+    {
+      "id": "F-IS-02",
+      "item": "IS_PROFIT_BEFORE_TAX",
+      "terms": [
+        {
+          "item": "IS_OPERATING_PROFIT",
+          "sign": 1
+        },
+        {
+          "item": "IS_NON_OPERATING_INCOME",
+          "sign": 1
+        },
+        {
+          "item": "IS_NON_OPERATING_EXPENSE",
+          "sign": -1
+        }
+      ]
+    },
+    {
+      "id": "F-IS-03",
+      "item": "IS_NET_PROFIT",
+      "terms": [
+        {
+          "item": "IS_PROFIT_BEFORE_TAX",
+          "sign": 1
+        },
+        {
+          "item": "IS_INCOME_TAX_EXPENSE",
+          "sign": -1
+        }
+      ]
+    }
+  ],
+  "options": {
+    "switches": {
+      "bad_debt_allowance": false,
+      "inventory_write_down": false
+    },
+    "exceptions": {
+      "income_statement_subsets": {
+        "IS_INTEREST_EXPENSE": "IS_FINANCE_EXPENSES"
+      }
+    },
+    "unsupported_accounts": [
+      "5301",
+      "5401",
+      "1603",
+      "1231",
+      "1471"
+    ]
+  }
+}

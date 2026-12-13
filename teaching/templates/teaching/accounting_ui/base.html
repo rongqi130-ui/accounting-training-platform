@@ -22,8 +22,10 @@
     {% if book_id and accounting_page != 'initialize' %}
     <a href="{% url 'accounting_ui:voucher-list' book_id %}"{% if accounting_page == 'voucher_list' %} aria-current="page"{% endif %}>凭证列表</a>
     <a href="{% url 'accounting_ui:voucher-new' book_id %}"{% if accounting_page == 'voucher_editor' %} aria-current="page"{% endif %}>凭证录入工作台</a>
-    {% if accounting_page == 'overview' or accounting_page == 'account_ledger' %}
+    {% if accounting_page == 'overview' or accounting_page == 'account_ledger' or accounting_page == 'book_ledger' %}
     <a href="{% url 'accounting_ui:account-ledger' book_id %}"{% if accounting_page == 'account_ledger' %} aria-current="page"{% endif %}>动态明细账</a>
+    <a href="{% url 'accounting_ui:general-ledger' book_id %}"{% if ledger_kind == 'general' %} aria-current="page"{% endif %}>动态总账</a>
+    <a href="{% url 'accounting_ui:trial-balance' book_id %}"{% if ledger_kind == 'trial_balance' %} aria-current="page"{% endif %}>试算平衡表</a>
     {% endif %}
     {% endif %}
   </nav>

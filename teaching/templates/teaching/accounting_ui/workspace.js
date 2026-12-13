@@ -99,6 +99,40 @@
     }
   }
 
+  const capacityScopes = {
+    vouchers: ["正式凭证", "可提前结束日期后重试。"],
+    lines: ["凭证分录", "可提前结束日期后重试。"],
+    entries: ["明细行", "可缩小查询区间或选择其他末级科目。"],
+    response: ["响应体", "可缩小查询区间后重试。"],
+    accounts: ["科目数量", "请核对账套来源或联系管理员。"],
+    depth: ["科目层级", "请核对账套来源或联系管理员。"],
+    snapshot_accounts: ["科目快照", "请核对账套来源或联系管理员。"],
+    snapshot_total: ["账套快照", "请核对账套来源或联系管理员。"],
+  };
+
+  function capacityMessage(params) {
+    const fallback = "本次查询超出系统处理能力，请调整查询条件或联系管理员。";
+    if (!params || !Object.hasOwn(capacityScopes, params.scope)) return fallback;
+    const [label, advice] = capacityScopes[params.scope];
+    const byteScope = ["snapshot_accounts", "snapshot_total", "response"].includes(params.scope);
+    const unit = byteScope ? " 字节" : "";
+    const cutoff = ["vouchers", "lines"].includes(params.scope) && /^\d{4}-\d{2}-\d{2}$/.test(params.end) ? "截至 " + params.end + "，" : "";
+    const detail = count(params.limit) && count(params.actual)
+      ? "（上限 " + params.limit + unit + "，本次" + (params.truncated === true ? "至少 " : " ") + params.actual + unit + "）"
+      : "";
+    return cutoff + label + "超出查询容量" + detail + "。" + advice;
+  }
+
+  function ledgerReadError(error, label) {
+    if (error.status === 422 && error.code === "ledger_capacity_exceeded") {
+      feedback(capacityMessage(error.params), "error");
+    } else if (([400, 422].includes(error.status) || error.status === 500) && error.publicMessage) {
+      feedback(error.publicMessage, "error");
+    } else {
+      showReadError(error, label);
+    }
+  }
+
   function setupList() {
     let data;
     let generation = 0;
@@ -424,7 +458,9 @@
     if (event.persisted) location.reload();
   });
   if (root.dataset.accountingPage === "account_ledger") {
-    window.AccountingLedgerPage.start({ byId, bookRequest, feedback, showReadError, periodText, uuid });
+    window.AccountingLedgerPage.start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid });
+  } else if (root.dataset.accountingPage === "book_ledger") {
+    window.AccountingBookLedgerPage.start({ byId, bookRequest, feedback, ledgerReadError, periodText });
   } else if (root.dataset.accountingPage === "initialize") setupInitialization();
   else {
     try {

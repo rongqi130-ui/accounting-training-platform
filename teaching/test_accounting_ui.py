@@ -13,6 +13,34 @@ from .test_accounting_books import source_case, teacher
 
 
 class AccountingWorkspaceTests(TestCase):
+    def test_whole_book_ledger_pages_use_the_existing_authorized_read_routes(self):
+        for page, api, title in [
+            ("general-ledger", "general", "动态总账"),
+            ("trial-balance", "trial_balance", "试算平衡表"),
+        ]:
+            with self.subTest(page=page):
+                self.client.force_login(self.owner)
+                url = reverse(f"accounting_ui:{page}", args=[self.book.pk])
+                endpoint = reverse(f"ledgers:{api}", args=[self.book.pk])
+                self.assertContains(self.client.get(reverse("accounting_ui:overview", args=[self.book.pk])),
+                                    f'href="{url}"')
+                response = self.client.get(url)
+                self.assertContains(response, f'aria-current="page">{title}')
+                self.assertContains(response, f'data-ledger-query="{endpoint}"')
+                self.assertContains(response, 'id="au-book-ledger-result"')
+                self.assertEqual(self.client.get(endpoint).status_code, 200)
+                self.assertEqual(self.client.post(url).status_code, 405)
+                self.client.logout()
+                self.assertRedirects(self.client.get(url), f'{reverse("login")}?next={url}')
+                self.assertEqual(self.client.get(endpoint).status_code, 401)
+                self.client.force_login(self.student)
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.client.force_login(self.other)
+                self.assertContains(self.client.get(url), 'id="au-book-ledger-result"')
+                missing = reverse(f"ledgers:{api}", args=[uuid4()])
+                self.assertEqual(self.client.get(endpoint).status_code, 404)
+                self.assertEqual(self.client.get(endpoint).content, self.client.get(missing).content)
+
     def test_account_ledger_shell_reuses_the_authorized_context_and_existing_routes(self):
         url = reverse("accounting_ui:account-ledger", args=[self.book.pk])
         response = self.client.get(url)

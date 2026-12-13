@@ -50,6 +50,16 @@ def account_ledger(request, book_id):
     )
 
 
+@resource_teacher
+@require_GET
+def book_ledger(request, book_id, kind):
+    return _workspace(
+        request, "book_ledger", book_id=str(book_id), ledger_kind=kind,
+        ledger_query=reverse(f"ledgers:{kind}", args=[book_id]),
+        ledger_title="动态总账" if kind == "general" else "试算平衡表",
+    )
+
+
 def _voucher_links(book_id):
     return {
         "book_id": str(book_id),

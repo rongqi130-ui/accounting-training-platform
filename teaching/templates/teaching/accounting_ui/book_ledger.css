@@ -1,0 +1,37 @@
+.accounting-ui .au-book-ledger-filters {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px;
+}
+.accounting-ui .au-book-ledger-filters label { display: grid; gap: 4px; }
+.accounting-ui .au-book-ledger-filters input, .accounting-ui #au-book-ledger-scope {
+  min-height: 28px; max-width: 100%; padding: 3px 6px; border: 1px solid #969baa;
+  border-radius: 4px; background: #fff; color: inherit; font: inherit;
+}
+.accounting-ui .au-book-ledger-filters p { flex-basis: 100%; margin: 0; }
+.accounting-ui .au-book-ledger { min-width: 0; }
+.accounting-ui .au-book-ledger header .au-note { margin: 6px 0; }
+.accounting-ui .au-book-ledger .au-scroll { max-height: max(16rem, calc(100dvh - 23rem)); }
+.accounting-ui .au-book-ledger table { min-width: 50rem; }
+.accounting-ui .au-book-ledger th:not(:first-child), .accounting-ui .au-book-ledger td {
+  font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
+}
+.accounting-ui .au-book-ledger th[colspan] { text-align: center; }
+.accounting-ui .au-book-ledger tfoot { background: #eef2fa; font-weight: 700; }
+.accounting-ui .au-book-ledger tfoot th { text-align: left; }
+.accounting-ui .au-book-ledger :focus-visible { outline: 2px solid var(--wb-primary, #0d368b); outline-offset: -2px; }
+.accounting-ui .au-book-ledger .au-tree-account {
+  display: flex; align-items: center; gap: 6px; padding-inline-start: var(--au-indent);
+}
+.accounting-ui .au-book-ledger .au-tree-toggle {
+  flex: 0 0 28px; min-height: 28px; padding: 0; border: 1px solid #c7cfdf; border-radius: 4px;
+  background: #f4f6fb; color: #0d368b; font: inherit; cursor: pointer;
+}
+.accounting-ui .au-trial-balance {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px; margin: 10px 0;
+}
+.accounting-ui .au-trial-balance > div {
+  padding: 8px 12px; border-radius: 6px; border: 1px solid #adcfbc; background: #eef8f1; color: #165c37;
+}
+.accounting-ui .au-trial-balance > [data-unbalanced] { border-color: #d99696; background: #fff0f0; color: #932525; }
+.accounting-ui .au-trial-balance dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.accounting-ui [data-ledger-kind="trial_balance"] thead th { position: static; }

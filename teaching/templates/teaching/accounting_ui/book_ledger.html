@@ -1,0 +1,89 @@
+{% extends "teaching/accounting_ui/base.html" %}
+{% block title %}{{ ledger_title }} · 动态会计工作台{% endblock %}
+{% block accounting_title %}{{ ledger_title }}{% endblock %}
+{% block extra_styles %}{% include "teaching/accounting_ui/book_ledger.css" %}{% endblock %}
+{% block accounting_data %} data-book-id="{{ book_id }}" data-ledger-kind="{{ ledger_kind }}"
+     data-ledger-query="{{ ledger_query }}" data-account-ledger="{% url 'accounting_ui:account-ledger' book_id %}"{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
+{% endblock %}
+{% block accounting_content %}
+<form id="au-book-ledger-form" class="au-panel au-summary au-book-ledger-filters" novalidate>
+  <label>开始日期<input name="start_date" type="date" aria-describedby="au-book-ledger-period"></label>
+  <label>结束日期<input name="end_date" type="date" aria-describedby="au-book-ledger-period"></label>
+  <div class="au-actions">
+    <button class="wb-button wb-button--primary" type="submit">查询</button>
+    <button class="wb-button" type="reset">重置</button>
+  </div>
+  <p id="au-book-ledger-period" class="au-note">留空时使用账套起止日期。</p>
+</form>
+{% include "teaching/accounting_ui/feedback.html" with initial="正在读取账簿…" %}
+<button id="au-retry" class="wb-button au-retry" type="button" hidden>重试</button>
+<section id="au-book-ledger-result" class="au-panel au-book-ledger" aria-labelledby="au-book-ledger-heading" hidden>
+  <header class="au-summary">
+    <h2 id="au-book-ledger-heading">{% if ledger_kind == 'general' %}科目余额与发生额{% else %}科目试算金额{% endif %}</h2>
+    <p id="au-book-ledger-range" class="au-note"></p>
+    {% if ledger_kind == 'general' %}
+    <div class="au-actions">
+      <label>汇总口径
+        <select id="au-book-ledger-scope">
+          <option value="aggregate">含下级汇总</option>
+          <option value="direct">直算</option>
+        </select>
+      </label>
+      <button id="au-book-ledger-collapse" class="wb-button" type="button">仅显示一级科目</button>
+    </div>
+    <p id="au-book-ledger-scope-note" class="au-note"></p>
+    {% else %}
+    <p class="au-note">按各科目直算。期初采用查询起始日的期初余额，差额为借方减贷方。</p>
+    <dl id="au-book-ledger-balance" class="au-trial-balance" aria-label="三组试算平衡结果" hidden></dl>
+    {% endif %}
+    <p id="au-book-ledger-counts" class="au-note"></p>
+    <p id="au-book-ledger-empty" class="au-feedback" hidden>
+      {% if ledger_kind == 'general' %}当前账套暂无可展示的科目。{% else %}六列全零，当前查询没有可判读的试算数据。{% endif %}
+    </p>
+    <ul id="au-book-ledger-warnings" class="au-feedback au-pending" hidden></ul>
+  </header>
+  <div id="au-book-ledger-scroll" class="au-scroll" tabindex="0" role="region" aria-label="{{ ledger_title }}金额表，可滚动">
+    <table>
+      <thead>
+        {% if ledger_kind == 'general' %}
+        <tr>
+          <th scope="col">科目</th>
+          <th scope="col">账套原期初（元）</th>
+          <th scope="col">查询期初（元）</th>
+          <th scope="col">本期借方（元）</th>
+          <th scope="col">本期贷方（元）</th>
+          <th scope="col">查询期末（元）</th>
+          <th scope="col">明细账</th>
+        </tr>
+        {% else %}
+        <tr>
+          <th scope="col" rowspan="2">科目</th>
+          <th scope="colgroup" colspan="2">查询期初余额（元）</th>
+          <th scope="colgroup" colspan="2">本期发生额（元）</th>
+          <th scope="colgroup" colspan="2">查询期末余额（元）</th>
+        </tr>
+        <tr>
+          <th scope="col">借方</th><th scope="col">贷方</th>
+          <th scope="col">借方</th><th scope="col">贷方</th>
+          <th scope="col">借方</th><th scope="col">贷方</th>
+        </tr>
+        {% endif %}
+      </thead>
+      <tbody id="au-book-ledger-rows"></tbody>
+      {% if ledger_kind == 'trial_balance' %}<tfoot id="au-book-ledger-totals"></tfoot>{% endif %}
+    </table>
+  </div>
+  {% if ledger_kind == 'general' %}
+  <details id="au-book-ledger-closure" class="au-summary">
+    <summary>服务端闭合校验</summary>
+    <p id="au-book-ledger-checks"></p>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}
+{% block page_script %}<script>
+{% include "teaching/accounting_ui/book_ledger.js" %}
+{% include "teaching/accounting_ui/workspace.js" %}
+</script>{% endblock %}

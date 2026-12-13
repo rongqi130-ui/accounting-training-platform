@@ -5,6 +5,7 @@
 {% block accounting_data %} data-book-id="{{ book_id }}" data-voucher-context="{{ voucher_context }}"
      data-ledger-query="{{ ledger_query }}" data-editor-pattern="{{ editor_pattern }}"{% endblock %}
 {% block toolbar_actions %}
+<a class="wb-button" id="au-back-general" href="{% url 'accounting_ui:general-ledger' book_id %}" hidden>返回总账</a>
 <a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
 {% endblock %}
 {% block accounting_content %}

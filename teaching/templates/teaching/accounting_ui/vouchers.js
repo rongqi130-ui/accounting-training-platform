@@ -553,7 +553,7 @@
     if (fromLedger) {
       const back = byId("back-ledger");
       const destination = new URL(back.href);
-      for (const field of ["account_code", "start_date", "end_date", "page", "page_size"]) {
+      for (const field of ["account_code", "start_date", "end_date", "page", "page_size", "general_return"]) {
         const value = incoming.get("ledger_" + field);
         if (value) destination.searchParams.set(field, value);
       }

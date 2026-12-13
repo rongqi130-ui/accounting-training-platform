@@ -12,31 +12,7 @@ window.AccountingLedgerPage = (() => {
   const balance = value => Boolean(value && Object.hasOwn(directions, value.side) && money(value.amount));
   const balanceText = value => directions[value.side] + " " + value.amount;
 
-  const capacityScopes = {
-    vouchers: ["正式凭证", "可提前结束日期后重试。"],
-    lines: ["凭证分录", "可提前结束日期后重试。"],
-    entries: ["明细行", "可缩小查询区间或选择其他末级科目。"],
-    response: ["响应体", "可缩小查询区间后重试。"],
-    accounts: ["科目数量", "请核对账套来源或联系管理员。"],
-    depth: ["科目层级", "请核对账套来源或联系管理员。"],
-    snapshot_accounts: ["科目快照", "请核对账套来源或联系管理员。"],
-    snapshot_total: ["账套快照", "请核对账套来源或联系管理员。"],
-  };
-
-  function capacityMessage(params) {
-    const fallback = "本次查询超出系统处理能力，请调整查询条件或联系管理员。";
-    if (!params || !Object.hasOwn(capacityScopes, params.scope)) return fallback;
-    const [label, advice] = capacityScopes[params.scope];
-    const byteScope = ["snapshot_accounts", "snapshot_total", "response"].includes(params.scope);
-    const unit = byteScope ? " 字节" : "";
-    const cutoff = ["vouchers", "lines"].includes(params.scope) && date(params.end) ? "截至 " + params.end + "，" : "";
-    const detail = count(params.limit) && count(params.actual)
-      ? "（上限 " + params.limit + unit + "，本次" + (params.truncated === true ? "至少 " : " ") + params.actual + unit + "）"
-      : "";
-    return cutoff + label + "超出查询容量" + detail + "。" + advice;
-  }
-
-  function start({ byId, bookRequest, feedback, showReadError, periodText, uuid }) {
+  function start({ byId, bookRequest, feedback, ledgerReadError, periodText, uuid }) {
     const root = document.querySelector("[data-accounting-page]");
     const form = byId("ledger-form");
     const filters = byId("ledger-filters");
@@ -51,6 +27,21 @@ window.AccountingLedgerPage = (() => {
     const pageSelect = byId("ledger-page");
     const sizeSelect = byId("ledger-size");
     const initial = new URLSearchParams(location.search);
+    const returnQuery = new URLSearchParams(initial.get("general_return"));
+    const returnScope = returnQuery.get("scope");
+    let generalReturn;
+    if (["direct", "aggregate"].includes(returnScope)) {
+      const back = byId("back-general");
+      const destination = new URL(back.href);
+      for (const key of ["start_date", "end_date"]) {
+        if (date(returnQuery.get(key))) destination.searchParams.set(key, returnQuery.get(key));
+      }
+      destination.searchParams.set("scope", returnScope);
+      generalReturn = destination.searchParams.toString();
+      destination.searchParams.set("restore", "1");
+      back.href = destination.href;
+      back.hidden = false;
+    }
     let period, receipt, retryAction;
     let generation = 0;
     let page = 1;
@@ -62,6 +53,7 @@ window.AccountingLedgerPage = (() => {
     function persist(query) {
       const url = new URL(location.href);
       url.search = query.toString();
+      if (generalReturn) url.searchParams.set("general_return", generalReturn);
       if (page !== 1) url.searchParams.set("page", page);
       if (size !== 20) url.searchParams.set("page_size", size);
       if (url.href !== location.href) history.replaceState(history.state, "", url);
@@ -81,13 +73,7 @@ window.AccountingLedgerPage = (() => {
     function fail(error, retryWith) {
       retryAction = retryWith;
       retry.hidden = false;
-      if (error.status === 422 && error.code === "ledger_capacity_exceeded") {
-        feedback(capacityMessage(error.params), "error");
-      } else if ([400, 422].includes(error.status) && error.publicMessage) {
-        feedback(error.publicMessage, "error");
-      } else {
-        showReadError(error, "明细账");
-      }
+      ledgerReadError(error, "明细账");
     }
 
     function voucherHref(entry, query) {
@@ -96,6 +82,7 @@ window.AccountingLedgerPage = (() => {
       url.searchParams.set("ledger_page", page);
       url.searchParams.set("ledger_page_size", size);
       url.searchParams.set("ledger_revision", entry.revision);
+      if (generalReturn) url.searchParams.set("ledger_general_return", generalReturn);
       return url.href;
     }
 

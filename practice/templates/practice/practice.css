@@ -12,7 +12,9 @@
 .practice-center .messages { margin: 8px 16px; }
 .practice-center .sp-toolbar { min-height: 48px; }
 .practice-center .sp-toolbar h1 { font-size: 20px; line-height: 28px; }
-.sp-heading { gap: 12px; }
+/* 标题区分三层：面包屑（位置）→ 页面标题 → 统计标签，避免与标题挤在同一行。 */
+.sp-heading { flex-direction: column; align-items: flex-start; gap: 2px; }
+.sp-heading-meta { margin: 3px 0 0; line-height: 16px; }
 .sp-breadcrumb { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 12px; }
 .sp-breadcrumb a { color: var(--sp-muted); text-decoration: none; }
 .sp-breadcrumb a:hover { color: var(--sp-blue); text-decoration: underline; }
@@ -141,7 +143,7 @@ a.sp-case-title:hover { color: var(--sp-blue); text-decoration: underline; }
 @media (max-width: 720px) {
   .practice-center .messages { margin-inline: 12px; }
   .practice-center .sp-toolbar h1 { font-size: 20px; }
-  .sp-heading { align-items: flex-start; flex-direction: column; gap: 1px; }
+  .sp-heading { gap: 1px; }
   .sp-filter { margin-inline: 12px; }
   .sp-filter-fields { grid-template-columns: minmax(0, 1fr); }
   .sp-filter-actions { width: 100%; }

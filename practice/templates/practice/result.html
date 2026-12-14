@@ -7,10 +7,10 @@
 <header class="wb-toolbar sp-toolbar">
   <div class="wb-heading sp-heading">
     <nav class="sp-breadcrumb" aria-label="面包屑">
-      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><a href="{% url 'practice:history' %}">历史成绩</a><span aria-hidden="true">/</span><span aria-current="page">{{ attempt.case.code }} 评分结果</span>
+      <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a><span aria-hidden="true">/</span><a href="{% url 'practice:history' %}">历史成绩</a>
     </nav>
     <h1>{{ attempt.case.code }} 评分结果</h1>
-    <span class="wb-status sp-score">{{ attempt.score }} / 100 分</span>
+    <p class="sp-heading-meta"><span class="wb-status sp-score">{{ attempt.score }} / 100 分</span></p>
   </div>
   <div class="wb-toolbar-actions">
     {% if attempt.score < 100 %}<a class="wb-button" href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a>{% endif %}

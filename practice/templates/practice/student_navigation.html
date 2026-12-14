@@ -9,8 +9,9 @@
     <a href="{% url 'practice:history' %}"{% if nav_active == "history" %} aria-current="page"{% endif %}>历史成绩</a>
     <a href="{% url 'practice:mistakes' %}"{% if nav_active == "mistakes" %} aria-current="page"{% endif %}>错题记录</a>
   </nav>
-  <nav class="wb-page-nav" aria-label="本页导航">
-    <h2>本页</h2>
+  <nav class="wb-page-nav{% if practice_page == 'voucher' %} wb-flow-nav{% endif %}"
+       aria-label="{% if practice_page == 'voucher' %}实训步骤{% else %}本页导航{% endif %}">
+    <h2>{% if practice_page == 'voucher' %}实训步骤{% else %}本页{% endif %}</h2>
     {% if practice_page == "catalog" %}
     <a href="#practice-filters">搜索与筛选</a>
     <a href="#practice-catalog">实训案例目录</a>
@@ -30,10 +31,17 @@
     <a href="#practice-mistake-details">扣分项与解析</a>
     <a href="{% url 'practice:mistakes' %}">返回错题记录</a>
     {% elif practice_page == "voucher" %}
-    <a href="#a01-summary">期初余额与评分口径</a>
-    {% for source, form in rows %}<a href="#voucher-{{ source.code }}">{{ source.code }} 分录</a>{% endfor %}
-    <a href="#a01-actions">合计与提交</a>
-    {% if task %}<a href="{% url 'task' task.id %}">返回实训任务</a>{% endif %}
+    <a class="wb-flow-step" href="#a01-summary" data-flow-target="a01-summary">实训资料</a>
+    <div class="wb-flow-group">
+      <p class="wb-flow-label">凭证录入</p>
+      {% for source, form in rows %}
+      <a class="wb-flow-item" href="#voucher-{{ source.code }}" data-flow-target="voucher-{{ source.code }}" title="{{ source.documents }}">
+        <span class="wb-flow-code">{{ source.code }}</span>
+        <span class="wb-flow-name">第 {{ forloop.counter }} 笔业务</span>
+      </a>
+      {% endfor %}
+    </div>
+    <a class="wb-flow-step" href="#a01-actions" data-flow-target="a01-actions">检查与提交</a>
     {% else %}
     <a href="#practice-drafts">进行中的练习</a>
     <a href="{% url 'practice:catalog' %}">实训案例目录</a>
@@ -47,3 +55,64 @@
     </form>
   </div>
 </aside>
+{% if practice_page == "voucher" %}
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll(".wb-flow-nav a[data-flow-target]"));
+  if (!links.length) return;
+  var current = null;
+
+  function target(link) {
+    return document.getElementById(link.dataset.flowTarget);
+  }
+
+  function mark(id) {
+    if (!id || id === current) return;
+    current = id;
+    links.forEach(function (link) {
+      if (link.dataset.flowTarget === id) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
+  function byScroll() {
+    var doc = document.documentElement;
+    // 页面不足一屏时没有滚动位置可言，默认停在第一步，点击或聚焦后再切换。
+    if (doc.scrollHeight <= window.innerHeight + 2) {
+      mark(links[0].dataset.flowTarget);
+      return;
+    }
+    var line = window.innerHeight * 0.3;
+    var active = links[0].dataset.flowTarget;
+    links.forEach(function (link) {
+      var section = target(link);
+      if (section && section.getBoundingClientRect().top <= line) active = link.dataset.flowTarget;
+    });
+    // 页面确实可滚动且已到底部时，“检查与提交”已在视野内，视为当前步骤。
+    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+      active = links[links.length - 1].dataset.flowTarget;
+    }
+    mark(active);
+  }
+
+  function init() {
+    links.forEach(function (link) {
+      link.addEventListener("click", function () { mark(link.dataset.flowTarget); });
+    });
+    // 正在编辑的输入框优先于滚动位置，表示“当前操作”。
+    document.addEventListener("focusin", function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var section = target.closest("#a01-summary, #a01-actions, [id^='voucher-']");
+      if (section) mark(section.id);
+    });
+    window.addEventListener("scroll", byScroll, { passive: true });
+    window.addEventListener("resize", byScroll);
+    byScroll();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+</script>
+{% endif %}

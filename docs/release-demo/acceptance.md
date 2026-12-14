@@ -50,5 +50,6 @@
 ## 本地提交
 
 - 分支：`feature/v0.3.0-release-demo`
-- 完整提交 SHA：`__COMMIT_SHA__`
+- 功能与文档完整提交 SHA：`1037f07810f4f299cb3a7eb72e4ef91e430dece0`
+- 本报告 SHA 回填为后续文档提交，最终 HEAD 以 `git rev-parse HEAD` 为准。
 - 未推送、未合并 master；未操作正式数据库。

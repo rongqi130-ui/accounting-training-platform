@@ -18,6 +18,7 @@ from .models import (
     AccountingBook, CaseContent, DiscardedVoucherRequest, DynamicVoucher, DynamicVoucherLine,
 )
 from .services import is_teacher, retry_sqlite_write
+from .student_access import StudentBookAccess, require_open, require_student
 
 
 VOUCHER_FIELDS = {"number", "date", "business_id", "memo", "document_ids", "lines"}
@@ -77,6 +78,8 @@ def identifier(value):
 
 
 def ready_books(actor, book_id):
+    if isinstance(actor, StudentBookAccess):
+        return actor.books().filter(pk=identifier(book_id))
     return owned_books(actor).filter(pk=identifier(book_id), status=AccountingBook.Status.READY)
 
 
@@ -400,9 +403,16 @@ def write_voucher(books, operation, *, actor=None, prepare=None):
                 # The writer lock precedes this fresh role check. A revocation
                 # committed since request authentication cannot authorize a read.
                 principal = get_user_model()._default_manager.only("id", "is_active").filter(pk=actor.pk).first()
-                if principal is None or not is_teacher(principal):
+                if principal is None:
                     raise PermissionDenied("无法访问该动态账套。")
-            result = operation(get_book(books))
+                if isinstance(actor, StudentBookAccess):
+                    require_student(principal)
+                elif not is_teacher(principal):
+                    raise PermissionDenied("无法访问该动态账套。")
+            book = get_book(books)
+            if isinstance(actor, StudentBookAccess):
+                require_open(book.student_task)
+            result = operation(book)
             # HTTP prepares the success response before the write can commit.
             return prepare(*result) if prepare is not None else result
 
@@ -484,7 +494,7 @@ def _create_voucher(actor, book_id, request_key, payload, *, ready, session_id, 
         replace_lines(voucher, lines)
         return _voucher_result(book.vouchers, voucher.pk, guarded=guarded, expected_lines=lines), True
 
-    return write_voucher(books, create, actor=actor if guarded else None, prepare=prepare)
+    return write_voucher(books, create, actor=actor if guarded or isinstance(actor, StudentBookAccess) else None, prepare=prepare)
 
 
 def matches_saved(voucher, header, lines):
@@ -718,7 +728,7 @@ def _update_voucher(actor, book_id, voucher_id, expected_revision, payload, *,
         replace_lines(voucher, lines)
         return success(_voucher_result(book.vouchers, voucher.pk, guarded=guarded, expected_lines=lines))
 
-    return write_voucher(books, update, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
+    return write_voucher(books, update, actor=actor if guarded or isinstance(actor, StudentBookAccess) else None, prepare=_guarded_outcome(prepare))
 
 
 def reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id=None):
@@ -773,7 +783,7 @@ def _reopen_voucher(actor, book_id, voucher_id, expected_revision, *, session_id
             raise VoucherConflict(current=voucher_result(book.vouchers, voucher.pk))
         return result(False)
 
-    return write_voucher(books, reopen_book, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
+    return write_voucher(books, reopen_book, actor=actor if guarded or isinstance(actor, StudentBookAccess) else None, prepare=_guarded_outcome(prepare))
 
 
 def discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id=None):
@@ -848,7 +858,7 @@ def _discard_draft(actor, book_id, voucher_id, expected_revision, *, session_id,
             raise DatabaseError("Discard did not persist the original request tombstone.")
         return result(True)
 
-    return write_voucher(books, discard, actor=actor if guarded else None, prepare=_guarded_outcome(prepare))
+    return write_voucher(books, discard, actor=actor if guarded or isinstance(actor, StudentBookAccess) else None, prepare=_guarded_outcome(prepare))
 
 
 def save_draft(actor, book_id, payload, *, voucher_id=None, request_key=None,

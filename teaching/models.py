@@ -345,6 +345,10 @@ class PublishedCase(models.Model):
         ]
 
 
+def report_scoring_weights():
+    return {"structure": 15, "accuracy": 45, "reconciliation": 20, "sign": 10, "netting": 10}
+
+
 class DynamicAssignment(models.Model):
     class Mode(models.TextChoices):
         PRACTICE = "practice", "练习"
@@ -357,6 +361,10 @@ class DynamicAssignment(models.Model):
     class ScoringScheme(models.TextChoices):
         CASE = "case", "所选案例版本的评分方案"
 
+    class ScorePolicy(models.TextChoices):
+        LATEST = "latest", "最后一次提交"
+        HIGHEST = "highest", "最高有效成绩"
+
     publication = models.OneToOneField(Publication, on_delete=models.PROTECT, related_name="dynamic_assignment")
     title = models.CharField(max_length=120)
     instructions = models.TextField(max_length=4000, blank=True)
@@ -367,6 +375,9 @@ class DynamicAssignment(models.Model):
     scoring_scheme = models.CharField(max_length=12, choices=ScoringScheme)
     voucher_weight = models.PositiveSmallIntegerField()
     report_weight = models.PositiveSmallIntegerField()
+    attempt_limit = models.PositiveSmallIntegerField(default=1)
+    score_policy = models.CharField(max_length=7, choices=ScorePolicy, default=ScorePolicy.LATEST)
+    report_scoring = models.JSONField(default=report_scoring_weights, editable=False)
 
     class Meta:
         constraints = [
@@ -377,4 +388,29 @@ class DynamicAssignment(models.Model):
                     voucher_weight=100 - models.F("report_weight")),
                 name="dynamic_assignment_weights",
             ),
+        ]
+
+
+class DynamicReportDraft(models.Model):
+    task = models.OneToOneField(Task, on_delete=models.PROTECT, related_name="report_draft")
+    amounts = models.JSONField(default=dict)
+
+
+class DynamicSubmission(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.PROTECT, related_name="dynamic_submissions")
+    event = models.OneToOneField(TaskEvent, on_delete=models.PROTECT, related_name="dynamic_submission")
+    case_version = models.ForeignKey(Case, on_delete=models.PROTECT)
+    request_key = models.UUIDField()
+    attempt = models.PositiveIntegerField()
+    snapshot = models.JSONField()
+    grading = models.JSONField(default=dict)
+    voucher_score = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    report_score = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    score = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+
+    class Meta:
+        ordering = ["-attempt"]
+        constraints = [
+            models.UniqueConstraint(fields=["task", "request_key"], name="one_dynamic_submission_per_request"),
+            models.UniqueConstraint(fields=["task", "attempt"], name="unique_dynamic_submission_attempt"),
         ]

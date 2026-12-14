@@ -9,7 +9,7 @@
      data-capacity-service='{"vouchers":"none","dimensions":["vouchers"],"note":"当前筛选只返回本页凭证数与分页总数，不足以代表全账套正式凭证数，因此不显示使用量。"}'{% endblock %}
 {% block toolbar_actions %}
 <a class="wb-button" href="{{ overview_url }}">账套概览</a>
-<a class="wb-button wb-button--primary" href="{{ editor_new }}">新建凭证</a>
+{% if not student_task or task_writable %}<a class="wb-button wb-button--primary" href="{{ editor_new }}">新建凭证</a>{% endif %}
 {% endblock %}
 {% block accounting_content %}
 <p class="au-bookbar" id="au-bookbar">

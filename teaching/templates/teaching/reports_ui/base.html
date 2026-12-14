@@ -3,17 +3,20 @@
 {% block body_class %}teacher-workbench accounting-ui reports-ui{% endblock %}
 {% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}{% include "teaching/reports_ui/reports.css" %}</style>{% endblock %}
 {% block site_header %}
-<aside class="wb-rail" aria-label="教师工作区">
+<aside class="wb-rail" aria-label="{% if student_task %}学生工作区{% else %}教师工作区{% endif %}">
   <a class="wb-brand" href="{% url 'dashboard' %}">
     <span class="wb-brand-mark" aria-hidden="true">账</span>
     <span>大数据与会计综合实训<small>教学平台</small></span>
   </a>
-  <nav class="wb-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
+  <nav class="wb-main-nav" aria-label="主导航">
+    {% if student_task %}<a href="{% url 'dashboard' %}">我的任务</a>
+    {% else %}{% include "teaching/teacher_nav_links.html" %}{% endif %}
+  </nav>
   <nav class="wb-page-nav" aria-label="报表导航">
     <h2>动态账套报表</h2>
     <a href="{{ balance_sheet_page }}"{% if report_kind == 'balance_sheet' %} aria-current="page"{% endif %}>资产负债表</a>
     <a href="{{ income_statement_page }}"{% if report_kind == 'income_statement' %} aria-current="page"{% endif %}>利润表</a>
-    <a href="{{ index_url }}">账套管理</a>
+    <a href="{{ index_url }}">{% if student_task %}返回实训任务{% else %}账套管理{% endif %}</a>
   </nav>
   <div class="wb-account">
     <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
@@ -32,8 +35,9 @@
     <h1>动态账套报表（K0）</h1>
   </div>
   <div class="au-actions">
-    <label class="rp-switch" for="rp-book">账套
+    <label class="rp-switch" for="rp-book"{% if student_task %} hidden{% endif %}>账套
       <select id="rp-book">
+        {% if student_task %}<option value="{{ index_url }}">{{ book.title }}</option>{% endif %}
         {% for option in book_options %}<option value="{{ option.url }}"{% if option.current %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
       </select>
     </label>

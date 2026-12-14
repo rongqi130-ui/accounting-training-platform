@@ -13,10 +13,105 @@
 <section>
   <h2>任务说明</h2>
   {{ assignment.instructions|linebreaks }}
+  {{ task.publication.case.instructions|linebreaks }}
   <p>{{ assignment.get_mode_display }} · {{ assignment.get_report_mode_display }}</p>
   <p>开放时间 {{ assignment.starts_at|date:"Y-m-d H:i" }} 至 {{ assignment.ends_at|date:"Y-m-d H:i" }}</p>
-  {% if teacher %}
-    <p>学生 {{ task.student }} · {{ assignment.get_scoring_scheme_display }} · 凭证 {{ assignment.voucher_weight }}% · 报表 {{ assignment.report_weight }}%</p>
+  <p>凭证 {{ assignment.voucher_weight }}% · 报表 {{ assignment.report_weight }}%</p>
+  {% if attempt_limit %}
+    <p>已提交 {{ submissions|length }} / {{ attempt_limit }} 次 · {{ assignment.get_score_policy_display }}</p>
+  {% else %}
+    <p>取最高有效成绩</p>
+  {% endif %}
+  <p>{% if teacher %}学生 {{ task.student }} · {% endif %}{% if book and task.status == "pending" %}实训中{% else %}{{ task.get_status_display }}{% endif %}</p>
+  {% if not teacher %}
+    <div class="actions">
+    {% if book %}
+      <a class="button" href="{% url 'student_ui:overview' book.pk %}">进入实训账套</a>
+      <a class="button" href="{% url 'student_ui:voucher-list' book.pk %}">记账凭证</a>
+      {% if assignment.report_mode == "independent" %}
+      <a class="button" href="{% url 'student_report_draft' task.pk %}">独立编表</a>
+      {% else %}
+      <a class="button" href="{% url 'student_ui:report-balance-sheet' book.pk %}">查看生成报表</a>
+      {% endif %}
+    {% elif writable %}
+      <form method="post" action="{% url 'student_start_task' task.pk %}">
+        {% csrf_token %}<button type="submit">开始实训</button>
+      </form>
+    {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% if not teacher %}
+<section>
+  <h2>业务清单</h2>
+  <p>{{ source.company.name }} · {{ source.company.period_start }} 至 {{ source.company.period_end }}</p>
+  <div class="scroll-table">
+  <table>
+    <thead><tr><th scope="col">业务编号</th><th scope="col">日期</th><th scope="col">业务说明</th><th scope="col">金额（元）</th></tr></thead>
+    <tbody>{% for row in source.transactions %}
+      <tr><td>{{ row.number }}</td><td>{{ row.date }}</td><td>{{ row.description }}</td><td>{{ row.amount }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  <h3>原始凭证</h3>
+  {% for document in documents %}
+  <details>
+    <summary>{{ document.kind_label }} · {{ document.fields.number }} · {{ document.fields.date }}</summary>
+    <dl>{% for label, value in document.display_fields %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+    {% if document.has_attachment %}<a href="{% url 'student_case_attachment' task.pk document.id %}">下载原始凭证附件</a>{% endif %}
+  </details>
+  {% empty %}<p class="meta">暂无原始凭证</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>提交历史</h2>
+  {% if visible_scores and effective and effective.score != None %}
+  <p>计入成绩 <strong>{{ effective.score }}</strong> 分 · 第 {{ effective.attempt }} 次提交</p>
+  {% endif %}
+  {% if submissions %}
+  <div class="scroll-table">
+  <table>
+    <thead><tr><th scope="col">提交</th><th scope="col">时间</th>
+      {% if visible_scores %}<th scope="col">凭证分</th><th scope="col">报表分</th><th scope="col">综合分</th>{% endif %}
+      <th scope="col">作答</th></tr></thead>
+    <tbody>{% for result in submissions %}
+    <tr>
+      <td>第 {{ result.attempt }} 次</td><td>{{ result.event.created_at|date:"Y-m-d H:i:s" }}</td>
+      {% if visible_scores %}
+      <td>{{ result.voucher_score|default_if_none:"待评定" }}</td>
+      <td>{% if assignment.report_weight %}{{ result.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %}</td>
+      <td>{{ result.score|default_if_none:"待评定" }}</td>
+      {% endif %}
+      {% if teacher %}<td><a href="{% url 'teacher_dynamic_submission' task.pk result.attempt %}">查看作答与扣分</a></td>
+      {% else %}<td><a href="{% url 'student_dynamic_submission' task.pk result.attempt %}">查看本次作答</a></td>{% endif %}
+    </tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% if not visible_scores %}<p>考核结束后显示成绩。</p>{% endif %}
+  {% else %}<p>暂无提交</p>{% endif %}
+  {% for event in return_events %}
+    <p>{{ event.created_at|date:"Y-m-d H:i:s" }} · 退回原因 {{ event.body }}</p>
+  {% endfor %}
+  {% if can_submit and not teacher %}
+    <form method="post" action="{% url 'student_submit_task' task.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="revision" value="{{ task.revision }}">
+      <input type="hidden" name="request_key" value="{{ request_key }}">
+      <p>请先处理未完成的凭证草稿，并确认已保存编表金额。未记账的业务按评分规则扣分。提交后本次记录锁定。</p>
+      <button type="submit">提交实训</button>
+    </form>
+  {% endif %}
+  {% if can_return %}
+    <form method="post" action="{% url 'teacher_return_dynamic_task' task.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="revision" value="{{ task.revision }}">
+      <label for="return-reason">退回原因</label>
+      <textarea id="return-reason" name="reason" required maxlength="2000" rows="3"></textarea>
+      <div class="actions"><button type="submit">退回实训</button></div>
+    </form>
+  {% elif teacher and task.status == "submitted" %}
+    <p>任务截止或考核提交次数已用完，当前无法退回重做。</p>
   {% endif %}
 </section>
 {% endblock %}

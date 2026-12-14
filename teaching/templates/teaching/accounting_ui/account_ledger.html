@@ -6,8 +6,8 @@
      data-ledger-query="{{ ledger_query }}" data-editor-pattern="{{ editor_pattern }}"
      data-capacity-service='{"vouchers":"none","dimensions":["vouchers","entries"]}'{% endblock %}
 {% block toolbar_actions %}
-<a class="wb-button" id="au-back-general" href="{% url 'accounting_ui:general-ledger' book_id %}" hidden>返回总账</a>
-<a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
+<a class="wb-button" id="au-back-general" href="{{ general_ledger_page }}" hidden>返回总账</a>
+<a class="wb-button" href="{{ overview_url }}">返回账套概览</a>
 {% endblock %}
 {% block accounting_content %}
 <form id="au-ledger-form" class="au-panel au-summary au-ledger" novalidate>

@@ -6,12 +6,13 @@
      data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"
      data-voucher-pattern="{{ voucher_pattern }}" data-editor-new="{{ editor_new }}"
      data-editor-pattern="{{ editor_pattern }}" data-list-url="{{ list_url }}" data-overview-url="{{ overview_url }}"
+     {% if student_task %}data-student-editor="true" {% if not task_writable %}data-task-locked="true"{% endif %}{% endif %}
      data-voucher-id="{{ voucher_id|default:'' }}"
      data-capacity-service='{"vouchers":"detail","dimensions":["vouchers","entries","request","snapshot"],"note":"写操作不受账簿读取容量提示限制；写入成功后相关凭证统计与账簿观察值失效，需要时重新读取账套概览。"}'{% endblock %}
 {% block content_class %} au-content--editor{% endblock %}
 {% block toolbar_actions %}
 <span class="au-badge" id="au-vstatus" data-state="new">正在读取…</span>
-{% if voucher_id %}<a class="wb-button" id="au-back-ledger" href="{% url 'accounting_ui:account-ledger' book_id %}" hidden>返回明细账</a>{% endif %}
+{% if voucher_id %}<a class="wb-button" id="au-back-ledger" href="{{ account_ledger_page }}" hidden>返回明细账</a>{% endif %}
 <a class="wb-button" id="au-back" href="{{ list_url }}">返回凭证列表</a>
 {% endblock %}
 {% block accounting_content %}

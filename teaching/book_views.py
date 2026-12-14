@@ -217,11 +217,15 @@ def _detail_payload(book, context):
 
 
 @api.guarded_view(resource="book")
-def detail(request, book_id):
+def detail(request, book_id, *, student=False):
     api.check_method(request, api.METHODS_GET)
-    actor = api.check_identity(request)
+    actor = api.check_identity(request, student=student)
     api.check_query_guards(request, ())
-    book = _ready_books(actor).select_related("resource").filter(pk=book_id).first()
+    books = actor.books() if student else _ready_books(actor)
+    book = books.select_related("resource").filter(pk=book_id).first()
     if book is None:
         raise PermissionDenied
-    return _success(_detail_payload(book, _validated_context(book)))
+    payload = _detail_payload(book, _validated_context(book))
+    if student:
+        payload["title"] = book.source_version.title
+    return _success(payload)

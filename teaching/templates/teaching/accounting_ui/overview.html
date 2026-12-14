@@ -5,8 +5,9 @@
 {% block accounting_data %} data-detail="{{ book_detail }}" data-book-id="{{ book_id }}"
      data-capacity-service='{"vouchers":"detail","dimensions":["vouchers"]}'{% endblock %}
 {% block toolbar_actions %}
-<a class="wb-button wb-button--primary" href="{% url 'accounting_ui:voucher-list' book_id %}">凭证列表</a>
-<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>
+<a class="wb-button wb-button--primary" href="{{ list_url }}">凭证列表</a>
+{% if student_task %}<a class="wb-button" href="{{ task_url }}">返回任务</a>
+{% else %}<a class="wb-button" href="{% url 'accounting_ui:index' %}">返回账套管理</a>{% endif %}
 {% endblock %}
 {% block accounting_content %}
 {% include "teaching/accounting_ui/feedback.html" with initial="正在读取账套概览…" %}

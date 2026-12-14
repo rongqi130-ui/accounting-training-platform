@@ -13,6 +13,7 @@ def save_workbook(task_id, student, vouchers, revision, draft_version, submit):
     task = visible_tasks(student).select_for_update(of=("self",)).get(pk=task_id)
     if (
         task.student_id != student.pk
+        or getattr(task.publication, "dynamic_assignment", None)
         or not is_a01(task.publication.case)
         or task.status not in (Task.Status.PENDING, Task.Status.RETURNED)
     ):

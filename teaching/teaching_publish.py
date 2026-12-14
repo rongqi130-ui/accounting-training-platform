@@ -6,7 +6,6 @@ from uuid import uuid4
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F, Max
-from django.utils.timezone import now
 
 from . import dynamic_ledgers as ledgers
 from .accounting_books import (
@@ -25,6 +24,7 @@ from .reports.state import _consistent_read, build_report_state
 from .resource_forms import ResourceForm
 from .resource_views import editable_drafts
 from .services import create_classroom_tasks, retry_sqlite_write
+from .student_access import require_open, require_student
 
 
 def standard_rows(snapshot, answers):
@@ -206,8 +206,7 @@ def assign_case(actor, classroom, case, request_key, **settings):
 
 
 def assigned_task(actor, task_id):
-    if not actor.is_authenticated or not actor.is_active:
-        raise PermissionDenied
+    require_student(actor)
     return Task.objects.select_related("publication__dynamic_assignment", "publication__case").get(
         pk=task_id, student=actor, publication__dynamic_assignment__isnull=False,
         publication__case__teaching_release__isnull=False,
@@ -223,9 +222,7 @@ def initialize_student_book(actor, task_id):
         existing = AccountingBook.objects.filter(student_task=task).first()
         if existing is not None:
             return existing, False
-        assignment = task.publication.dynamic_assignment
-        if not assignment.starts_at <= now() < assignment.ends_at:
-            raise ValidationError("当前时间不在实训开放期间。")
+        require_open(task)
         case = task.publication.case
         book, created = AccountingBook.objects.get_or_create(
             student_task=task, defaults={"resource_id": case.resource_id, "created_by": actor,

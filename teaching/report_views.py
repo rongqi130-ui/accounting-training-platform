@@ -12,6 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .accounting_books import require_teacher
 from .dynamic_ledgers import MAX_GL_RESPONSE_BYTES
 from .ledger_api import MAX_QUERY_STRING_BYTES, from_validation_error
+from .student_access import StudentBookAccess
 from .reports.report_service import (
     BALANCE, CALCULATORS, INCOME, ReportStateChanged, read_reports, report_payload, state_payload,
     template_payload,
@@ -100,12 +101,18 @@ def _source_error(exc):
 
 
 @csrf_exempt  # There is no write method. Reject non-GET uniformly before any application work.
-def report_endpoint(request, action, book_id=None):
+def report_endpoint(request, action, book_id=None, *, student=False):
     if request.method != "GET":
         return _error("method_not_allowed", "method")
     if not request.user.is_authenticated:
         return _error("not_authenticated", "book" if book_id else "template")
     try:
+        actor = request.user
+        if student:
+            from .dynamic_training_views import automatic_book
+
+            automatic_book(request, book_id)
+            actor = StudentBookAccess(request.user)
         args = _parameters(request, action)
         if action == "template":
             require_teacher(request.user)
@@ -113,7 +120,7 @@ def report_endpoint(request, action, book_id=None):
         else:
             kind = args.get("report", action)
             kinds = (BALANCE, INCOME) if action == "state" else (kind,)
-            calculation = read_reports(request.user, book_id, kinds, args.get("state_digest"))
+            calculation = read_reports(actor, book_id, kinds, args.get("state_digest"))
             if action == "state":
                 payload = state_payload(calculation)
             elif action == "trace":

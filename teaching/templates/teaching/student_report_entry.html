@@ -1,0 +1,51 @@
+{% extends "teaching/base.html" %}
+{% block title %}独立编表 · {{ assignment.title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" id="report-back" href="{% url 'task' task.pk %}">← 返回任务</a>
+  <h1>独立编表</h1>
+  <p>{{ assignment.title }} · K0 · 单位为元</p>
+  {% if writable %}<p>填写金额，项目为零时填写 0。年度列的数据条件不足时，页面省略该列。</p>
+  {% else %}<p>当前任务只读。</p>{% endif %}
+</div>
+<form id="report-draft" data-revision="{{ task.revision }}" data-editable="{{ writable|yesno:'true,false' }}"
+      data-storage="dynamic-report.{{ user.pk }}.{{ task.pk }}">
+  {% csrf_token %}
+  {% if writable %}
+  <div class="actions">
+    <button type="submit">保存编表草稿</button>
+    <button id="report-refresh" type="button" hidden>重新载入已保存的版本</button>
+    <p role="status" id="report-save-status" aria-live="polite">编表草稿已加载</p>
+  </div>
+  {% endif %}
+  {% for report in reports %}
+  <section>
+    <h2>{{ report.label }}</h2>
+    <div class="scroll-table">
+    <table>
+      <thead><tr><th scope="col">项目</th>{% for col in report.columns %}<th scope="col">{{ col.label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in report.rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          {% for cell in row.cells %}
+          <td>
+          {% if writable %}
+            <input type="text" inputmode="decimal" maxlength="19" name="{{ cell.key }}" value="{{ cell.amount }}"
+                   aria-label="{{ row.label }} {{ cell.label }}">
+          {% else %}{{ cell.amount|default:"—" }}{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% endfor %}
+</form>
+{% if writable %}
+{{ amounts|json_script:"report-saved-amounts" }}
+<script>{% include "teaching/student_report_entry.js" %}</script>
+{% endif %}
+{% endblock %}

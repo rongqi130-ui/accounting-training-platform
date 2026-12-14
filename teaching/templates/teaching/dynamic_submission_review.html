@@ -1,0 +1,60 @@
+{% extends "teaching/base.html" %}
+{% block title %}提交审阅 · 第 {{ attempt }} 次{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <a class="back-link" href="{% url 'task' task.pk %}">← 返回任务与历史</a>
+  <h1>{{ task.student }} · 第 {{ attempt }} 次提交</h1>
+  <p class="meta">{{ case_version.title }} · 第 {{ case_version.version }} 版 · {{ submitted_at|date:"Y-m-d H:i:s" }}</p>
+</div>
+<section>
+  <h2>{% if student_view %}本次作答{% else %}成绩与评分依据{% endif %}</h2>
+  {% if scores %}<p>凭证 {{ scores.voucher_score|default_if_none:"待评定" }} ·
+     报表 {% if config.report_weight %}{{ scores.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %} ·
+     综合 {{ scores.score|default_if_none:"待评定" }}</p>
+  {% else %}<p>考核结束后显示成绩。</p>{% endif %}
+  <p>冻结权重为凭证 {{ config.voucher_weight }}% 和报表 {{ config.report_weight }}%。</p>
+  {% if not student_view %}
+  {% for reason in grading.reasons %}
+  <p>{% if reason.owner == "teacher" %}教师配置{% elif reason.owner == "student" %}学生作答{% else %}系统{% endif %} · {{ reason.message }}</p>
+  {% endfor %}
+  {% for dimension in grading.reports.dimensions %}
+  <p>{{ dimension.label }} · {{ dimension.passed }} / {{ dimension.total }} 个评分点 · 权重 {{ dimension.weight }}%</p>
+  {% endfor %}
+  {% for item in grading.reports.omitted %}<p>部分评定 · {{ item }} 未纳入计分</p>{% endfor %}
+  <h3>凭证扣分</h3>
+  {% for note in grading.voucher_diagnostics %}<p>{{ note }}</p>{% endfor %}
+  {% for detail in grading.vouchers.details %}{% if detail.reason %}<p>{{ detail.business }} · {{ detail.label }} · {{ detail.score }} / {{ detail.maximum }} · {{ detail.reason }}</p>{% endif %}{% endfor %}
+  <h3>报表扣分与不可取数项</h3>
+  {% for reason in grading.reports.reasons %}
+  <p>{{ reason.report }} {{ reason.column }} {{ reason.item }} · {{ reason.message }}
+     {% if reason.dimensions %} 涉及 {{ reason.dimensions|join:"、" }}{% endif %}</p>
+  {% endfor %}
+  {% endif %}
+</section>
+<section>
+  <h2>提交凭证</h2>
+  {% for voucher in vouchers %}
+  <details>
+    <summary>{{ voucher.number }} · {{ voucher.date }} · {{ voucher.memo }}</summary>
+    <table><thead><tr><th>科目</th><th>借方</th><th>贷方</th></tr></thead>
+      <tbody>{% for line in voucher.lines %}<tr><td>{{ line.account }}</td><td>{{ line.debit|default_if_none:"—" }}</td><td>{{ line.credit|default_if_none:"—" }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+  {% empty %}<p>本次没有记账凭证。</p>{% endfor %}
+</section>
+{% for report in reports %}
+<section>
+  <h2>{{ report.title }}</h2>
+  <div class="scroll-table">
+    <table>
+      <thead><tr><th>项目</th><th>期间列</th><th>{% if student_view and not config.report_weight %}系统生成金额{% else %}学生填写{% endif %}</th>
+        {% if not student_view %}<th>本人账套应有金额</th><th>冻结标准金额</th>{% endif %}</tr></thead>
+      <tbody>{% for row in report.rows %}
+      <tr><th scope="row">{{ row.label }}</th><td>{{ row.column }}</td><td>{{ row.submitted|default_if_none:"—" }}</td>
+          {% if not student_view %}<td>{{ row.expected|default_if_none:"—" }}</td><td>{{ row.standard|default_if_none:"—" }}</td>{% endif %}</tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

@@ -416,7 +416,8 @@ class ErrorMappingTests(_Base):
         statuses = {}
         for code, (status, _) in api.ERROR_STATUS.items():
             statuses.setdefault(code, status)
-        self.assertEqual(len(statuses), 24)
+        self.assertEqual(len(statuses), 25)
+        self.assertEqual(statuses['task_locked'], 409)
         self.assertNotIn("book_not_ready", statuses)
         # A forged status never changes the published one.
         for code, (status, _) in api.ERROR_STATUS.items():

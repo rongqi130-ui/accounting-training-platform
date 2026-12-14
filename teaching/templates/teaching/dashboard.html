@@ -82,12 +82,14 @@
         {% for task in publication.tasks.all|slice:":10" %}
         <tr>
           <th scope="row">
-            <a href="{% url 'task' task.id %}">{{ publication.case.title }}</a>
-            <span class="wb-note">{{ publication.case.code }} · {{ publication.case.get_mode_display }}</span>
+            {% with assignment=publication.dynamic_assignment %}
+            <a href="{% url 'task' task.id %}">{% if assignment %}{{ assignment.title }}{% else %}{{ publication.case.title }}{% endif %}</a>
+            <span class="wb-note">{{ publication.case.code }} · {% if assignment %}第 {{ publication.case.version }} 版{% else %}{{ publication.case.get_mode_display }}{% endif %}</span>
+            {% endwith %}
           </th>
           <td>{{ classroom.name }}</td>
           <td>{{ task.recipient }}</td>
-          <td><span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span></td>
+          <td><span class="wb-status wb-status--{{ task.status }}">{% if task.publication.dynamic_assignment and task.status == "pending" and task.student_book %}实训中{% else %}{{ task.get_status_display }}{% endif %}</span></td>
           <td class="wb-mono"><time datetime="{{ publication.created_at|date:'c' }}">{{ publication.created_at|date:"Y-m-d H:i" }}</time></td>
         </tr>
         {% endfor %}
@@ -153,18 +155,20 @@
         {% for task in tasks %}
         <tr>
           <th scope="row">
-            <a href="{% url 'task' task.id %}">{{ task.publication.case.title }}</a>
-            <span class="wb-note">{{ task.publication.case.code }} · {{ task.publication.case.get_mode_display }}</span>
+            {% with assignment=task.publication.dynamic_assignment %}
+            <a href="{% url 'task' task.id %}">{% if assignment %}{{ assignment.title }}{% else %}{{ task.publication.case.title }}{% endif %}</a>
+            <span class="wb-note">{{ task.publication.case.code }} · {% if assignment %}第 {{ task.publication.case.version }} 版{% else %}{{ task.publication.case.get_mode_display }}{% endif %}</span>
+            {% endwith %}
           </th>
           <td>{{ task.publication.classroom }}</td>
           <td>{{ task.recipient }}</td>
           <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}
               <span class="wb-status wb-status--{{ task.finance_exercise.stage }}">{{ task.finance_exercise.get_stage_display }}</span>
               {% else %}
-              <span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span>
+              <span class="wb-status wb-status--{{ task.status }}">{% if task.publication.dynamic_assignment and task.status == "pending" and task.student_book %}实训中{% else %}{{ task.get_status_display }}{% endif %}</span>
               {% endif %}</td>
           <td class="wb-mono"><time datetime="{{ task.publication.created_at|date:'c' }}">{{ task.publication.created_at|date:"Y-m-d H:i" }}</time></td>
-          <td><a class="wb-row-action" href="{% url 'task' task.id %}">{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{% if task.finance_exercise.stage == "ready" %}开始实训{% else %}继续实训{% endif %}{% elif task.status == "pending" %}开始实训{% elif task.status == "returned" %}继续实训{% elif task.status == "submitted" %}查看详情{% else %}查看结果{% endif %}</a></td>
+          <td><a class="wb-row-action" href="{% url 'task' task.id %}">{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{% if task.finance_exercise.stage == "ready" %}开始实训{% else %}继续实训{% endif %}{% elif task.status == "pending" %}{% if task.publication.dynamic_assignment and task.student_book %}继续实训{% else %}开始实训{% endif %}{% elif task.status == "returned" %}继续实训{% elif task.status == "submitted" %}查看详情{% else %}查看结果{% endif %}</a></td>
         </tr>
         {% endfor %}
       </tbody>

@@ -14,7 +14,15 @@ from .models import CaseContent, CaseResource
 from .resource_views import resource_teacher
 
 
+def _book_navigation(book_id, namespace="accounting_ui"):
+    routes = {"overview_url": "overview", "list_url": "voucher-list", "editor_new": "voucher-new",
+              "account_ledger_page": "account-ledger", "general_ledger_page": "general-ledger",
+              "trial_balance_page": "trial-balance", "report_page": "report-balance-sheet"}
+    return {field: reverse(f"{namespace}:{name}", args=[book_id]) for field, name in routes.items()}
+
+
 def _workspace(request, page, **context):
+    navigation = _book_navigation(context["book_id"]) if context.get("book_id") else {}
     return render(request, f"teaching/accounting_ui/{page}.html", {
         "accounting_page": page,
         "book_collection": reverse("books:collection"),
@@ -22,6 +30,7 @@ def _workspace(request, page, **context):
         "initialize_pattern": reverse("accounting_ui:initialize", args=[0]),
         "resource_pattern": reverse("resources:detail", args=[0]),
         "actor_scope": salted_hmac("accounting-ui-tab", str(request.user.pk)).hexdigest(),
+        **navigation,
         **context,
     })
 
@@ -60,17 +69,17 @@ def book_ledger(request, book_id, kind):
     )
 
 
-def _voucher_links(book_id):
+def _voucher_links(book_id, api_namespace="books", ui_namespace="accounting_ui"):
     return {
         "book_id": str(book_id),
-        "book_detail": reverse("books:detail", args=[book_id]),
-        "voucher_collection": reverse("books:vouchers", args=[book_id]),
-        "voucher_context": reverse("books:context", args=[book_id]),
-        "voucher_pattern": reverse("books:voucher-detail", args=[book_id, UUID(int=0)]),
-        "editor_new": reverse("accounting_ui:voucher-new", args=[book_id]),
-        "editor_pattern": reverse("accounting_ui:voucher-edit", args=[book_id, UUID(int=0)]),
-        "list_url": reverse("accounting_ui:voucher-list", args=[book_id]),
-        "overview_url": reverse("accounting_ui:overview", args=[book_id]),
+        "book_detail": reverse(f"{api_namespace}:detail", args=[book_id]),
+        "voucher_collection": reverse(f"{api_namespace}:vouchers", args=[book_id]),
+        "voucher_context": reverse(f"{api_namespace}:context", args=[book_id]),
+        "voucher_pattern": reverse(f"{api_namespace}:voucher-detail", args=[book_id, UUID(int=0)]),
+        "editor_new": reverse(f"{ui_namespace}:voucher-new", args=[book_id]),
+        "editor_pattern": reverse(f"{ui_namespace}:voucher-edit", args=[book_id, UUID(int=0)]),
+        "list_url": reverse(f"{ui_namespace}:voucher-list", args=[book_id]),
+        "overview_url": reverse(f"{ui_namespace}:overview", args=[book_id]),
     }
 
 

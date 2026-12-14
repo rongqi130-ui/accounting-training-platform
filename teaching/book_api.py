@@ -100,6 +100,7 @@ ERROR_STATUS = {
     "snapshot_capacity_exceeded": (422, "snapshot_capacity_exceeded"),
     "book_busy": (503, "book_busy"),
     "voucher_busy": (503, "voucher_busy"),
+    "task_locked": (409, "task_locked"),
     "internal_error": (500, "internal_error"),
 }
 
@@ -127,6 +128,7 @@ MESSAGES = {
     "snapshot_capacity_exceeded": "账套内容超出可读取容量，请缩小账套后重试。",
     "book_busy": "账套暂时繁忙，请稍后重试。",
     "voucher_busy": "账套暂时繁忙，请重试保存。",
+    "task_locked": "实训任务已锁定或不在开放期间。",
     "internal_error": "服务器内部错误，请稍后重试。",
 }
 
@@ -497,7 +499,7 @@ def project_voucher_detail(current):
     return projected
 
 
-def recover_voucher_conflict(request, *, book_id, voucher_id, load_authorized_conflict):
+def recover_voucher_conflict(request, *, book_id, voucher_id, load_authorized_conflict, identity=None):
     """Call a trusted W4/W5 adapter with the authenticated actor and route IDs.
 
     The callback owns object authorization and the transaction boundary. It must
@@ -505,7 +507,7 @@ def recover_voucher_conflict(request, *, book_id, voucher_id, load_authorized_co
     with kind revision or locked and both resource IDs in the snapshot. The route must supply a server-side
     callback, never an exception attribute or a callable supplied by the client.
     """
-    actor = check_identity(request)
+    actor = (identity or check_identity)(request)
     book_id = _uuid_text(book_id, allow_native=True)
     voucher_id = _uuid_text(voucher_id, allow_native=True)
     if book_id is None or voucher_id is None:
@@ -557,7 +559,7 @@ def check_method(request, allowed):
 # ---------------------------------------------------------------- identity
 
 
-def check_identity(request):
+def check_identity(request, *, student=False):
     """401 for no usable identity, 403 for a non-teacher.
 
     A deactivated user is treated as **no identity** (401), not as a forbidden
@@ -569,6 +571,11 @@ def check_identity(request):
         raise BookApiError(401, "not_authenticated")
     if not user.is_active:
         raise BookApiError(401, "not_authenticated")
+    if student:
+        from .student_access import StudentBookAccess, require_student
+
+        require_student(user)
+        return StudentBookAccess(user)
     if not is_teacher(user):
         raise BookApiError(403, "not_teacher")
     return user
@@ -942,7 +949,7 @@ def from_validation_error(exc):
         return BookApiError(409, "voucher_locked", field="status")
 
     fields = {}
-    stable_fields = {"voucher_conflict": "revision", "voucher_locked": "status",
+    stable_fields = {"voucher_conflict": "revision", "voucher_locked": "status", "task_locked": "status",
                      "voucher_discarded": "request_key"}
     for field, item in _iter_errors(exc):
         code = getattr(item, "code", None)

@@ -18,7 +18,7 @@ from .services import save_workbook
 @require_http_methods(["GET", "POST"])
 def edit(request, task_id):
     task = get_object_or_404(visible_tasks(request.user), pk=task_id, student=request.user)
-    if not is_a01(task.publication.case):
+    if getattr(task.publication, "dynamic_assignment", None) or not is_a01(task.publication.case):
         raise Http404
     if task.status not in (Task.Status.PENDING, Task.Status.RETURNED):
         return redirect("task", task_id=task_id)

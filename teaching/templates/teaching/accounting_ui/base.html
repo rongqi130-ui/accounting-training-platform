@@ -3,11 +3,25 @@
 {% block body_class %}teacher-workbench accounting-ui{% endblock %}
 {% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}{% block extra_styles %}{% endblock %}</style>{% endblock %}
 {% block site_header %}
-<aside class="wb-rail" aria-label="教师工作区">
+<aside class="wb-rail" aria-label="{% if student_task %}学生工作区{% else %}教师工作区{% endif %}">
   <a class="wb-brand" href="{% url 'dashboard' %}">
     <span class="wb-brand-mark" aria-hidden="true">账</span>
     <span>大数据与会计综合实训<small>教学平台</small></span>
   </a>
+  {% if student_task %}
+  <nav class="wb-main-nav" aria-label="主导航"><a href="{% url 'dashboard' %}">我的任务</a></nav>
+  <nav class="wb-page-nav" aria-label="实训导航">
+    <h2>{{ student_task.publication.dynamic_assignment.title }}</h2>
+    <a href="{{ task_url }}">任务说明与提交</a>
+    <a href="{{ overview_url }}">科目与期初余额</a>
+    <a href="{{ list_url }}">凭证列表</a>
+    {% if task_writable %}<a href="{{ editor_new }}">新建凭证</a>{% endif %}
+    <a href="{{ account_ledger_page }}">动态明细账</a>
+    <a href="{{ general_ledger_page }}">动态总账</a>
+    <a href="{{ trial_balance_page }}">试算平衡表</a>
+    <a href="{{ report_page }}">财务报表</a>
+  </nav>
+  {% else %}
   <nav class="wb-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
   <nav class="wb-page-nav" aria-label="账套导航">
     <h2>账套</h2>
@@ -30,6 +44,7 @@
     <a href="{% url 'accounting_ui:report-balance-sheet' book_id %}"{% if accounting_page == 'reports' %} aria-current="location"{% endif %}>财务报表</a>
     {% endif %}
   </nav>
+  {% endif %}
   <div class="wb-account">
     <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
     <span class="wb-account-name">{{ user.get_username }}</span>
@@ -46,7 +61,8 @@
      data-actor-scope="{{ actor_scope }}"{% block accounting_data %}{% endblock %}>
   <header class="au-toolbar">
     <div class="au-heading">
-      <a href="{% url 'accounting_ui:index' %}">动态会计工作台</a>
+      {% if student_task %}<a href="{{ task_url }}">学生动态实训</a>
+      {% else %}<a href="{% url 'accounting_ui:index' %}">动态会计工作台</a>{% endif %}
       <span aria-hidden="true">/</span>
       <h1>{% block accounting_title %}{% endblock %}</h1>
     </div>

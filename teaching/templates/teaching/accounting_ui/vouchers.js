@@ -351,6 +351,9 @@
     const editorPattern = root.dataset.editorPattern;
     const bookId = root.dataset.bookId;
     const initialId = root.dataset.voucherId || "";
+    const taskLocked = root.dataset.taskLocked === "true";
+    const autoSave = root.dataset.studentEditor === "true" && !taskLocked;
+    let autoTimer;
     // I7: the editor only publishes a whole-book voucher count; it never
     // derives one from the page it is editing.
     const capacity = window.AccountingCapacity
@@ -398,7 +401,7 @@
     const CREATE_KEY = CREATE_PREFIX + bookId;
     const updateKey = (id) => UPDATE_PREFIX + bookId + "." + id;
     const scopedKey = (key) => key + "." + actor;
-    const fieldsLocked = () => readonly || !ready || saving || Boolean(pending || conflict);
+    const fieldsLocked = () => taskLocked || readonly || !ready || saving || Boolean(pending || conflict);
     const documentPanel = window.VoucherDocuments.create({
       byId, contextUrl, fieldsLocked, getReferences: () => documentIds, changeReference,
     });
@@ -594,7 +597,8 @@
       const retry = byId("retry-save");
       const dirty = isDirty();
       let text;
-      if (saving) text = pending ? "正在确认上次保存结果…" : "正在保存…";
+      if (taskLocked) text = "本任务当前只读。";
+      else if (saving) text = pending ? "正在确认上次保存结果…" : "正在保存…";
       else if (pending) text = pending.message;
       // A blocked save keeps the specific server explanation visible instead of
       // collapsing it into the generic stop notice.
@@ -607,15 +611,15 @@
       node.textContent = text;
       node.dataset.state = saving ? "saving" : pending ? "pending"
         : blocked ? "conflict" : notice ? notice.kind : readonly ? "readonly" : dirty ? "dirty" : "clean";
-      save.hidden = readonly || editingReady;
+      save.hidden = taskLocked || readonly || editingReady;
       save.classList.toggle("wb-button--primary", !voucher);
-      save.disabled = readonly || saving || blocked || Boolean(pending) || !dirty || !ready;
+      save.disabled = taskLocked || readonly || saving || blocked || Boolean(pending) || !dirty || !ready;
       save.textContent = saving ? "正在保存…" : "保存草稿";
-      retry.hidden = !pending;
+      retry.hidden = taskLocked || !pending;
       retry.disabled = saving || blocked;
       retry.textContent = pending?.action ? "核对上次" + stateNames[pending.action] + "结果" :
         pending?.formal ? "确认上次正式写入结果" : "确认上次保存结果";
-      const available = ready && voucher && !saving && !pending && !blocked;
+      const available = !taskLocked && ready && voucher && !saving && !pending && !blocked;
       byId("submit-ready").hidden = !available || readonly;
       byId("submit-ready").textContent = editingReady ? "保存正式修改" : "提交正式凭证";
       byId("edit-ready").hidden = !available || !readonly;
@@ -629,7 +633,7 @@
       const locked = fieldsLocked();
       // The stylesheet keys the read-only presentation off this attribute, so the
       // remove/add affordances disappear for a ready voucher.
-      form.dataset.readonly = String(readonly);
+      form.dataset.readonly = String(taskLocked || readonly);
       numberInput.disabled = dateInput.disabled = businessSelect.disabled = memoInput.disabled = locked;
       documentPanel.sync();
       for (const row of readRows()) {
@@ -836,6 +840,7 @@
         if (!checked) documentIds = documentIds.filter((id) => id !== row.id);
         notice = null;
         refresh();
+        scheduleDraft();
       }
       documentPanel.sync();
     }
@@ -1012,7 +1017,7 @@
           setNotice("error", "凭证已在服务器上更新（修订冲突）。当前录入内容已保留，请返回凭证列表重新打开后再编辑。");
           return;
         }
-        if (error.code === "voucher_discarded" || error.code === "voucher_locked") {
+        if (["voucher_discarded", "voucher_locked", "task_locked"].includes(error.code)) {
           blocked = true;
           pending = null;
           drop(kind === "create" ? CREATE_KEY : updateKey(voucher.id));
@@ -1066,6 +1071,7 @@
           throw new Error("Invalid create receipt");
         }
         drop(CREATE_KEY);
+        if (autoSave) drop(bufferKey());
         pending = null;
         blocked = false;
         invalidateCapacity();
@@ -1103,6 +1109,7 @@
           throw new Error("Invalid update receipt");
         }
         drop(updateKey(voucher.id));
+        if (autoSave) drop(bufferKey());
         pending = null;
         invalidateCapacity();
         adopt(data.voucher);
@@ -1124,6 +1131,7 @@
     }
 
     function confirmOperation(title, message, run) {
+      clearTimeout(autoTimer);
       operation = run;
       byId("operation-title").textContent = title;
       byId("operation-text").textContent = message;
@@ -1133,7 +1141,10 @@
       byId("operation").showModal();
     }
 
-    byId("operation-cancel").onclick = () => byId("operation").close();
+    byId("operation-cancel").onclick = () => {
+      byId("operation").close();
+      scheduleDraft();
+    };
     byId("operation-confirm").onclick = () => {
       const run = operation;
       operation = null;
@@ -1240,6 +1251,7 @@
         }
         if (!validVersion(data?.voucher) || data.voucher.status !== "draft") throw new Error("Invalid reopen receipt");
         drop(updateKey(voucher.id));
+        if (autoSave) drop(bufferKey());
         pending = null;
         invalidateCapacity();
         adopt(data.voucher);
@@ -1361,6 +1373,7 @@
       drop(updateKey(voucher.id));
       conflict = null;
       blocked = false;
+      if (autoSave) drop(bufferKey());
       comparisonDialog.close();
       adopt(current);
       if (keep) {
@@ -1379,8 +1392,11 @@
     // The explicit button keeps its native keyboard activation. Form submission
     // (including implicit Enter from an input or IME) never writes a draft.
     form.addEventListener("submit", (event) => event.preventDefault());
-    byId("save").addEventListener("click", () => {
-      if (saving || blocked || readonly || editingReady || pending || !ready) return;
+    const bufferKey = () => "accounting-ui.student-buffer." + bookId + "." + (voucher?.id || "new");
+
+    function saveDraft() {
+      clearTimeout(autoTimer);
+      if (taskLocked || saving || blocked || readonly || editingReady || pending || !ready || !isDirty()) return;
       const { body, errors } = collectDraft();
       if (Object.keys(errors).length) {
         showErrors(errors);
@@ -1391,6 +1407,24 @@
       showErrors({});
       if (voucher) update(body);
       else create(body);
+    }
+
+    function scheduleDraft() {
+      if (!autoSave || taskLocked || !ready || saving || blocked || pending || readonly || editingReady) return;
+      clearTimeout(autoTimer);
+      if (!isDirty()) {
+        drop(bufferKey());
+        return;
+      }
+      store(bufferKey(), {actor, expected: voucher?.revision ?? null, local: workingCopy()});
+      autoTimer = setTimeout(saveDraft, 700);
+    }
+
+    byId("save").addEventListener("click", saveDraft);
+    form.addEventListener("input", scheduleDraft);
+    form.addEventListener("change", scheduleDraft);
+    form.addEventListener("click", event => {
+      if (event.target.closest("#au-add, .au-remove")) scheduleDraft();
     });
 
     byId("retry-save").addEventListener("click", () => {
@@ -1523,6 +1557,12 @@
         renderBusiness();
       }
 
+      if (taskLocked) {
+        feedback("");
+        setControls();
+        refresh();
+        return;
+      }
       if (!initialId) {
         const storedCreate = readStored(CREATE_KEY);
         if (isUuid(storedCreate?.key)) {
@@ -1531,6 +1571,17 @@
       } else if (isCount(storedUpdate?.expected) &&
           (!readonly || storedUpdate.formal === true || storedUpdate.action || storedUpdate.conflict)) {
         restoreUpdate(storedUpdate);
+      }
+      if (autoSave && !pending && !conflict) {
+        const buffered = readStored(bufferKey());
+        if (buffered?.local) {
+          showWorkingCopy(buffered.local);
+          if (voucher && (voucher.revision !== buffered.expected || readonly)) {
+            beginConflict(buffered, voucher);
+          } else {
+            scheduleDraft();
+          }
+        }
       }
       feedback("");
       setControls();

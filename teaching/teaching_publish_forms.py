@@ -23,6 +23,10 @@ class AssignmentForm(forms.Form):
     scoring_scheme = forms.ChoiceField(label="评分方案", choices=DynamicAssignment.ScoringScheme.choices)
     voucher_weight = forms.IntegerField(label="独立编表时凭证权重（%）", min_value=1, max_value=99, required=False)
     report_weight = forms.IntegerField(label="独立编表时报表权重（%）", min_value=1, max_value=99, required=False)
+    attempt_limit = forms.IntegerField(label="考核提交次数", min_value=1, max_value=100, required=False,
+                                       initial=1)
+    score_policy = forms.ChoiceField(label="考核成绩取值", choices=DynamicAssignment.ScorePolicy.choices,
+                                     required=False, initial=DynamicAssignment.ScorePolicy.LATEST)
     request_key = forms.UUIDField(widget=forms.HiddenInput)
 
     def __init__(self, actor, *args, **kwargs):
@@ -53,6 +57,11 @@ class AssignmentForm(forms.Form):
                 self.add_error("report_weight", "凭证与报表权重之和必须是 100%。")
             else:
                 data.update(voucher_weight=voucher, report_weight=report)
+        if data.get("mode") == DynamicAssignment.Mode.PRACTICE:
+            data.update(attempt_limit=0, score_policy=DynamicAssignment.ScorePolicy.HIGHEST)
+        else:
+            data.update(attempt_limit=data.get("attempt_limit") or 1,
+                        score_policy=data.get("score_policy") or DynamicAssignment.ScorePolicy.LATEST)
         return data
 
 

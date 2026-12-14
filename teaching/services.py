@@ -37,7 +37,7 @@ def visible_tasks(user):
     )
     return Task.objects.filter(
         Q(publication__classroom__teacher=user)
-        | (Q(student=user) & Exists(memberships))
+        | (Q(student=user) & (Exists(memberships) | Q(publication__dynamic_assignment__isnull=False)))
         | Exists(memberships.filter(team_id=OuterRef("team_id")))
     ).select_related("publication__classroom", "publication__case", "student", "team")
 
@@ -96,7 +96,9 @@ def create_classroom_tasks(publication, *, individual=False):
 
 @transaction.atomic
 def record_task_action(task_id, actor, action, body, revision):
-    task = visible_tasks(actor).select_for_update(of=("self",)).get(pk=task_id)
+    task = visible_tasks(actor).select_for_update(of=("self",)).get(
+        pk=task_id, publication__dynamic_assignment__isnull=True,
+    )
     teacher = task.publication.classroom.teacher_id == actor.pk
     status = Task.Status
     if revision != task.revision:

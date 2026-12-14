@@ -15,7 +15,7 @@
     <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}
         <span class="status status--{{ task.finance_exercise.stage }}">{{ task.finance_exercise.get_stage_display }}</span>
         {% else %}
-        <span class="status status--{{ task.status }}">{{ task.get_status_display }}</span>
+        <span class="status status--{{ task.status }}">{% if task.publication.dynamic_assignment and task.status == "pending" and task.student_book %}实训中{% else %}{{ task.get_status_display }}{% endif %}</span>
         {% endif %}</td>
   </tr>
   {% endfor %}

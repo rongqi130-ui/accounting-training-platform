@@ -19,6 +19,7 @@ from django.core.exceptions import PermissionDenied, SuspiciousOperation, Valida
 from django.http import HttpResponse
 
 from . import ledger_api as api
+from .student_access import StudentBookAccess
 
 
 # URL kind -> the ledger kind `ledger_api.ledger_response` expects.
@@ -47,7 +48,7 @@ def _service_failure(exc):
     return api.error_response(api.from_validation_error(exc))
 
 
-def ledger_view(request, book_id, kind):
+def ledger_view(request, book_id, kind, *, student=False):
     """Shared implementation behind the three named endpoint functions.
 
     `kind` is the URL kind (`account` / `general` / `trial_balance`); the
@@ -80,7 +81,7 @@ def ledger_view(request, book_id, kind):
 
     # 4. authorize; an unknown id and a foreign book are indistinguishable.
     try:
-        result = api.ledger_response(ledger_kind, user, book_id, raw_arguments)
+        result = api.ledger_response(ledger_kind, StudentBookAccess(user) if student else user, book_id, raw_arguments)
     except PermissionDenied:
         return _book_not_found()
     except ValidationError as exc:

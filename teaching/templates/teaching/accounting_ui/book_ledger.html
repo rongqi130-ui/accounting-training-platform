@@ -3,10 +3,10 @@
 {% block accounting_title %}{{ ledger_title }}{% endblock %}
 {% block extra_styles %}{% include "teaching/accounting_ui/book_ledger.css" %}{% endblock %}
 {% block accounting_data %} data-book-id="{{ book_id }}" data-ledger-kind="{{ ledger_kind }}"
-     data-ledger-query="{{ ledger_query }}" data-account-ledger="{% url 'accounting_ui:account-ledger' book_id %}"
+     data-ledger-query="{{ ledger_query }}" data-account-ledger="{{ account_ledger_page }}"
      data-capacity-service='{"vouchers":"query","dimensions":["vouchers","lines","accounts","depth","response"]}'{% endblock %}
 {% block toolbar_actions %}
-<a class="wb-button" href="{% url 'accounting_ui:overview' book_id %}">返回账套概览</a>
+<a class="wb-button" href="{{ overview_url }}">返回账套概览</a>
 {% endblock %}
 {% block accounting_content %}
 <form id="au-book-ledger-form" class="au-panel au-summary au-book-ledger-filters" novalidate>

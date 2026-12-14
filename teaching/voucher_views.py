@@ -23,6 +23,7 @@ from .case_design import (
     decimal_value, document_fields,
 )
 from .models import CaseDocumentAttachment, DynamicVoucher, DynamicVoucherLine
+from .student_access import StudentBookAccess
 
 
 _ATTACHMENT_TYPES = frozenset(spec[0] for spec in ATTACHMENT_FORMATS.values())
@@ -32,9 +33,9 @@ def _internal_error():
     return api.BookApiError(500, "internal_error")
 
 
-def _get_actor(request, parameters=(), *, allowed=api.METHODS_GET):
+def _get_actor(request, parameters=(), *, allowed=api.METHODS_GET, student=False):
     api.check_method(request, allowed)
-    actor = api.check_identity(request)
+    actor = api.check_identity(request, student=student)
     return actor, api.check_query_guards(request, parameters)
 
 
@@ -121,8 +122,8 @@ def _safe_filename(value):
 
 
 @api.guarded_view
-def context(request, book_id):
-    actor, _ = _get_actor(request)
+def context(request, book_id, *, student=False):
+    actor, _ = _get_actor(request, student=student)
     books = vouchers.ready_books(actor, book_id)
     book, recording, (businesses, documents) = _recording_context(books)
     attachments = vouchers.context_attachment_metadata(_scoped_attachments(books, recording.snapshot, documents))
@@ -178,8 +179,8 @@ def _check_ready_lines(header, lines):
 
 
 @api.guarded_view
-def collection(request, book_id):
-    actor, query = _get_actor(request, ("page", "page_size", "status", "number"), allowed=api.METHODS_GET_POST)
+def collection(request, book_id, *, student=False):
+    actor, query = _get_actor(request, ("page", "page_size", "status", "number"), allowed=api.METHODS_GET_POST, student=student)
     if request.method == "POST":
         return _create(request, actor, book_id)
     page, page_size = api.parse_pagination(query, "vouchers")
@@ -199,8 +200,8 @@ def collection(request, book_id):
 
 
 @api.guarded_view(resource="voucher")
-def detail(request, book_id, voucher_id):
-    actor, _ = _get_actor(request, allowed=api.METHODS_GET_PATCH)
+def detail(request, book_id, voucher_id, *, student=False):
+    actor, _ = _get_actor(request, allowed=api.METHODS_GET_PATCH, student=student)
     if request.method == "PATCH":
         return _update(request, actor, book_id, voucher_id)
     require_sqlite()
@@ -285,19 +286,20 @@ def _write_response(request, actor, book_id, voucher_id, outcome):
 
     return api.recover_voucher_conflict(
         request, book_id=book_id, voucher_id=voucher_id, load_authorized_conflict=load_authorized_conflict,
+        identity=lambda current: api.check_identity(current, student=isinstance(actor, StudentBookAccess)),
     )
 
 
-def _state_controls(request):
-    actor, _ = _get_actor(request, allowed=api.METHODS_POST)
+def _state_controls(request, *, student):
+    actor, _ = _get_actor(request, allowed=api.METHODS_POST, student=student)
     body = api.read_json_body(request)
     api.require_object_keys(body, {"expected_revision", "session_id"}, ("expected_revision",))
     return actor, api.expect_revision(body), api.expect_uuid(body, "session_id", required=False)
 
 
 @api.guarded_view(resource="voucher")
-def reopen(request, book_id, voucher_id):
-    actor, revision, session = _state_controls(request)
+def reopen(request, book_id, voucher_id, *, student=False):
+    actor, revision, session = _state_controls(request, student=student)
     outcome = vouchers.reopen_voucher_with_recovery(
         actor, book_id, voucher_id, revision, session_id=session,
         prepare=lambda result, already: _success({"voucher": _saved_voucher(result), "already_draft": already}),
@@ -306,8 +308,8 @@ def reopen(request, book_id, voucher_id):
 
 
 @api.guarded_view
-def discard(request, book_id, voucher_id):
-    actor, revision, session = _state_controls(request)
+def discard(request, book_id, voucher_id, *, student=False):
+    actor, revision, session = _state_controls(request, student=student)
     outcome = vouchers.discard_draft_with_recovery(
         actor, book_id, voucher_id, revision, session_id=session,
         prepare=lambda result: _success({**result, "id": str(result["id"])}),
@@ -316,8 +318,8 @@ def discard(request, book_id, voucher_id):
 
 
 @api.guarded_view(resource="attachment")
-def attachment(request, book_id, attachment_id):
-    actor, _ = _get_actor(request)
+def attachment(request, book_id, attachment_id, *, student=False):
+    actor, _ = _get_actor(request, student=student)
     books = vouchers.ready_books(actor, book_id)
     _, recording, (_, documents) = _recording_context(books)
     # SQLite evaluates these predicates in the statement returning the bytes.

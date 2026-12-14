@@ -12,9 +12,11 @@
 `platform_config/urls_reports_ui.py` 单独挂载，不进入正式 URLConf。
 """
 
+from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from .models import AccountingBook, CaseContent
@@ -74,7 +76,7 @@ def _company_of(book):
 def _book_options(request, current_id, kind):
     """教师本人已就绪账套，供页面顶部下拉切换。"""
     rows = (AccountingBook.objects
-            .filter(created_by=request.user, status=AccountingBook.Status.READY)
+            .filter(created_by=request.user, status=AccountingBook.Status.READY, student_task__isnull=True)
             .select_related("resource")
             .order_by("-created_at")[:50])
     options = []
@@ -97,7 +99,7 @@ def _sibling(kind):
 def _pick_book(request, book_id):
     """只允许访问本人账套；他人账套与不存在同样返回 404，不泄露存在性。"""
     book = (AccountingBook.objects
-            .filter(pk=book_id, created_by=request.user, status=AccountingBook.Status.READY)
+            .filter(pk=book_id, created_by=request.user, status=AccountingBook.Status.READY, student_task__isnull=True)
             .select_related("resource")
             .first())
     if book is None:
@@ -112,10 +114,14 @@ def _period_display(period):
     return f"{period['start']} 至 {period['end']}"
 
 
-def _render(request, book_id, kind):
-    book = _pick_book(request, book_id)
+def _render(request, book_id, kind, student_book=None):
+    book = student_book or _pick_book(request, book_id)
+    student = student_book is not None
+    api_namespace = "student_api" if student else "reports"
+    ui_namespace = "student_ui" if student else "accounting_ui"
+    title = book.source_version.title if student else (book.resource.title if book.resource_id else str(book.pk))
     period = _read_period(book)
-    report_api = reverse("reports:state", args=[book_id])
+    report_api = reverse(f"{api_namespace}:state", args=[book_id])
     return render(request, "teaching/reports_ui/report.html", {
         "accounting_page": "reports",
         "report_kind": kind,
@@ -124,26 +130,27 @@ def _render(request, book_id, kind):
         "book": {
             "id": str(book.pk),
             "company": _company_of(book),
-            "title": book.resource.title if book.resource_id else str(book.pk),
+            "title": title,
             "book_status": book.status,
             "period": period or {"start": None, "end": None},
             "period_text": _period_display(period),
             "period_available": period is not None,
         },
-        "book_options": _book_options(request, book.pk, kind),
+        "book_options": [] if student else _book_options(request, book.pk, kind),
+        "student_task": book.student_task if student else None,
         "mock_note": "",
         "display_only": "0",
         # 正式后端地址：state / 两表 / 追溯全部走 `reports:` 命名空间。
         "state_url": report_api,
-        "report_url": reverse(f"reports:{'balance-sheet' if kind == BALANCE else 'income-statement'}",
+        "report_url": reverse(f"{api_namespace}:{'balance-sheet' if kind == BALANCE else 'income-statement'}",
                               args=[book_id]),
         "sibling_url": reverse(
-            f"reports:{'balance-sheet' if _sibling(kind) == BALANCE else 'income-statement'}",
+            f"{api_namespace}:{'balance-sheet' if _sibling(kind) == BALANCE else 'income-statement'}",
             args=[book_id]),
-        "trace_url": reverse("reports:trace", args=[book_id]),
-        "balance_sheet_page": reverse("accounting_ui:report-balance-sheet", args=[book_id]),
-        "income_statement_page": reverse("accounting_ui:report-income-statement", args=[book_id]),
-        "index_url": reverse("accounting_ui:index"),
+        "trace_url": reverse(f"{api_namespace}:trace", args=[book_id]),
+        "balance_sheet_page": reverse(f"{ui_namespace}:report-balance-sheet", args=[book_id]),
+        "income_statement_page": reverse(f"{ui_namespace}:report-income-statement", args=[book_id]),
+        "index_url": reverse("task", args=[book.student_task_id]) if student else reverse("accounting_ui:index"),
     })
 
 
@@ -157,3 +164,12 @@ def balance_sheet(request, book_id):
 @require_GET
 def income_statement(request, book_id):
     return _render(request, book_id, INCOME)
+
+
+@login_required
+@never_cache
+@require_GET
+def student_report(request, book_id, kind):
+    from .dynamic_training_views import automatic_book
+
+    return _render(request, book_id, kind, student_book=automatic_book(request, book_id))

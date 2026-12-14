@@ -1,0 +1,8 @@
+# Verified with CPython 3.12.14 and SQLite 3.53.1.
+Django==5.2.20
+Pillow==12.3.0
+pypdf==7.3.0
+asgiref==3.13.0
+sqlparse==0.6.1
+tzdata==2026.6
+waitress==3.0.2

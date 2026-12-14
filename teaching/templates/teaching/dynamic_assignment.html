@@ -1,21 +1,32 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}布置动态实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'dashboard' %}">← 返回教学工作台</a>
-  <h1>布置动态实训</h1>
-</div>
-<section>
-  <p>按当前班级名单为每名学生布置个人任务。独立编表权重留空时，凭证占 60%，报表占 40%。</p>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<span aria-current="page">布置动态实训</span>
+{% endblock %}
+{% block page_title %}布置动态实训{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'dashboard' %}">返回教学工作台</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#assign-form">任务设置</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section id="assign-form" aria-labelledby="assign-form-heading">
+  <div class="wb-section-heading"><h2 id="assign-form-heading">任务设置</h2></div>
+  <p class="wb-note">按当前班级名单为每名学生布置个人任务。独立编表权重留空时，凭证占 60%，报表占 40%。</p>
   <form method="post">
     {% csrf_token %}{{ form.non_field_errors }}
     {{ form.request_key }}{{ form.request_key.errors }}
-    <div class="grid">
+    <div class="wbp-grid">
       {% for field in form.visible_fields %}
       <div class="form-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
       {% endfor %}
     </div>
-    <div class="actions"><button type="submit">布置任务</button></div>
+    <div class="wbp-actions"><button class="wb-button wb-button--primary" type="submit">布置任务</button></div>
   </form>
 </section>
 {% endblock %}

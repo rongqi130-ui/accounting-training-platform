@@ -1,0 +1,158 @@
+/*
+ * 统一工作台外壳的页面级样式。
+ * 只补充 dashboard.css 未覆盖的排版件（面包屑、面板网格、步骤条、诊断清单），
+ * 颜色、圆角、字号全部沿用 dashboard.css 的 --wb-* 令牌，不新建第二套设计体系。
+ */
+
+.workbench-page { background: var(--wb-canvas); }
+
+.wb-content {
+  min-width: 0;
+  padding: 12px 16px 24px;
+}
+
+/* 面包屑：位于工具栏标题上方，与资源中心、动态会计工作台同构。 */
+.wb-crumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.wb-crumb a { color: var(--wb-blue); text-decoration: none; }
+.wb-crumb a:hover { text-decoration: underline; }
+.wb-crumb span[aria-hidden="true"] { color: #9aa0ad; }
+.wb-crumb [aria-current="page"] { color: var(--wb-muted); }
+
+.wb-content > .page-heading { margin-bottom: 12px; }
+.wb-content > .page-heading h1 { font-size: 14px; font-weight: 600; }
+
+/* 面板：与 section 卡片同一视觉，但贴合 12px 栅格间距。 */
+.wb-content section,
+.wb-content .panel {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+}
+
+.wb-content .grid { gap: 12px; margin-bottom: 12px; }
+.wb-content .grid > section { margin-bottom: 0; height: 100%; }
+
+.wbp-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  margin-bottom: 12px;
+  align-items: start;
+}
+.wbp-grid > section { margin-bottom: 0; }
+
+.wbp-narrow { max-width: 32rem; }
+
+.wbp-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 案例编辑步骤条：与 wb-button 同高，当前步骤用主色。 */
+.wb-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 4px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+}
+.wb-steps a {
+  padding: 4px 10px;
+  border-radius: var(--wb-radius);
+  color: var(--wb-muted);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wb-steps a:hover { background: var(--wb-subtle); color: var(--wb-ink); }
+.wb-steps a[aria-current="step"] { background: var(--wb-blue); color: #fff; }
+
+/* 键值信息：案例详情、账套概览等。 */
+.wbp-facts {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+}
+.wbp-facts dt { color: var(--wb-muted); font-size: 12px; }
+.wbp-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* 说明与诊断。 */
+.wbp-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.wbp-note--info { border-color: #c7d7f0; background: #eff4fc; color: #1c3f6e; }
+.wbp-note--warn { border-color: #f0d9a8; background: #fef9ec; color: #78350f; }
+.wbp-note--error { border-color: #e6bdb7; background: #fdf1ef; color: #8b2a23; }
+
+.wbp-checks { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.wbp-checks li {
+  display: flex;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--wb-divider);
+  border-radius: var(--wb-radius);
+  background: var(--wb-paper);
+  font-size: 12px;
+}
+.wbp-checks .wbp-level {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: #eaecef;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.wbp-checks .wbp-level--blocking { background: #fdf1ef; color: #8b2a23; }
+.wbp-checks .wbp-level--degraded { background: #fef3c7; color: #78350f; }
+
+.wbp-list { margin: 0; padding: 0 0 0 18px; }
+.wbp-list li { margin-bottom: 6px; }
+
+/* 表格内嵌表单（分类启停、案例复制）保持行内对齐。 */
+.wb-table td form,
+.wb-content td form { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.wb-content .scroll-table { border-radius: var(--wb-radius); }
+.wb-content table { font-size: 12px; }
+
+.wb-content h2 { font-size: 14px; font-weight: 600; }
+.wb-content h3 { font-size: 13px; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .wb-content { padding: 10px 12px 20px; }
+  .wbp-facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .wbp-facts dt { margin-top: 6px; }
+  .wb-steps { overflow-x: auto; flex-wrap: nowrap; }
+
+  /* 移动端概览条改为单列堆叠，避免长数值把页面撑宽。 */
+  .wb-summary { grid-template-columns: minmax(0, 1fr); padding: 6px 12px; }
+  .wb-summary > div { padding: 4px 0; }
+  .wb-summary > div + div { border-left: 0; border-top: 1px solid var(--wb-divider); }
+  .wb-summary strong { white-space: normal; text-align: right; }
+
+  /* 宽表格在移动端横向滚动，避免挤压成不可读的多行文本。 */
+  .wb-content .scroll-table table { min-width: 34rem; }
+  .wb-content .scroll-table table.task-table { min-width: 40rem; }
+}

@@ -1,22 +1,36 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}案例分类 · 教学资源中心{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
-  <h1>案例分类</h1>
-</div>
-<section>
-  <h2>{% if category %}编辑分类{% else %}新建分类{% endif %}</h2>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<span aria-current="page">案例分类</span>
+{% endblock %}
+{% block page_title %}案例分类{% endblock %}
+{% block heading_meta %}<span class="wb-count">{{ categories|length }} 个分类</span>{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:index' %}">返回教学资源中心</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#category-form">{% if category %}编辑分类{% else %}新建分类{% endif %}</a>
+  <a href="#category-list">分类列表</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section class="wbp-narrow" id="category-form" aria-labelledby="category-form-heading">
+  <div class="wb-section-heading"><h2 id="category-form-heading">{% if category %}编辑分类{% else %}新建分类{% endif %}</h2></div>
   <form method="post">
     {% csrf_token %}{{ form.as_p }}
-    <div class="actions">
-      <button type="submit">保存分类</button>
-      {% if category %}<a href="{% url 'resources:categories' %}">取消编辑</a>{% endif %}
+    <div class="wbp-actions">
+      <button class="wb-button wb-button--primary" type="submit">保存分类</button>
+      {% if category %}<a class="wb-button" href="{% url 'resources:categories' %}">取消编辑</a>{% endif %}
     </div>
   </form>
 </section>
-<section>
-  <h2>可用分类与状态</h2>
+
+<section id="category-list" aria-labelledby="category-list-heading">
+  <div class="wb-section-heading"><h2 id="category-list-heading">可用分类与状态</h2></div>
   <div class="scroll-table" role="region" aria-label="案例分类列表" tabindex="0">
     <table>
       <thead><tr><th scope="col">分类名称</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
@@ -29,14 +43,14 @@
             {% if item.creator_id %}
             <form method="post" action="{% url 'resources:category_status' item.pk %}">
               {% csrf_token %}
-              <a href="{% url 'resources:category_edit' item.pk %}">编辑</a>
+              <a class="wb-row-action" href="{% url 'resources:category_edit' item.pk %}">编辑</a>
               {% if item.archived %}
-              <button class="secondary small" type="submit" name="status" value="activate">启用</button>
+              <button class="wb-button" type="submit" name="status" value="activate">启用</button>
               {% else %}
-              <button class="secondary small" type="submit" name="status" value="archive">停用</button>
+              <button class="wb-button" type="submit" name="status" value="archive">停用</button>
               {% endif %}
             </form>
-            {% endif %}
+            {% else %}<span class="meta">—</span>{% endif %}
           </td>
         </tr>
         {% endfor %}

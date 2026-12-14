@@ -1,54 +1,92 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}{{ task.publication.case.title }} · 会计实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  {% if teacher %}<a class="back-link" href="{% url 'classroom' task.publication.classroom_id %}">← 返回班级</a>
-  {% else %}<a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>{% endif %}
-  <h1>{{ task.publication.case.title }}</h1>
-  <p class="meta">{{ task.publication.case.code }} · {{ task.publication.classroom }} · {{ task.recipient }}</p>
-  <span class="status status--{{ task.status }}">{{ task.get_status_display }}</span>
-</div>
-<section>
-  <h2>案例要求</h2>
+{% block breadcrumb %}
+{% if teacher %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a><span aria-hidden="true">/</span>
+<span aria-current="page">{{ task.publication.case.code }} 实训任务</span>
+{% else %}
+<a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span>
+<span aria-current="page">{{ task.publication.case.code }} 实训任务</span>
+{% endif %}
+{% endblock %}
+{% block page_title %}{{ task.publication.case.title }}{% endblock %}
+{% block heading_meta %}
+<span class="wb-status wb-status--{{ task.status }}">{{ task.get_status_display }}</span>
+<span class="wb-count">{{ task.publication.case.code }} · {{ task.publication.classroom }} · {{ task.recipient }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+{% if teacher %}
+<a class="wb-button" href="{% url 'classroom' task.publication.classroom_id %}">返回班级</a>
+{% else %}
+<a class="wb-button" href="{% url 'dashboard' %}">返回工作台</a>
+{% endif %}
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#task-requirements">案例要求</a>
+  <a href="#task-history">作答与反馈</a>
+  {% if can_submit or can_review %}<a href="#task-action">{% if can_submit %}提交实训{% else %}教师评阅{% endif %}</a>{% endif %}
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section id="task-requirements" aria-labelledby="task-requirements-heading">
+  <div class="wb-section-heading"><h2 id="task-requirements-heading">案例要求</h2></div>
   {% if structured %}
     <p>根据三张模拟原始单据填制记账凭证。提交后查看总账、试算平衡表、简式利润表和资产负债表。</p>
-    {% if can_edit_vouchers %}<a class="button" href="{% url 'basic_accounting:edit' task.id %}">录入或修改凭证</a>{% endif %}
+    {% if can_edit_vouchers %}
+    <div class="wbp-actions">
+      <a class="wb-button wb-button--primary" href="{% url 'basic_accounting:edit' task.id %}">录入或修改凭证</a>
+    </div>
+    {% endif %}
   {% elif role_based %}
     {{ task.publication.case.instructions|linebreaks }}
-    <a class="button" href="{% url 'finance_roles:workbench' task.id %}">进入分岗工作台</a>
+    <div class="wbp-actions">
+      <a class="wb-button wb-button--primary" href="{% url 'finance_roles:workbench' task.id %}">进入分岗工作台</a>
+    </div>
   {% else %}
     {{ task.publication.case.instructions|linebreaks }}
   {% endif %}
 </section>
-<section>
-  <h2>作答与反馈记录</h2>
+
+<section id="task-history" aria-labelledby="task-history-heading">
+  <div class="wb-section-heading">
+    <h2 id="task-history-heading">作答与反馈记录</h2>
+    {% if events %}<span class="wb-count">{{ events|length }} 条记录</span>{% endif %}
+  </div>
   {% if events %}
     <ol class="history">
       {% for event in events %}
-        <li><span class="status status--{{ event.status }}">{{ event.get_status_display }}</span>
-        <span class="meta">{{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}</span>
-        {% if event.body %}{{ event.body|linebreaks }}{% endif %}
-        {% if event.voucher_submission %}
-          <a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a>
-        {% endif %}</li>
+        <li>
+          <span class="status status--{{ event.status }}">{{ event.get_status_display }}</span>
+          <span class="meta">{{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}</span>
+          {% if event.body %}{{ event.body|linebreaks }}{% endif %}
+          {% if event.voucher_submission %}
+            <p><a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a></p>
+          {% endif %}
+        </li>
       {% endfor %}
     </ol>
-  {% else %}<p class="empty">暂无记录</p>{% endif %}
+  {% else %}<p class="wb-empty">暂无记录。提交作答后，评阅结果会显示在这里。</p>{% endif %}
 </section>
+
 {% if can_submit or can_review %}
-<section>
-  <h2>{% if can_submit %}提交实训{% else %}教师评阅{% endif %}</h2>
+<section id="task-action" aria-labelledby="task-action-heading">
+  <div class="wb-section-heading"><h2 id="task-action-heading">{% if can_submit %}提交实训{% else %}教师评阅{% endif %}</h2></div>
   <form method="post">
     {% csrf_token %}
     {{ form.non_field_errors }}{{ form.revision.errors }}{{ form.revision }}
-    <div class="form-field"><label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
-    {{ form.body.errors }}{{ form.body }}</div>
-    <div class="actions">
+    <div class="form-field">
+      <label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
+      {{ form.body.errors }}{{ form.body }}
+    </div>
+    <div class="wbp-actions">
     {% if can_submit %}
-      <button type="submit" name="action" value="submit">提交作答</button>
+      <button class="wb-button wb-button--primary" type="submit" name="action" value="submit">提交作答</button>
     {% else %}
-      <button type="submit" name="action" value="approve">通过</button>
-      <button class="secondary" type="submit" name="action" value="return">退回修改</button>
+      <button class="wb-button wb-button--primary" type="submit" name="action" value="approve">通过</button>
+      <button class="wb-button" type="submit" name="action" value="return">退回修改</button>
     {% endif %}
     </div>
   </form>

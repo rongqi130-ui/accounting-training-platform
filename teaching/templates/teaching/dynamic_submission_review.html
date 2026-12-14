@@ -1,51 +1,105 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}提交审阅 · 第 {{ attempt }} 次{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'task' task.pk %}">← 返回任务与历史</a>
-  <h1>{{ task.student }} · 第 {{ attempt }} 次提交</h1>
-  <p class="meta">{{ case_version.title }} · 第 {{ case_version.version }} 版 · {{ submitted_at|date:"Y-m-d H:i:s" }}</p>
-</div>
-<section>
-  <h2>{% if student_view %}本次作答{% else %}成绩与评分依据{% endif %}</h2>
-  {% if scores %}<p>凭证 {{ scores.voucher_score|default_if_none:"待评定" }} ·
-     报表 {% if config.report_weight %}{{ scores.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %} ·
-     综合 {{ scores.score|default_if_none:"待评定" }}</p>
-  {% else %}<p>考核结束后显示成绩。</p>{% endif %}
-  <p>冻结权重为凭证 {{ config.voucher_weight }}% 和报表 {{ config.report_weight }}%。</p>
+{% block breadcrumb %}
+{% if student_view %}
+<a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'task' task.pk %}">实训任务</a><span aria-hidden="true">/</span>
+{% else %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a><span aria-hidden="true">/</span>
+<a href="{% url 'task' task.pk %}">实训任务</a><span aria-hidden="true">/</span>
+{% endif %}
+<span aria-current="page">第 {{ attempt }} 次提交</span>
+{% endblock %}
+{% block page_title %}{% if student_view %}本次作答{% else %}{{ task.student }} · 第 {{ attempt }} 次提交{% endif %}{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ case_version.title }} · 第 {{ case_version.version }} 版 · {{ submitted_at|date:"Y-m-d H:i:s" }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'task' task.pk %}">返回任务与历史</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#review-score">{% if student_view %}本次作答{% else %}成绩与评分依据{% endif %}</a>
+  <a href="#review-vouchers">提交凭证</a>
+  {% for report in reports %}<a href="#review-report-{{ forloop.counter }}">{{ report.title }}</a>{% endfor %}
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section id="review-score" aria-labelledby="review-score-heading">
+  <div class="wb-section-heading"><h2 id="review-score-heading">{% if student_view %}本次作答{% else %}成绩与评分依据{% endif %}</h2></div>
+  {% if scores %}
+  <div class="wb-summary" role="group" aria-label="成绩概览">
+    <div><span>凭证</span><strong>{{ scores.voucher_score|default_if_none:"待评定" }}</strong></div>
+    <div><span>报表</span><strong>{% if config.report_weight %}{{ scores.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %}</strong></div>
+    <div><span>综合</span><strong>{{ scores.score|default_if_none:"待评定" }}</strong></div>
+  </div>
+  {% else %}<p class="wb-note">考核结束后显示成绩。</p>{% endif %}
+  <p class="wb-note">冻结权重为凭证 {{ config.voucher_weight }}% 和报表 {{ config.report_weight }}%。</p>
   {% if not student_view %}
+  {% if grading.reasons %}
+  <h3>评分说明</h3>
+  <ul class="wbp-list">
   {% for reason in grading.reasons %}
-  <p>{% if reason.owner == "teacher" %}教师配置{% elif reason.owner == "student" %}学生作答{% else %}系统{% endif %} · {{ reason.message }}</p>
+    <li>{% if reason.owner == "teacher" %}教师配置{% elif reason.owner == "student" %}学生作答{% else %}系统{% endif %} · {{ reason.message }}</li>
   {% endfor %}
-  {% for dimension in grading.reports.dimensions %}
-  <p>{{ dimension.label }} · {{ dimension.passed }} / {{ dimension.total }} 个评分点 · 权重 {{ dimension.weight }}%</p>
-  {% endfor %}
-  {% for item in grading.reports.omitted %}<p>部分评定 · {{ item }} 未纳入计分</p>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if grading.reports.dimensions %}
+  <h3>报表维度</h3>
+  <div class="scroll-table" role="region" aria-label="报表评分维度" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">维度</th><th scope="col">得分点</th><th scope="col">权重</th></tr></thead>
+      <tbody>
+      {% for dimension in grading.reports.dimensions %}
+        <tr><td>{{ dimension.label }}</td><td>{{ dimension.passed }} / {{ dimension.total }}</td><td>{{ dimension.weight }}%</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% for item in grading.reports.omitted %}<p class="wb-note">部分评定 · {{ item }} 未纳入计分</p>{% endfor %}
+  {% if grading.voucher_diagnostics %}
   <h3>凭证扣分</h3>
-  {% for note in grading.voucher_diagnostics %}<p>{{ note }}</p>{% endfor %}
-  {% for detail in grading.vouchers.details %}{% if detail.reason %}<p>{{ detail.business }} · {{ detail.label }} · {{ detail.score }} / {{ detail.maximum }} · {{ detail.reason }}</p>{% endif %}{% endfor %}
+  <ul class="wbp-list">{% for note in grading.voucher_diagnostics %}<li>{{ note }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% for detail in grading.vouchers.details %}{% if detail.reason %}
+  <p class="wb-note wbp-note--warn">{{ detail.business }} · {{ detail.label }} · {{ detail.score }} / {{ detail.maximum }} · {{ detail.reason }}</p>
+  {% endif %}{% endfor %}
+  {% if grading.reports.reasons %}
   <h3>报表扣分与不可取数项</h3>
+  <ul class="wbp-list">
   {% for reason in grading.reports.reasons %}
-  <p>{{ reason.report }} {{ reason.column }} {{ reason.item }} · {{ reason.message }}
-     {% if reason.dimensions %} 涉及 {{ reason.dimensions|join:"、" }}{% endif %}</p>
+    <li>{{ reason.report }} {{ reason.column }} {{ reason.item }} · {{ reason.message }}{% if reason.dimensions %}（涉及 {{ reason.dimensions|join:"、" }}）{% endif %}</li>
   {% endfor %}
+  </ul>
+  {% endif %}
   {% endif %}
 </section>
-<section>
-  <h2>提交凭证</h2>
+
+<section id="review-vouchers" aria-labelledby="review-vouchers-heading">
+  <div class="wb-section-heading">
+    <h2 id="review-vouchers-heading">提交凭证</h2>
+    {% if vouchers %}<span class="wb-count">{{ vouchers|length }} 张凭证</span>{% endif %}
+  </div>
   {% for voucher in vouchers %}
   <details>
     <summary>{{ voucher.number }} · {{ voucher.date }} · {{ voucher.memo }}</summary>
-    <table><thead><tr><th>科目</th><th>借方</th><th>贷方</th></tr></thead>
+    <div class="scroll-table" role="region" aria-label="凭证 {{ voucher.number }} 分录" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">科目</th><th scope="col">借方</th><th scope="col">贷方</th></tr></thead>
       <tbody>{% for line in voucher.lines %}<tr><td>{{ line.account }}</td><td>{{ line.debit|default_if_none:"—" }}</td><td>{{ line.credit|default_if_none:"—" }}</td></tr>{% endfor %}</tbody>
     </table>
+    </div>
   </details>
-  {% empty %}<p>本次没有记账凭证。</p>{% endfor %}
+  {% empty %}<p class="wb-empty">本次没有记账凭证。</p>{% endfor %}
 </section>
+
 {% for report in reports %}
-<section>
-  <h2>{{ report.title }}</h2>
-  <div class="scroll-table">
+<section id="review-report-{{ forloop.counter }}" aria-labelledby="review-report-{{ forloop.counter }}-heading">
+  <div class="wb-section-heading"><h2 id="review-report-{{ forloop.counter }}-heading">{{ report.title }}</h2></div>
+  <div class="scroll-table" role="region" aria-label="{{ report.title }}" tabindex="0">
     <table>
       <thead><tr><th>项目</th><th>期间列</th><th>{% if student_view and not config.report_weight %}系统生成金额{% else %}学生填写{% endif %}</th>
         {% if not student_view %}<th>本人账套应有金额</th><th>冻结标准金额</th>{% endif %}</tr></thead>

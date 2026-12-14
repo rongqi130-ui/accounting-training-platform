@@ -1,23 +1,39 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}已发布 · {{ release.version.title }}{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:detail' release.resource_id %}">← 返回案例详情</a>
-  <h1>{{ release.version.title }}</h1>
-  <p class="meta">{{ release.version.code }} · 第 {{ release.version.version }} 版 · 冻结自草稿修订 {{ release.draft_revision }}</p>
-  <span class="status status--approved">已发布</span>
-</div>
-<section>
-  <h2>冻结版本</h2>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:detail' release.resource_id %}">{{ release.version.code }}</a><span aria-hidden="true">/</span>
+<span aria-current="page">第 {{ release.version.version }} 版</span>
+{% endblock %}
+{% block page_title %}{{ release.version.title }}{% endblock %}
+{% block heading_meta %}
+<span class="wb-status wb-status--approved">已发布</span>
+<span class="wb-count">{{ release.version.code }} · 第 {{ release.version.version }} 版 · 冻结自草稿修订 {{ release.draft_revision }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:detail' release.resource_id %}">返回案例详情</a>
+<a class="wb-button wb-button--primary" href="{% url 'assign_dynamic' %}?case={{ release.version_id }}">布置动态实训</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>{{ release.version.code }}</h2>
+  <a href="#version-summary">冻结版本</a>
+  <a href="#version-reports">K0 标准报表</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section id="version-summary" aria-labelledby="version-summary-heading">
+  <div class="wb-section-heading"><h2 id="version-summary-heading">冻结版本</h2></div>
   {{ release.version.instructions|linebreaks }}
-  <p>标准账簿试算平衡。资产负债表和利润表由 K0 引擎生成。</p>
-  <p><a class="button" href="{% url 'assign_dynamic' %}?case={{ release.version_id }}">布置动态实训</a></p>
+  <p class="wb-note">标准账簿试算平衡。资产负债表和利润表由 K0 引擎生成。</p>
 </section>
-<section>
-  <h2>K0 标准报表</h2>
+
+<section id="version-reports" aria-labelledby="version-reports-heading">
+  <div class="wb-section-heading"><h2 id="version-reports-heading">K0 标准报表</h2></div>
   <details>
     <summary>资产负债表</summary>
-    <div class="scroll-table">
+    <div class="scroll-table" role="region" aria-label="资产负债表" tabindex="0">
       <table>
         <thead><tr><th scope="col">项目</th><th scope="col">期末余额</th><th scope="col">年初余额</th></tr></thead>
         <tbody>{% for row in balance.items %}
@@ -28,7 +44,7 @@
   </details>
   <details>
     <summary>利润表</summary>
-    <div class="scroll-table">
+    <div class="scroll-table" role="region" aria-label="利润表" tabindex="0">
       <table>
         <thead><tr><th scope="col">项目</th><th scope="col">本期金额</th><th scope="col">本年累计金额</th></tr></thead>
         <tbody>{% for row in income.items %}

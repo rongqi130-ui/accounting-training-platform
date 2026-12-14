@@ -1,21 +1,42 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}{{ heading }} · 教学资源中心{% endblock %}
-{% block content %}
-<div class="page-heading">
-  {% if resource %}
-  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
-  {% else %}
-  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
-  {% endif %}
-  <h1>{{ heading }}</h1>
-</div>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+{% if resource %}<a href="{% url 'resources:detail' resource.pk %}">{{ resource.code }}</a><span aria-hidden="true">/</span>{% endif %}
+<span aria-current="page">{{ heading }}</span>
+{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block heading_meta %}
+{% if resource %}<span class="wb-count">{{ resource.code }} · 草稿修订 {{ resource.revision }}</span>{% endif %}
+{% endblock %}
+{% block toolbar_actions %}
+{% if resource %}
+<a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
+{% else %}
+<a class="wb-button" href="{% url 'resources:index' %}">返回教学资源中心</a>
+{% endif %}
+{% endblock %}
+{% block rail_page_nav %}
+{% if resource %}
+<nav class="wb-page-nav" aria-label="案例编辑步骤">
+  <h2>{{ resource.code }}</h2>
+  <a href="{% url 'resources:edit' resource.pk %}" aria-current="page">基本信息</a>
+  <a href="{% url 'resources:editor' resource.pk 'company' %}">会计内容</a>
+  <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
+  <a href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
+</nav>
+{% endif %}
+{% endblock %}
+{% block workbench_content %}
 {% if resource %}{% include "teaching/resources/editor_steps.html" with step="basic" %}{% endif %}
-<section>
+<section aria-labelledby="basic-form-heading">
+  <div class="wb-section-heading"><h2 id="basic-form-heading">案例基本信息</h2></div>
   <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
-    <div class="grid">
+    <div class="wbp-grid">
       {% for field in form.visible_fields %}
       <div class="form-field">
         {{ field.label_tag }}{{ field }}{{ field.errors }}
@@ -23,7 +44,7 @@
       </div>
       {% endfor %}
     </div>
-    <div class="actions"><button type="submit">保存草稿</button></div>
+    <div class="wbp-actions"><button class="wb-button wb-button--primary" type="submit">保存草稿</button></div>
   </form>
 </section>
 <script>{% include "teaching/resources/editor.js" %}</script>

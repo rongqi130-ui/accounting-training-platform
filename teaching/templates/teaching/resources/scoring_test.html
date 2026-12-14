@@ -1,27 +1,46 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}教师评分测试 · {{ resource.title }}{% endblock %}
-{% block page_styles %}<style>{% include "practice/grading_details.css" %}</style>{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:scoring' resource.pk %}">← 返回评分配置</a>
-  <h1>教师评分测试</h1>
-  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
-</div>
+{% block workbench_styles %}<style>{% include "practice/grading_details.css" %}</style>{% endblock %}
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:detail' resource.pk %}">{{ resource.code }}</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:scoring' resource.pk %}">评分配置</a><span aria-hidden="true">/</span>
+<span aria-current="page">评分测试</span>
+{% endblock %}
+{% block page_title %}教师评分测试{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:scoring' resource.pk %}">返回评分配置</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>{{ resource.code }}</h2>
+  <a href="#score-input">模拟学生分录</a>
+  {% if result %}<a href="#score-result">测试结果</a>{% endif %}
+</nav>
+{% endblock %}
+{% block workbench_content %}
 {% include "teaching/resources/editor_steps.html" %}
 {% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}
 {{ revision.revision.errors }}
 {% if input_issues %}
-<section>
-  <h2>评分前待处理</h2>
+<section aria-labelledby="score-issues-heading">
+  <div class="wb-section-heading"><h2 id="score-issues-heading">评分前待处理</h2></div>
   <ul class="errorlist">{% for issue in input_issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-  <a href="{% url 'resources:scoring' resource.pk %}">核对评分配置</a>
-  <a href="{% url 'resources:editor' resource.pk 'answers' %}">核对标准答案</a>
+  <div class="wbp-actions">
+    <a class="wb-button" href="{% url 'resources:scoring' resource.pk %}">核对评分配置</a>
+    <a class="wb-button" href="{% url 'resources:editor' resource.pk 'answers' %}">核对标准答案</a>
+  </div>
 </section>
 {% endif %}
-<section>
-  <h2>模拟学生分录</h2>
-  <p class="meta">采用已保存的配置和标准答案。每笔业务的输入行合成一笔分录供本次测试。本案例最多可提交 {{ line_limit }} 行。</p>
-  <p class="meta">金额原始输入最多 {{ mock_field_limit }} 个字符（含空格）。校验时先检查原始长度，再去掉首尾的空格和制表符，按非负十进制校验。整数最多 12 位，小数最多两位。</p>
+
+<section id="score-input" aria-labelledby="score-input-heading">
+  <div class="wb-section-heading"><h2 id="score-input-heading">模拟学生分录</h2></div>
+  <p class="wb-note">采用已保存的配置和标准答案。每笔业务的输入行合成一笔分录供本次测试。本案例最多可提交 {{ line_limit }} 行。</p>
+  <p class="wb-note">金额原始输入最多 {{ mock_field_limit }} 个字符（含空格）。校验时先检查原始长度，再去掉首尾的空格和制表符，按非负十进制校验。整数最多 12 位，小数最多两位。</p>
   <form method="post" action="#score-result" class="score-test-form" data-draft-form data-score-test
         data-line-limit="{{ line_limit }}" data-compact-threshold="{{ compact_threshold }}"
         data-compact-fields="{{ compact_fields }}">
@@ -31,17 +50,19 @@
       {% for line in lines %}{% include "teaching/resources/editor_entry_line.html" with line=line numbered=True line_number=forloop.counter %}{% endfor %}
     </div>
     <template data-empty-line>{% include "teaching/resources/editor_entry_line.html" with line=lines.empty_form numbered=True %}</template>
-    <div class="actions">
+    <div class="wbp-actions">
       <output data-line-count aria-live="polite">已添加 {{ lines.total_form_count }} / {{ line_limit }} 行</output>
-      <button type="button" class="secondary" data-add-line>添加分录行</button>
-      <button type="submit">计算测试得分</button>
+      <button class="wb-button" type="button" data-add-line>添加分录行</button>
+      <button class="wb-button wb-button--primary" type="submit">计算测试得分</button>
     </div>
   </form>
 </section>
+
 {% if result %}
-<section id="score-result">
-  <div class="section-heading"><h2>测试结果</h2>
-    <span class="status status--approved">{{ result.score }} / {{ result.maximum }} 分</span>
+<section id="score-result" aria-labelledby="score-result-heading">
+  <div class="wb-section-heading">
+    <h2 id="score-result-heading">测试结果</h2>
+    <span class="wb-status wb-status--approved">{{ result.score }} / {{ result.maximum }} 分</span>
   </div>
   <div class="scroll-table" role="region" aria-label="测试得分汇总" tabindex="0">
     <table>

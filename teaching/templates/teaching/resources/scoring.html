@@ -1,36 +1,53 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}评分配置 · {{ resource.title }}{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
-  <h1>评分配置</h1>
-  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
-</div>
-{% include "teaching/resources/editor_steps.html" %}
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:detail' resource.pk %}">{{ resource.code }}</a><span aria-hidden="true">/</span>
+<span aria-current="page">评分配置</span>
+{% endblock %}
+{% block page_title %}评分配置{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
+<a class="wb-button" href="{% url 'resources:scoring_test' resource.pk %}">测试评分</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>{{ resource.code }}</h2>
+  <a href="#scoring-global">案例总分与默认规则</a>
+  <a href="#scoring-business">业务分值与独立规则</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+{% include "teaching/resources/editor_steps.html" with step="scoring" %}
 {% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}
 {{ revision.revision.errors }}
 <form method="post" class="score-editor" data-draft-form{% if global_form.is_bound %} data-unsaved{% endif %}>
   {% csrf_token %}{{ revision.revision }}
-  <section>
-    <div class="section-heading">
-      <h2>案例总分与默认规则</h2>
-      <a href="{% url 'resources:scoring_test' resource.pk %}">测试评分</a>
+  <section id="scoring-global" aria-labelledby="scoring-global-heading">
+    <div class="wb-section-heading">
+      <h2 id="scoring-global-heading">案例总分与默认规则</h2>
+      <a class="wb-row-action" href="{% url 'resources:scoring_test' resource.pk %}">测试评分</a>
     </div>
-    <div class="grid score-default-fields">
+    <div class="wbp-grid score-default-fields">
       {% for field in global_form %}
       <div class="form-field" id="rule-{{ field.name }}">
         {{ field.label_tag }}{{ field }}{{ field.errors }}
       </div>
       {% endfor %}
     </div>
-    <p id="rule-weights" class="meta">
+    <p id="rule-weights" class="wb-note">
       默认权重合计 <output data-default-sum aria-live="polite"></output>
     </p>
   </section>
-  <section>
-    <div class="section-heading">
-      <h2>业务分值与独立规则</h2>
-      {% if rows %}<button class="secondary small" type="button" data-equal-points hidden>平均分配业务分值</button>{% endif %}
+
+  <section id="scoring-business" aria-labelledby="scoring-business-heading">
+    <div class="wb-section-heading">
+      <h2 id="scoring-business-heading">业务分值与独立规则</h2>
+      {% if rows %}<button class="wb-button" type="button" data-equal-points hidden>平均分配业务分值</button>{% endif %}
     </div>
     {% if rows %}
     <div class="scroll-table" role="region" aria-label="业务评分配置" tabindex="0">
@@ -57,22 +74,24 @@
         </tbody>
       </table>
     </div>
-    <p class="meta">业务满分合计 <output data-max-sum aria-live="polite"></output></p>
-    <p data-allocation-note role="status" hidden></p>
+    <p class="wb-note">业务满分合计 <output data-max-sum aria-live="polite"></output></p>
+    <p class="wb-note" data-allocation-note role="status" hidden></p>
     {% else %}
-    <p class="empty">请先添加经济业务，再分配业务分值。</p>
-    <a href="{% url 'resources:editor' resource.pk 'businesses' %}">编辑经济业务</a>
+    <p class="wb-empty">请先添加经济业务，再分配业务分值。</p>
+    <div class="wbp-actions">
+      <a class="wb-button" href="{% url 'resources:editor' resource.pk 'businesses' %}">编辑经济业务</a>
+    </div>
     {% endif %}
     {% if issues %}
     <ul class="errorlist" aria-label="待修正的评分配置">
       {% for location, issue in issues %}<li><a href="#rule-{{ location }}">{{ issue }}</a></li>{% endfor %}
     </ul>
     {% elif not problem %}
-    <p class="status status--approved">已保存或默认配置通过校验</p>
+    <p class="wbp-note wbp-note--info">已保存或默认配置通过校验。</p>
     {% endif %}
-    <div class="actions">
-      <button type="submit" name="action" value="save">保存评分草稿</button>
-      <button type="submit" name="action" value="reset" class="secondary" formnovalidate
+    <div class="wbp-actions">
+      <button class="wb-button wb-button--primary" type="submit" name="action" value="save">保存评分草稿</button>
+      <button class="wb-button" type="submit" name="action" value="reset" formnovalidate
               data-confirm="用默认权重和平均业务分值替换当前配置并保存？">恢复默认并保存</button>
     </div>
   </section>

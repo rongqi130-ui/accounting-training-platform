@@ -1,10 +1,28 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}A01 账簿与报表 · 会计实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'task' task.id %}">← 返回作答与反馈记录</a>
-  <h1>A01 账簿与报表</h1>
-  <p class="meta">{{ entry.event.actor }} · 提交于 {{ entry.event.created_at|date:"Y-m-d H:i" }} · 金额单位：元</p>
-</div>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a><span aria-hidden="true">/</span>
+<a href="{% url 'task' task.id %}">实训任务</a><span aria-hidden="true">/</span>
+<span aria-current="page">账簿与报表</span>
+{% endblock %}
+{% block page_title %}A01 账簿与报表{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ entry.event.actor }} · 提交于 {{ entry.event.created_at|date:"Y-m-d H:i" }} · 金额单位：元</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'task' task.id %}">返回作答与反馈记录</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>A01 账簿与报表</h2>
+  <a href="#vouchers">凭证</a>
+  <a href="#ledger">总账</a>
+  <a href="#trial">试算平衡表</a>
+  <a href="#income">简式利润表</a>
+  <a href="#balance">简式资产负债表</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
 {% include "basic_accounting/report_content.html" %}
 {% endblock %}

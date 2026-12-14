@@ -1,13 +1,30 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}创建班级 · 会计实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>
-  <h1>创建班级</h1>
-</div>
-<form class="panel narrow" method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">创建班级</button>
-</form>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<span aria-current="page">创建班级</span>
+{% endblock %}
+{% block page_title %}创建班级{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'dashboard' %}">返回工作台</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#classroom-form">班级信息</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section class="panel wbp-narrow" id="classroom-form" aria-labelledby="classroom-form-heading">
+  <div class="wb-section-heading"><h2 id="classroom-form-heading">班级信息</h2></div>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="wbp-actions">
+      <button class="wb-button wb-button--primary" type="submit">创建班级</button>
+      <a class="wb-button" href="{% url 'dashboard' %}">取消</a>
+    </div>
+  </form>
+  <p class="wb-note">创建后可在班级详情页添加学生、划分小组并发布案例。</p>
+</section>
 {% endblock %}

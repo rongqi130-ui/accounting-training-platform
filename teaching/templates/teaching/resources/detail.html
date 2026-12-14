@@ -1,29 +1,48 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}{{ resource.title }} · 教学资源中心{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:index' %}">← 返回教学资源中心</a>
-  <h1>{{ resource.title }}</h1>
-  <span class="status{% if resource.status == 'builtin' %} status--approved{% endif %}">{{ resource.get_status_display }}</span>
-</div>
-{% if resource.creator_id == user.pk and resource.status == 'draft' %}
-<p><a class="button" href="{% url 'accounting_ui:initialize' resource.pk %}">以此案例初始化账套</a></p>
-{% endif %}
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<span aria-current="page">{{ resource.code }}</span>
+{% endblock %}
+{% block page_title %}{{ resource.title }}{% endblock %}
+{% block heading_meta %}
+<span class="wb-status{% if resource.status == 'builtin' %} wb-status--approved{% endif %}">{{ resource.get_status_display }}</span>
+<span class="wb-count">{{ resource.code }} · {{ resource.get_mode_display }}{% if resource.category %} · {{ resource.category }}{% endif %}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:index' %}">返回资源中心</a>
 {% if can_edit %}
-<nav class="jump-nav" aria-label="案例操作">
-  <a class="button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
-  <a href="{% url 'resources:editor' resource.pk 'company' %}">编辑会计内容</a>
-  <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
-  <a href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
-  <form method="post" action="{% url 'resources:copy' resource.pk %}">
-    {% csrf_token %}<button class="secondary" type="submit">复制为新草稿</button>
-  </form>
-</nav>
+<a class="wb-button" href="{% url 'resources:edit' resource.pk %}">编辑案例</a>
+<a class="wb-button" href="{% url 'resources:editor' resource.pk 'company' %}">编辑会计内容</a>
+<a class="wb-button wb-button--primary" href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
 {% endif %}
-<div class="grid">
-  <section>
-    <h2>基本信息</h2>
-    <dl>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>{{ resource.code }}</h2>
+  <a href="#case-basic">基本信息</a>
+  <a href="#case-content">案例简介</a>
+  {% if versions %}<a href="#case-versions">实训版本</a>{% endif %}
+  {% if can_edit %}<a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>{% endif %}
+</nav>
+{% endblock %}
+{% block workbench_content %}
+{% if can_edit %}
+<div class="wbp-actions">
+  <form method="post" action="{% url 'resources:copy' resource.pk %}">
+    {% csrf_token %}<button class="wb-button" type="submit">复制为新草稿</button>
+  </form>
+</div>
+{% endif %}
+{% if resource.creator_id == user.pk and resource.status == 'draft' %}
+<p class="wbp-note wbp-note--info">该草稿可以初始化教师账套：<a href="{% url 'accounting_ui:initialize' resource.pk %}">以此案例初始化账套</a>。</p>
+{% endif %}
+
+<div class="wbp-grid">
+  <section id="case-basic" aria-labelledby="case-basic-heading">
+    <div class="wb-section-heading"><h2 id="case-basic-heading">基本信息</h2></div>
+    <dl class="wbp-facts">
       <dt>案例编号</dt><dd>{{ resource.code }}</dd>
       <dt>分类</dt><dd>{{ resource.category|default:"未分类" }}</dd>
       <dt>实训类型</dt><dd>{{ resource.get_mode_display }}</dd>
@@ -34,33 +53,47 @@
       <dd>{{ resource.created_at|date:"Y-m-d H:i" }}</dd>
     </dl>
   </section>
-  <section>
-    <h2>案例简介</h2>
+  <section id="case-content" aria-labelledby="case-content-heading">
+    <div class="wb-section-heading"><h2 id="case-content-heading">案例简介</h2></div>
     {{ resource.description|default:"暂无简介。"|linebreaks }}
-    <h2>实训目标</h2>
+    <h3>实训目标</h3>
     {{ resource.objectives|default:"暂无实训目标。"|linebreaks }}
   </section>
 </div>
+
 {% if versions %}
-<section>
-  <h2>实训版本</h2>
-  <ul>{% for version in versions %}
-    <li id="case-version-{{ version.pk }}">
-      {% if version.teaching_release %}
-        <a href="{% url 'resources:released_version' resource.pk version.pk %}">{{ version.code }} · 第 {{ version.version }} 版</a>
-      {% else %}{{ version.code }} · 第 {{ version.version }} 版{% endif %}
-    </li>
-  {% endfor %}</ul>
-  <p>我的班级已发布 {{ publication_count }} 批，生成 {{ task_count }} 项任务。</p>
+<section id="case-versions" aria-labelledby="case-versions-heading">
+  <div class="wb-section-heading">
+    <h2 id="case-versions-heading">实训版本</h2>
+    <span class="wb-count">{{ versions|length }} 个版本</span>
+  </div>
+  <div class="scroll-table" role="region" aria-label="实训版本" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">版本</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+      {% for version in versions %}
+        <tr id="case-version-{{ version.pk }}">
+          <th scope="row">{{ version.code }} · 第 {{ version.version }} 版</th>
+          <td>{% if version.teaching_release %}<a class="wb-row-action" href="{% url 'resources:released_version' resource.pk version.pk %}">查看已发布版本</a>{% else %}<span class="meta">草稿版本</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="wb-note">我的班级已发布 {{ publication_count }} 批，生成 {{ task_count }} 项任务。</p>
 </section>
 {% endif %}
+
 {% if can_edit %}
-<details>
-  <summary>归档案例</summary>
-  <p>归档后可在资源中心查看该案例。</p>
-  <form method="post" action="{% url 'resources:archive' resource.pk %}">
-    {% csrf_token %}<button class="secondary" type="submit">确认归档</button>
-  </form>
-</details>
+<section aria-labelledby="case-archive-heading">
+  <div class="wb-section-heading"><h2 id="case-archive-heading">归档案例</h2></div>
+  <details>
+    <summary>展开归档操作</summary>
+    <p>归档后可在资源中心查看该案例。</p>
+    <form method="post" action="{% url 'resources:archive' resource.pk %}">
+      {% csrf_token %}<button class="wb-button" type="submit">确认归档</button>
+    </form>
+  </details>
+</section>
 {% endif %}
 {% endblock %}

@@ -1,32 +1,62 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}检查并发布 · {{ resource.title }}{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
-  <h1>检查并发布案例</h1>
-  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
-</div>
-<section>
-  <h2>发布检查</h2>
-  {% if not diagnostics %}<p class="status status--approved">检查通过</p>{% endif %}
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:detail' resource.pk %}">{{ resource.code }}</a><span aria-hidden="true">/</span>
+<span aria-current="page">检查并发布</span>
+{% endblock %}
+{% block page_title %}检查并发布案例{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
+{% if can_publish %}<a class="wb-button" href="{% url 'resources:scoring' resource.pk %}">检查评分配置</a>{% endif %}
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>{{ resource.code }}</h2>
+  <a href="#release-check">发布检查</a>
+  <a href="#release-action">发布操作</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<section id="release-check" aria-labelledby="release-check-heading">
+  <div class="wb-section-heading">
+    <h2 id="release-check-heading">发布检查</h2>
+    {% if diagnostics %}<span class="wb-count">{{ diagnostics|length }} 项</span>{% endif %}
+  </div>
+  {% if not diagnostics %}<p class="wbp-note wbp-note--info">检查通过，可以发布。</p>{% endif %}
   {% if diagnostics %}
-  <ul>
+  <ul class="wbp-checks">
   {% for check in diagnostics %}
-    <li><strong>{% if check.level == "blocking" %}阻断{% elif check.level == "degraded" %}降级{% else %}提示{% endif %}</strong>
-      {% if check.target.report == "balance_sheet" %} · 资产负债表{% elif check.target.report == "income_statement" %} · 利润表{% endif %}
-      · {{ check.message }}{% if check.target.account %}（{{ check.target.account }}）{% endif %}</li>
+    <li>
+      <span class="wbp-level{% if check.level == 'blocking' %} wbp-level--blocking{% elif check.level == 'degraded' %} wbp-level--degraded{% endif %}">{% if check.level == "blocking" %}阻断{% elif check.level == "degraded" %}降级{% else %}提示{% endif %}</span>
+      <span>{% if check.target.report == "balance_sheet" %}资产负债表{% elif check.target.report == "income_statement" %}利润表{% endif %}
+      · {{ check.message }}{% if check.target.account %}（{{ check.target.account }}）{% endif %}</span>
+    </li>
   {% endfor %}
   </ul>
   {% endif %}
-  <p><a href="{% url 'resources:editor' resource.pk 'check' %}">查看完整性检查和编辑入口</a> · <a href="{% url 'resources:scoring' resource.pk %}">检查评分配置</a></p>
+  <p class="wb-note">逐项修正后重新检查；也可先
+    <a href="{% url 'resources:editor' resource.pk 'check' %}">查看完整性检查和编辑入口</a>。
+  </p>
+</section>
+
+<section id="release-action" aria-labelledby="release-action-heading">
+  <div class="wb-section-heading"><h2 id="release-action-heading">发布操作</h2></div>
   {{ form.errors }}
   {% if release %}
-  <p><a class="button" href="{% url 'resources:released_version' resource.pk release.version_id %}">查看已发布版本</a></p>
+  <p class="wbp-note wbp-note--info">该草稿已发布，冻结版本可用于布置动态实训。</p>
+  <div class="wbp-actions">
+    <a class="wb-button wb-button--primary" href="{% url 'resources:released_version' resource.pk release.version_id %}">查看已发布版本</a>
+  </div>
   {% elif can_publish %}
-  <p class="status status--approved">允许发布</p>
+  <p class="wbp-note">发布后案例内容冻结，班级任务将使用该版本。</p>
   <form method="post">
     {% csrf_token %}{{ form.revision }}
-    <button type="submit">冻结并发布案例</button>
+    <div class="wbp-actions"><button class="wb-button wb-button--primary" type="submit">冻结并发布案例</button></div>
   </form>
   {% endif %}
 </section>

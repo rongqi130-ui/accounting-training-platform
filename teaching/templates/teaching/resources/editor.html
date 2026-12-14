@@ -1,20 +1,43 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}{{ title }} · {{ resource.title }}{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'resources:detail' resource.pk %}">← 返回案例详情</a>
-  <h1>{{ title }}</h1>
-  <p class="meta">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</p>
-</div>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:index' %}">教学资源中心</a><span aria-hidden="true">/</span>
+<a href="{% url 'resources:detail' resource.pk %}">{{ resource.code }}</a><span aria-hidden="true">/</span>
+<span aria-current="page">{{ title }}</span>
+{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ resource.code }} · {{ resource.title }} · 草稿修订 {{ resource.revision }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
+<a class="wb-button wb-button--primary" href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="案例编辑步骤">
+  <h2>{{ resource.code }}</h2>
+  <a href="{% url 'resources:edit' resource.pk %}">基本信息</a>
+  <a href="{% url 'resources:editor' resource.pk 'company' %}">模拟企业</a>
+  <a href="{% url 'resources:editor' resource.pk 'accounts' %}">会计科目及期初余额</a>
+  <a href="{% url 'resources:editor' resource.pk 'businesses' %}">经济业务</a>
+  <a href="{% url 'resources:editor' resource.pk 'documents' %}">原始凭证</a>
+  <a href="{% url 'resources:editor' resource.pk 'answers' %}">标准答案</a>
+  <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
+  <a href="{% url 'resources:editor' resource.pk 'check' %}">完整性检查</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
 {% include "teaching/resources/editor_steps.html" %}
 {% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}
 {% if revision.errors %}{{ revision.revision.errors }}{% endif %}
 {% if step == "company" %}
-<section>
+<section aria-labelledby="company-form-heading">
+  <div class="wb-section-heading"><h2 id="company-form-heading">模拟企业资料</h2></div>
   <form method="post" data-draft-form{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}{{ revision.revision }}
     {% include "teaching/resources/editor_fields.html" %}
-    <button type="submit" name="action" value="save">保存企业资料</button>
+    <div class="wbp-actions"><button class="wb-button wb-button--primary" type="submit" name="action" value="save">保存企业资料</button></div>
   </form>
 </section>
 {% elif step == "accounts" %}
@@ -26,15 +49,17 @@
 {% elif step == "answers" %}
   {% include "teaching/resources/editor_answers.html" %}
 {% else %}
-<section>
-  <h2>检查结果</h2>
+<section aria-labelledby="check-heading">
+  <div class="wb-section-heading"><h2 id="check-heading">检查结果</h2></div>
   {% if issues %}
-  <p>共 {{ issues|length }} 项待处理。点击问题可进入对应编辑位置。</p>
-  <ul>{% for url, issue in issues %}<li><a href="{{ url }}">{{ issue }}</a></li>{% endfor %}</ul>
+  <p class="wbp-note wbp-note--warn">共 {{ issues|length }} 项待处理。点击问题可进入对应编辑位置。</p>
+  <ul class="wbp-list">{% for url, issue in issues %}<li><a href="{{ url }}">{{ issue }}</a></li>{% endfor %}</ul>
   {% else %}
-  <p class="status status--approved">完整性检查通过</p>
+  <p class="wbp-note wbp-note--info">完整性检查通过。</p>
   {% endif %}
-  <p><a class="button" href="{% url 'resources:release_case' resource.pk %}">检查标准答案并发布</a></p>
+  <div class="wbp-actions">
+    <a class="wb-button wb-button--primary" href="{% url 'resources:release_case' resource.pk %}">检查标准答案并发布</a>
+  </div>
 </section>
 {% endif %}
 <script>{% include "teaching/resources/editor.js" %}</script>

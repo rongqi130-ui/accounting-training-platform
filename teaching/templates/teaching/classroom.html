@@ -1,46 +1,81 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}{{ classroom.name }} · 会计实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'dashboard' %}">← 返回工作台</a>
-  <h1>{{ classroom.name }}</h1>
-</div>
-<nav class="jump-nav" aria-label="班级页面导航">
-  <a href="#publish">发布案例</a><a href="#roster">班级名单</a><a href="#progress">任务进度</a>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'dashboard' %}#wb-classes">我的班级</a><span aria-hidden="true">/</span>
+<span aria-current="page">{{ classroom.name }}</span>
+{% endblock %}
+{% block page_title %}{{ classroom.name }}{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">学生 {{ enrollments|length }} 人 · 小组 {{ teams|length }} 个</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'dashboard' %}">返回工作台</a>
+<a class="wb-button wb-button--primary" href="{% url 'assign_dynamic' %}?classroom={{ classroom.pk }}">布置动态实训</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  <a href="#publish">发布案例</a>
+  <a href="#roster">班级名单</a>
+  <a href="#progress">任务进度</a>
+  <a href="#teams">创建小组</a>
 </nav>
-<div class="grid">
-  <section>
-    <h2>创建小组</h2>
+{% endblock %}
+{% block workbench_content %}
+<div class="wb-summary" role="group" aria-label="班级概览">
+  <div><span>学生</span><strong>{{ enrollments|length }} 人</strong></div>
+  <div><span>小组</span><strong>{{ teams|length }} 个</strong></div>
+  <div><span>已发布任务</span><strong>{{ tasks|length }} 项</strong></div>
+</div>
+
+<div class="wbp-grid">
+  <section id="teams" aria-labelledby="teams-heading">
+    <div class="wb-section-heading"><h2 id="teams-heading">创建小组</h2></div>
     <form method="post" action="{% url 'add_team' classroom.id %}">
       {% csrf_token %}{{ team_form.as_p }}
-      <button type="submit">添加小组</button>
+      <div class="wbp-actions"><button class="wb-button" type="submit">添加小组</button></div>
     </form>
-    {% if teams %}<p class="meta">已有小组：{{ teams|join:"、" }}</p>{% endif %}
+    {% if teams %}
+    <p class="wb-note">已有小组：{% for team in teams %}{{ team.name }}{% if not forloop.last %}、{% endif %}{% endfor %}</p>
+    {% else %}
+    <p class="wb-empty">尚未创建小组。分岗案例要求每个小组恰好三名学生。</p>
+    {% endif %}
   </section>
-  <section>
-    <h2>学生与分组</h2>
+
+  <section aria-labelledby="roster-form-heading">
+    <div class="wb-section-heading"><h2 id="roster-form-heading">学生与分组</h2></div>
     <form method="post" action="{% url 'add_enrollment' classroom.id %}">
       {% csrf_token %}{{ enrollment_form.as_p }}
-      <button type="submit">保存学生</button>
+      <div class="wbp-actions"><button class="wb-button" type="submit">保存学生</button></div>
     </form>
   </section>
-  <section id="publish">
-    <h2>发布案例</h2>
+
+  <section id="publish" aria-labelledby="publish-heading">
+    <div class="wb-section-heading"><h2 id="publish-heading">发布案例</h2></div>
     <form method="post" action="{% url 'publish' classroom.id %}">
       {% csrf_token %}{{ publish_form.as_p }}
-      <button type="submit">发布任务</button>
+      <div class="wbp-actions"><button class="wb-button" type="submit">发布任务</button></div>
     </form>
-    <p><a class="button" href="{% url 'assign_dynamic' %}?classroom={{ classroom.pk }}">布置动态实训</a></p>
+    <p class="wb-note">动态实训按班级名单逐人布置，可在工具栏直接进入布置页面。</p>
   </section>
 </div>
-<section id="progress">
-  <h2>任务进度</h2>
+
+<section id="progress" aria-labelledby="progress-heading">
+  <div class="wb-section-heading">
+    <h2 id="progress-heading">任务进度</h2>
+    <span class="wb-count">{{ tasks|length }} 项任务</span>
+  </div>
   {% include "teaching/task_table.html" %}
 </section>
-<section id="roster">
-  <h2>班级名单</h2>
+
+<section id="roster" aria-labelledby="roster-heading">
+  <div class="wb-section-heading">
+    <h2 id="roster-heading">班级名单</h2>
+    {% if enrollments %}<span class="wb-count">{{ enrollments|length }} 名学生</span>{% endif %}
+  </div>
   {% if enrollments %}
-  <div class="scroll-table">
+  <div class="scroll-table" role="region" aria-label="班级名单" tabindex="0">
     <table>
       <thead><tr><th scope="col">学生账号</th><th scope="col">小组</th></tr></thead>
       <tbody>
@@ -50,6 +85,6 @@
       </tbody>
     </table>
   </div>
-  {% else %}<p class="empty">暂无学生</p>{% endif %}
+  {% else %}<p class="wb-empty">暂无学生。在上方「学生与分组」中填写学生账号后即可加入班级。</p>{% endif %}
 </section>
 {% endblock %}

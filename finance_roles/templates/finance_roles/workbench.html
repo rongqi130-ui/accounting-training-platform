@@ -1,25 +1,44 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}B01 财务分岗实训{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" href="{% url 'task' task.id %}">← 返回任务与教师评阅</a>
-  <h1>B01 财务分岗实训</h1>
-  <p class="meta">{{ task.publication.classroom }} · {{ task.team }}</p>
-  {% if exercise %}
-    <span class="status status--{{ exercise.stage }}">{{ exercise.get_stage_display }}</span>
-  {% else %}
-    <span class="status">待教师分配岗位</span>
-  {% endif %}
-</div>
-<div class="grid">
-  <section>
-    <h2>案例资料</h2>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a><span aria-hidden="true">/</span>
+<a href="{% url 'task' task.id %}">实训任务</a><span aria-hidden="true">/</span>
+<span aria-current="page">B01 财务分岗实训</span>
+{% endblock %}
+{% block page_title %}B01 财务分岗实训{% endblock %}
+{% block heading_meta %}
+{% if exercise %}
+<span class="wb-status wb-status--{{ exercise.stage }}">{{ exercise.get_stage_display }}</span>
+{% else %}
+<span class="wb-status">待教师分配岗位</span>
+{% endif %}
+<span class="wb-count">{{ task.publication.classroom }} · {{ task.team }}</span>
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'task' task.id %}">返回任务与教师评阅</a>
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>B01 分岗</h2>
+  <a href="#role-case">案例资料</a>
+  <a href="#role-assignment">岗位分配</a>
+  {% if application %}<a href="#role-application">付款申请</a>{% endif %}
+  {% if form %}<a href="#role-action">当前操作</a>{% endif %}
+  {% if posting %}<a href="#role-posting">账务结果</a>{% endif %}
+  <a href="#role-history">交接记录</a>
+</nav>
+{% endblock %}
+{% block workbench_content %}
+<div class="wbp-grid">
+  <section id="role-case" aria-labelledby="role-case-heading">
+    <div class="wb-section-heading"><h2 id="role-case-heading">案例资料</h2></div>
     <p>{{ request_reference }} 模拟付款申请为清偿已入账应付账款 {{ payable|floatformat:2 }} 元。</p>
     <p>期初银行存款 {{ opening_bank|floatformat:2 }} 元，应付账款 {{ payable|floatformat:2 }} 元，实收资本 {{ opening_capital|floatformat:2 }} 元。</p>
-    <p>{{ receipt_reference }} 为审核通过后使用的模拟付款回执。</p>
+    <p class="wb-note">{{ receipt_reference }} 为审核通过后使用的模拟付款回执。</p>
   </section>
-  <section>
-    <h2>岗位分配</h2>
+  <section id="role-assignment" aria-labelledby="role-assignment-heading">
+    <div class="wb-section-heading"><h2 id="role-assignment-heading">岗位分配</h2></div>
     {% if exercise %}
       <dl class="role-list"><dt>制单岗</dt><dd>{{ exercise.maker }}</dd><dt>审核岗</dt><dd>{{ exercise.reviewer }}</dd><dt>出纳岗</dt><dd>{{ exercise.cashier }}</dd></dl>
     {% else %}
@@ -27,55 +46,70 @@
     {% endif %}
   </section>
 </div>
+
 {% if application %}
-<section>
-  <h2>当前付款申请</h2>
-  <p>用途：{{ application.purpose }}<br>金额：{{ application.amount|floatformat:2 }} 元</p>
-  <p>模拟附件说明：{{ application.supporting_note|default:"未填写" }}</p>
+<section id="role-application" aria-labelledby="role-application-heading">
+  <div class="wb-section-heading"><h2 id="role-application-heading">当前付款申请</h2></div>
+  <dl class="wbp-facts">
+    <dt>用途</dt><dd>{{ application.purpose }}</dd>
+    <dt>金额</dt><dd>{{ application.amount|floatformat:2 }} 元</dd>
+    <dt>模拟附件说明</dt><dd>{{ application.supporting_note|default:"未填写" }}</dd>
+  </dl>
 </section>
 {% endif %}
+
 {% if form %}
-<section>
-  <h2>{% if "assign" in actions %}分配岗位{% elif "apply" in actions %}填写付款申请{% elif "pay" in actions %}登记模拟回执{% elif "supplement" in actions %}补充教师要求的说明{% else %}审核付款申请{% endif %}</h2>
+<section id="role-action" aria-labelledby="role-action-heading">
+  <div class="wb-section-heading">
+    <h2 id="role-action-heading">{% if "assign" in actions %}分配岗位{% elif "apply" in actions %}填写付款申请{% elif "pay" in actions %}登记模拟回执{% elif "supplement" in actions %}补充教师要求的说明{% else %}审核付款申请{% endif %}</h2>
+  </div>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <div class="actions">
+    <div class="wbp-actions">
     {% if "assign" in actions %}
-      <button name="action" value="assign">保存岗位</button>
+      <button class="wb-button wb-button--primary" name="action" value="assign">保存岗位</button>
     {% elif "apply" in actions %}
-      <button name="action" value="apply">提交审核</button>
+      <button class="wb-button wb-button--primary" name="action" value="apply">提交审核</button>
     {% elif "pay" in actions %}
-      <button name="action" value="pay">登记模拟付款</button>
+      <button class="wb-button wb-button--primary" name="action" value="pay">登记模拟付款</button>
     {% elif "supplement" in actions %}
-      <button name="action" value="supplement">重新提交教师评阅</button>
+      <button class="wb-button wb-button--primary" name="action" value="supplement">重新提交教师评阅</button>
     {% elif "authorize" in actions %}
-      <button name="action" value="authorize">审核通过</button>
-      <button class="secondary" name="action" value="return">退回制单岗</button>
+      <button class="wb-button wb-button--primary" name="action" value="authorize">审核通过</button>
+      <button class="wb-button" name="action" value="return">退回制单岗</button>
     {% endif %}
     </div>
   </form>
 </section>
 {% endif %}
+
 {% if posting %}
-<section>
-  <h2>模拟付款账务结果</h2>
-  <p>回执 {{ posting.receipt_reference }} · {{ posting.handoff.actor }} · {{ posting.handoff.created_at|date:"Y-m-d H:i" }}</p>
-  <div class="scroll-table" role="region" tabindex="0" aria-label="模拟付款账务结果"><table class="amount-table">
-    <thead><tr><th>科目</th><th>借方（元）</th><th>贷方（元）</th><th>付款后余额（元）</th></tr></thead>
-    <tbody>
-      <tr><td>应付账款</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>—</td><td>{{ posting.payable_balance|floatformat:2 }}</td></tr>
-      <tr><td>银行存款</td><td>—</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>{{ posting.bank_balance|floatformat:2 }}</td></tr>
-    </tbody>
-  </table></div>
+<section id="role-posting" aria-labelledby="role-posting-heading">
+  <div class="wb-section-heading"><h2 id="role-posting-heading">模拟付款账务结果</h2></div>
+  <p class="wb-note">回执 {{ posting.receipt_reference }} · {{ posting.handoff.actor }} · {{ posting.handoff.created_at|date:"Y-m-d H:i" }}</p>
+  <div class="scroll-table" role="region" tabindex="0" aria-label="模拟付款账务结果">
+    <table class="amount-table">
+      <thead><tr><th>科目</th><th>借方（元）</th><th>贷方（元）</th><th>付款后余额（元）</th></tr></thead>
+      <tbody>
+        <tr><td>应付账款</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>—</td><td>{{ posting.payable_balance|floatformat:2 }}</td></tr>
+        <tr><td>银行存款</td><td>—</td><td>{{ posting.application.amount|floatformat:2 }}</td><td>{{ posting.bank_balance|floatformat:2 }}</td></tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endif %}
-<section>
-  <h2>岗位交接记录</h2>
+
+<section id="role-history" aria-labelledby="role-history-heading">
+  <div class="wb-section-heading">
+    <h2 id="role-history-heading">岗位交接记录</h2>
+    {% if history %}<span class="wb-count">{{ history|length }} 条记录</span>{% endif %}
+  </div>
   {% if history %}
     <ol class="history">
       {% for event in history %}
-        <li><strong>{{ event.get_action_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
+        <li>
+          <strong>{{ event.get_action_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
           <p><span class="status status--{{ event.stage }}">{{ event.get_stage_display }}</span></p>
           {% if event.note %}{{ event.note|linebreaks }}{% endif %}
           {% if event.application %}
@@ -85,6 +119,6 @@
         </li>
       {% endfor %}
     </ol>
-  {% else %}<p class="empty">暂无交接记录</p>{% endif %}
+  {% else %}<p class="wb-empty">暂无交接记录。分配岗位后，制单、审核、出纳的每一步都会记录在这里。</p>{% endif %}
 </section>
 {% endblock %}

@@ -1,4 +1,4 @@
-<nav class="jump-nav editor-steps" aria-label="案例编辑步骤">
+<nav class="wb-steps" aria-label="案例编辑步骤">
   <a href="{% url 'resources:edit' resource.pk %}"{% if step == "basic" %} aria-current="step"{% endif %}>基本信息</a>
   <a href="{% url 'resources:editor' resource.pk 'company' %}"{% if step == "company" %} aria-current="step"{% endif %}>模拟企业</a>
   <a href="{% url 'resources:editor' resource.pk 'accounts' %}"{% if step == "accounts" %} aria-current="step"{% endif %}>会计科目及期初余额</a>

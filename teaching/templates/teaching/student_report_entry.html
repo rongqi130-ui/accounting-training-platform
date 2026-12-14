@@ -1,27 +1,43 @@
-{% extends "teaching/base.html" %}
+{% extends "teaching/workbench/base.html" %}
 {% block title %}独立编表 · {{ assignment.title }}{% endblock %}
-{% block content %}
-<div class="page-heading">
-  <a class="back-link" id="report-back" href="{% url 'task' task.pk %}">← 返回任务</a>
-  <h1>独立编表</h1>
-  <p>{{ assignment.title }} · K0 · 单位为元</p>
-  {% if writable %}<p>填写金额，项目为零时填写 0。年度列的数据条件不足时，页面省略该列。</p>
-  {% else %}<p>当前任务只读。</p>{% endif %}
-</div>
+{% block breadcrumb %}
+<a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span>
+<a href="{% url 'task' task.pk %}">实训任务</a><span aria-hidden="true">/</span>
+<span aria-current="page">独立编表</span>
+{% endblock %}
+{% block page_title %}独立编表{% endblock %}
+{% block heading_meta %}
+<span class="wb-count">{{ assignment.title }} · K0 · 单位为元</span>
+{% if not writable %}<span class="wb-status">只读</span>{% endif %}
+{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" id="report-back" href="{% url 'task' task.pk %}">返回任务</a>
+{% if writable %}<button class="wb-button wb-button--primary" type="submit" form="report-draft">保存编表草稿</button>{% endif %}
+{% endblock %}
+{% block rail_page_nav %}
+<nav class="wb-page-nav" aria-label="本页导航">
+  <h2>本页</h2>
+  {% for report in reports %}<a href="#report-{{ forloop.counter }}">{{ report.label }}</a>{% endfor %}
+</nav>
+{% endblock %}
+{% block workbench_content %}
 <form id="report-draft" data-revision="{{ task.revision }}" data-editable="{{ writable|yesno:'true,false' }}"
       data-storage="dynamic-report.{{ user.pk }}.{{ task.pk }}">
   {% csrf_token %}
   {% if writable %}
-  <div class="actions">
-    <button type="submit">保存编表草稿</button>
-    <button id="report-refresh" type="button" hidden>重新载入已保存的版本</button>
-    <p role="status" id="report-save-status" aria-live="polite">编表草稿已加载</p>
+  <p class="wb-note">填写金额，项目为零时填写 0。年度列的数据条件不足时，页面省略该列。</p>
+  <div class="wbp-actions">
+    <button class="wb-button wb-button--primary" type="submit">保存编表草稿</button>
+    <button class="wb-button" id="report-refresh" type="button" hidden>重新载入已保存的版本</button>
+    <p role="status" id="report-save-status" aria-live="polite" class="wb-note">编表草稿已加载</p>
   </div>
+  {% else %}
+  <p class="wb-note">当前任务只读。</p>
   {% endif %}
   {% for report in reports %}
-  <section>
-    <h2>{{ report.label }}</h2>
-    <div class="scroll-table">
+  <section id="report-{{ forloop.counter }}" aria-labelledby="report-{{ forloop.counter }}-heading">
+    <div class="wb-section-heading"><h2 id="report-{{ forloop.counter }}-heading">{{ report.label }}</h2></div>
+    <div class="scroll-table" role="region" aria-label="{{ report.label }}" tabindex="0">
     <table>
       <thead><tr><th scope="col">项目</th>{% for col in report.columns %}<th scope="col">{{ col.label }}</th>{% endfor %}</tr></thead>
       <tbody>

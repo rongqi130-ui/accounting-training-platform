@@ -1,0 +1,7 @@
+{% comment %}学生主导航：与教师工作台保持一致的信息层级，仅保留学生可用入口。{% endcomment %}
+<a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>学习工作台</a>
+{% if can_self_practice %}
+<a href="{% url 'practice:home' %}"{% if request.resolver_match.namespace == 'practice' %} aria-current="page"{% endif %}>自主实训</a>
+<a href="{% url 'practice:history' %}"{% if request.resolver_match.url_name == 'history' %} aria-current="page"{% endif %}>历史成绩</a>
+<a href="{% url 'practice:mistakes' %}"{% if request.resolver_match.url_name == 'mistakes' %} aria-current="page"{% endif %}>错题记录</a>
+{% endif %}

@@ -1,0 +1,24 @@
+{% comment %}
+全站 500 页面。服务器错误时上下文为空，因此只使用静态文案与固定链接。
+{% endcomment %}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>服务暂时不可用 · 大数据与会计综合实训教学平台</title>
+  <style>{% include "teaching/styles.css" %}</style>
+</head>
+<body class="error-view">
+  <main id="main" class="error-shell" role="main">
+    <div class="error-card">
+      <span class="brand-mark" aria-hidden="true">账</span>
+      <p class="error-code">500</p>
+      <h1>服务暂时不可用</h1>
+      <p class="error-text">刚才的操作没有完成，请稍后重新打开页面。已保存的草稿不会丢失。</p>
+      <div class="error-actions">
+        <a class="button" href="/">返回工作台</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

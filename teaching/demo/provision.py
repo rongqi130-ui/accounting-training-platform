@@ -346,6 +346,24 @@ def a01_submit(student, task, vouchers):
     save_workbook(task.pk, student, vouchers, task.revision, draft.version if draft else 0, True)
 
 
+def a01_first_submit(student, task, vouchers):
+    """只在任务尚无任何事件时提交，重复初始化不得改动已退回或已通过状态。"""
+    task.refresh_from_db()
+    if task.events.exists():
+        return
+    a01_submit(student, task, vouchers)
+
+
+def a01_resubmit(student, task, vouchers):
+    """仅在首次提交被退回且尚未重新提交时补交第二次。"""
+    task.refresh_from_db()
+    if task.status != Task.Status.RETURNED:
+        return
+    if task.events.filter(status=Task.Status.SUBMITTED).count() != 1:
+        return
+    a01_submit(student, task, vouchers)
+
+
 def a01_return(teacher, task):
     task.refresh_from_db()
     if task.status == Task.Status.SUBMITTED and not task.events.filter(status=Task.Status.RETURNED).exists():
@@ -363,6 +381,8 @@ def a01_draft(student, task):
     if task.status not in (Task.Status.PENDING, Task.Status.RETURNED):
         return
     draft = getattr(task, "voucherdraft", None)
+    if draft is not None and draft.version > 0:
+        return
     save_workbook(task.pk, student, a01_vouchers(), task.revision, draft.version if draft else 0, False)
 
 
@@ -421,19 +441,19 @@ def ensure_builtin_tasks(users, classrooms, versions, out):
     publish_tasks(two, versions["A01"], key("builtin", two.pk, "A01"))
     tasks = {name: Task.objects.get(publication__classroom=one, publication__case=versions["A01"], student=s[name])
              for name in STUDENTS[:9]}
-    a01_submit(s["demo_student01"], tasks["demo_student01"], a01_vouchers())
-    a01_submit(s["demo_student02"], tasks["demo_student02"], a01_vouchers(wrong=True))
+    a01_first_submit(s["demo_student01"], tasks["demo_student01"], a01_vouchers())
+    a01_first_submit(s["demo_student02"], tasks["demo_student02"], a01_vouchers(wrong=True))
     a01_return(teacher, tasks["demo_student02"])
-    a01_submit(s["demo_student02"], tasks["demo_student02"], a01_vouchers())
-    a01_submit(s["demo_student03"], tasks["demo_student03"], a01_vouchers(wrong=True))
+    a01_resubmit(s["demo_student02"], tasks["demo_student02"], a01_vouchers())
+    a01_first_submit(s["demo_student03"], tasks["demo_student03"], a01_vouchers(wrong=True))
     a01_return(teacher, tasks["demo_student03"])
-    a01_submit(s["demo_student04"], tasks["demo_student04"], a01_vouchers())
+    a01_first_submit(s["demo_student04"], tasks["demo_student04"], a01_vouchers())
     a01_approve(teacher, tasks["demo_student04"])
     a01_draft(s["demo_student05"], tasks["demo_student05"])
     # 二班 A01：已提交待审阅、草稿已保存、尚未开始。
     second = {name: Task.objects.get(publication__classroom=two, publication__case=versions["A01"], student=s[name])
               for name in STUDENTS[9:]}
-    a01_submit(s["demo_student10"], second["demo_student10"], a01_vouchers())
+    a01_first_submit(s["demo_student10"], second["demo_student10"], a01_vouchers())
     a01_draft(s["demo_student11"], second["demo_student11"])
 
     # T2 / T7：内置 B01 小组任务，覆盖通过、审核退回留痕、待审核与待制单。

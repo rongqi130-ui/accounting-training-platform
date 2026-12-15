@@ -196,13 +196,35 @@ class SeedTeachingDemoTests(TestCase):
         self.assertEqual(self.client.get(reverse("student_dynamic_submission", args=[task.pk, 1])).status_code, 404)
 
     def test_rerun_is_idempotent_and_preserves_passwords(self):
+        def snapshot():
+            drafts = {}
+            for task in Task.objects.all():
+                draft = getattr(task, "voucherdraft", None)
+                drafts[task.pk] = draft.version if draft else None
+            return {
+                "tasks": sorted(Task.objects.values_list("pk", "status")),
+                "events": sorted((task.pk, task.events.count()) for task in Task.objects.all()),
+                "drafts": sorted(drafts.items()),
+                "submissions": sorted(DynamicSubmission.objects.values_list("task_id", "attempt", "score")),
+                "exercises": sorted((exercise.task_id, exercise.stage, exercise.revision) for exercise in Exercise.objects.all()),
+                "practice": sorted(PracticeAttempt.objects.values_list("pk", "score", "completed_at")),
+            }
+
         counts = (Task.objects.count(), CaseResource.objects.count(), Team.objects.count(),
                   DynamicSubmission.objects.count(), PracticeAttempt.objects.count(),
                   get_user_model().objects.count())
+        before = snapshot()
         seed(password="AnotherPass999")
         self.assertEqual(counts, (Task.objects.count(), CaseResource.objects.count(), Team.objects.count(),
                                   DynamicSubmission.objects.count(), PracticeAttempt.objects.count(),
                                   get_user_model().objects.count()))
+        self.assertEqual(before, snapshot())
+        # 重复初始化不得改动已退回状态或覆盖已保存草稿版本。
+        self.assertEqual(Task.objects.get(student__username="demo_student03", publication__case__code="A01").status,
+                         Task.Status.RETURNED)
+        self.assertEqual(Task.objects.get(student__username="demo_student03", publication__case__code="A01").events.count(), 2)
+        self.assertEqual(Task.objects.get(student__username="demo_student05", publication__case__code="A01").voucherdraft.version, 1)
+        self.assertEqual(Task.objects.get(student__username="demo_student11", publication__case__code="A01").voucherdraft.version, 1)
         self.assertIsNotNone(authenticate(username="demo_student01", password=PASSWORD))
         self.assertIsNone(authenticate(username="demo_student01", password="AnotherPass999"))
         attempts = list(dynamic_task("demo_student02", "制造企业").dynamic_submissions.order_by("attempt"))

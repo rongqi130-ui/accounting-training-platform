@@ -86,11 +86,13 @@ Write-Host "监听地址：http://127.0.0.1:$Port/"
 
 Invoke-DemoPython @("manage.py", "migrate", "--noinput", "--settings=platform_config.settings_demo")
 
-$Seeded = (& $Python manage.py shell -c "from django.contrib.auth import get_user_model; print('YES' if get_user_model().objects.filter(username='demo_teacher').exists() else 'NO')" --settings=platform_config.settings_demo 2>$null | Select-Object -Last 1)
-$Seeded = ("$Seeded").Trim()
+$AccountCount = & $Python manage.py shell -c "from django.contrib.auth import get_user_model; print(get_user_model().objects.count())" --settings=platform_config.settings_demo | Select-Object -Last 1
+if ($LASTEXITCODE -ne 0 -or "$AccountCount" -notmatch '^[0-9]+$') {
+    throw "无法确认演示库账号数量，已停止初始化。"
+}
 
-if ($Seeded -eq "YES") {
-    Write-Host "检测到已有演示数据：保留现有账号、任务与成绩，不重复初始化，不重置密码。" -ForegroundColor Green
+if ([int]$AccountCount -gt 0) {
+    Write-Host "检测到 $AccountCount 个已有账号，请使用当前数据库中的账号和密码登录。" -ForegroundColor Green
 } elseif ($SkipSeed) {
     Write-Host "未检测到演示资源，已按 -SkipSeed 跳过初始化；可稍后手动运行 seed_teaching_demo。" -ForegroundColor Yellow
 } else {
@@ -127,9 +129,7 @@ if ($Seeded -eq "YES") {
 }
 
 Write-Host ""
-Write-Host "演示账号：教师 demo_teacher（一班，含五套动态案例） / demo_other_teacher（二班）"
-Write-Host "          学生 demo_student01 - demo_student12（密码为初始化时设置的演示密码）"
-Write-Host "体验场景见 docs/release-demo/README.md；按 Ctrl+C 停止服务。"
+Write-Host "按 Ctrl+C 停止服务。"
 Write-Host ""
 
 & $Python manage.py runserver "127.0.0.1:$Port" --settings=platform_config.settings_demo

@@ -80,8 +80,8 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-$Database = Join-Path $StateDir "demo.sqlite3"
-Write-Host "隔离演示数据库：$Database"
+$Database = Join-Path $StateDir "usage.sqlite3"
+Write-Host "隔离状态数据库：$Database"
 Write-Host "监听地址：http://127.0.0.1:$Port/"
 
 Invoke-DemoPython @("manage.py", "migrate", "--noinput", "--settings=platform_config.settings_demo")

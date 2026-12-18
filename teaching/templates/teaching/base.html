@@ -6,9 +6,20 @@
   <title>{% block title %}大数据与会计综合实训教学平台{% endblock %}</title>
   <style>{% include "teaching/styles.css" %}</style>
   {% block page_styles %}{% endblock %}
+  <style>{% include "teaching/classic.css" %}</style>
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main">跳到主要内容</a>
+  {% block campus_header %}
+  {% if user.is_authenticated %}
+  <style>{% include "teaching/campus.css" %}</style>
+  <div class="campus">
+    <i aria-hidden="true"></i>
+    <a href="{% url 'dashboard' %}"><b>大数据与会计综合实训教学平台</b></a>
+    <span>{% if can_manage_resources %}教师工作区{% else %}学生学习区{% endif %}</span>
+  </div>
+  {% endif %}
+  {% endblock %}
   {% block site_header %}
   {% if user.is_authenticated %}
   <header class="topbar">

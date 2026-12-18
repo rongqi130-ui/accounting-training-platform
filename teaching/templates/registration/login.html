@@ -1,22 +1,25 @@
 {% extends "teaching/base.html" %}
-{% block title %}登录 · 大数据与会计综合实训{% endblock %}
+{% block title %}登录 · 大数据与会计综合实训教学平台{% endblock %}
 {% block body_class %}login-view{% endblock %}
+{% block page_styles %}<style>{% include "registration/sky.css" %}</style>{% endblock %}
+{% block campus_header %}{% endblock %}
+{% block site_header %}{% endblock %}
 {% block content %}
-<div class="login-shell">
-  <div class="login-intro">
-    <span class="brand-mark" aria-hidden="true">账</span>
-    <h1>大数据与会计<br>综合实训教学平台</h1>
-    <p>面向基础会计与财务分岗实训。</p>
-    <div class="ledger-illustration" aria-hidden="true"></div>
-  </div>
-  <div class="login-form">
-    <h2>登录</h2>
-    <form method="post">
-      {% csrf_token %}
-      {{ form.as_p }}
-      <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit">登录工作台</button>
-    </form>
-  </div>
+<div class="scene">
+  <i class="edge left"></i><i class="edge right"></i>
+  <div class="erase"></div>
+  <h1>大数据与会计综合实训教学平台</h1>
+  <div class="sub">基础会计与财务分岗实训</div>
+  <form method="post">
+    {% csrf_token %}
+    <h2>用户登录　LOGIN</h2>
+    <div class="fields">
+      <p>{{ form.username.label_tag }}{{ form.username }}</p>
+      <p>{{ form.password.label_tag }}{{ form.password }}</p>
+      <div class="login-errors" role="alert">{{ form.non_field_errors }}{{ form.username.errors }}{{ form.password.errors }}</div>
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" aria-label="登录工作台">登 录</button>
+  </form>
 </div>
 {% endblock %}

@@ -69,6 +69,35 @@
 <div class="wb-summary" role="group" aria-label="教学概览">
   <div><span>我的班级</span><strong>{{ classrooms|length }} 个</strong></div>
 </div>
+<section class="wb-section" id="wb-actions" aria-labelledby="wb-actions-heading">
+  <div class="wb-section-heading"><h2 id="wb-actions-heading">快捷操作</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% url 'create_classroom' %}">创建班级</a>
+    {% if can_manage_resources %}
+    <a class="wb-button" href="{% url 'resources:create' %}">新建教学案例</a>
+    <a class="wb-button" href="{% url 'resources:index' %}">教学资源中心</a>
+    {% endif %}
+  </div>
+</section>
+<section class="wb-section" id="wb-classes" aria-labelledby="wb-classes-heading">
+  <div class="wb-section-heading">
+    <h2 id="wb-classes-heading">我的班级</h2>
+    {% if classrooms %}<span class="wb-count">{{ classrooms|length }} 个班级</span>{% endif %}
+  </div>
+  {% if classrooms %}
+  <div class="wb-class-grid">
+    {% for classroom in classrooms %}
+    <a class="wb-class-card" href="{% url 'classroom' classroom.id %}">
+      <span class="wb-class-name">{{ classroom.name }}</span>
+      <span class="wb-class-meta">学生 {{ classroom.enrollments.count }} 人 · 小组 {{ classroom.teams.count }} 个 · 已发布 {{ classroom.publications.count }} 项</span>
+      <span class="wb-class-enter">进入班级 →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="wb-empty">暂无班级。创建班级后即可添加学生并发布案例。</p>
+  {% endif %}
+</section>
 <section class="wb-section" id="wb-tasks" aria-labelledby="wb-tasks-heading">
   <div class="wb-section-heading"><h2 id="wb-tasks-heading">近期实训任务</h2></div>
   <div class="scroll-table wb-table" role="region" aria-label="近期实训任务列表" tabindex="0">
@@ -100,35 +129,6 @@
     </table>
   </div>
 </section>
-<section class="wb-section" id="wb-actions" aria-labelledby="wb-actions-heading">
-  <div class="wb-section-heading"><h2 id="wb-actions-heading">快捷操作</h2></div>
-  <div class="wb-quick">
-    <a class="wb-button" href="{% url 'create_classroom' %}">创建班级</a>
-    {% if can_manage_resources %}
-    <a class="wb-button" href="{% url 'resources:create' %}">新建教学案例</a>
-    <a class="wb-button" href="{% url 'resources:index' %}">教学资源中心</a>
-    {% endif %}
-  </div>
-</section>
-<section class="wb-section" id="wb-classes" aria-labelledby="wb-classes-heading">
-  <div class="wb-section-heading">
-    <h2 id="wb-classes-heading">我的班级</h2>
-    {% if classrooms %}<span class="wb-count">{{ classrooms|length }} 个班级</span>{% endif %}
-  </div>
-  {% if classrooms %}
-  <div class="wb-class-grid">
-    {% for classroom in classrooms %}
-    <a class="wb-class-card" href="{% url 'classroom' classroom.id %}">
-      <span class="wb-class-name">{{ classroom.name }}</span>
-      <span class="wb-class-meta">学生 {{ classroom.enrollments.count }} 人 · 小组 {{ classroom.teams.count }} 个 · 已发布 {{ classroom.publications.count }} 项</span>
-      <span class="wb-class-enter">进入班级 →</span>
-    </a>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p class="wb-empty">暂无班级。创建班级后即可添加学生并发布案例。</p>
-  {% endif %}
-</section>
 {% else %}
 <header class="wb-toolbar">
   <div class="wb-heading">
@@ -143,6 +143,16 @@
 <div class="wb-summary" role="group" aria-label="学习概览">
   <div><span>我的实训任务</span><strong>{{ tasks|length }} 项</strong></div>
 </div>
+{% if can_self_practice %}
+<section class="wb-section" id="wb-practice" aria-labelledby="wb-practice-heading">
+  <div class="wb-section-heading"><h2 id="wb-practice-heading">自主学习</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% url 'practice:home' %}">自主实训</a>
+    <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
+    <a class="wb-button" href="{% url 'practice:mistakes' %}">错题记录</a>
+  </div>
+</section>
+{% endif %}
 <section class="wb-section" id="wb-tasks" aria-labelledby="wb-tasks-heading">
   <div class="wb-section-heading"><h2 id="wb-tasks-heading">我的实训任务</h2></div>
   {% if tasks %}
@@ -178,15 +188,5 @@
   <p class="wb-empty">暂无实训任务。教师发布任务后会显示在这里。</p>
   {% endif %}
 </section>
-{% if can_self_practice %}
-<section class="wb-section" id="wb-practice" aria-labelledby="wb-practice-heading">
-  <div class="wb-section-heading"><h2 id="wb-practice-heading">自主学习</h2></div>
-  <div class="wb-quick">
-    <a class="wb-button" href="{% url 'practice:home' %}">自主实训</a>
-    <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
-    <a class="wb-button" href="{% url 'practice:mistakes' %}">错题记录</a>
-  </div>
-</section>
-{% endif %}
 {% endif %}
 {% endblock %}

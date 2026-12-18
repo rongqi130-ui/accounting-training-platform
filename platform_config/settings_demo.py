@@ -1,6 +1,6 @@
-"""Explicitly isolated storage for local teaching demo experiences.
+"""Explicitly isolated storage for the local training platform.
 
-The demo database, attachments and upload temp files live under a single state
+The usage database, attachments and upload temp files live under a single state
 directory (``TEACHING_DEMO_STATE`` or ``.demo-state`` in the repository root).
 This settings module never points at ``db.sqlite3`` or at another repository's
 runtime state, so existing local trial databases are left untouched.
@@ -18,7 +18,7 @@ STATE_DIR.mkdir(parents=True, exist_ok=True)
 DATABASES = {
     "default": {
         **DATABASES["default"],  # noqa: F405
-        "NAME": STATE_DIR / "demo.sqlite3",
+        "NAME": STATE_DIR / "usage.sqlite3",
     },
 }
 MEDIA_ROOT = STATE_DIR / "attachments"

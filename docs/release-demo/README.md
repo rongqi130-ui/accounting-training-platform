@@ -15,7 +15,7 @@ python -m venv .venv
 powershell -ExecutionPolicy Bypass -File .\start-demo.ps1
 ```
 
-- 脚本使用独立隔离演示数据库 `.demo-state\demo.sqlite3`（可用 `-StateDir` 指定其他目录），不会读取或覆盖根目录 `db.sqlite3`，也不依赖其他开发仓库的运行数据库。
+- 脚本使用独立隔离数据库 `.demo-state\usage.sqlite3`（可用 `-StateDir` 指定其他目录），不会读取或覆盖根目录 `db.sqlite3`，也不依赖其他开发仓库的运行数据库。
 - 首次启动检测不到演示数据时提示输入演示密码（至少 12 位）并执行 `seed_teaching_demo --confirm-isolated-demo`；后续启动检测到已有演示数据即直接复用，不重复初始化、不重置密码。
 - 默认仅监听 `127.0.0.1:8000`，可用 `-Port` 修改端口；`-SkipSeed` 可跳过首次初始化。
 

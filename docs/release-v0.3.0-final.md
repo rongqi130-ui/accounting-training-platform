@@ -26,7 +26,7 @@ python -m venv .venv
 powershell -ExecutionPolicy Bypass -File .\start-demo.ps1
 ```
 
-- 默认数据库：`.demo-state\demo.sqlite3`（可用 `-StateDir` 指定其他隔离目录）。
+- 默认数据库：`.demo-state\usage.sqlite3`（可用 `-StateDir` 指定其他隔离目录）。
 - 默认地址：`http://127.0.0.1:8000/`（可用 `-Port` 修改端口）。
 - 首次启动且无演示数据时提示输入演示密码（至少 12 位，也可通过环境变量 `TEACHING_DEMO_PASSWORD` 提供）；仅对新建演示账号生效。
 - 后续启动检测到已有演示数据时直接复用，不重复初始化、不重置密码。

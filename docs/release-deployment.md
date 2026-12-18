@@ -76,7 +76,7 @@ location / {
 
 ## 演示资源与生产隔离
 
-- `start-demo.ps1` 与 `platform_config.settings_demo` 仅用于本地隔离演示：数据库固定在独立状态目录（默认 `.demo-state\demo.sqlite3`），不读取仓库根目录 `db.sqlite3`，也不依赖其他开发仓库的运行数据库。
+- `start-demo.ps1` 与 `platform_config.settings_demo` 仅用于本地隔离运行：数据库固定在独立状态目录（默认 `.demo-state\usage.sqlite3`），不读取仓库根目录 `db.sqlite3`，也不依赖其他开发仓库的运行数据库。
 - `seed_teaching_demo` 仅用于隔离演示环境，要求显式 `--confirm-isolated-demo`；在 `platform_config.settings_production` 下会直接拒绝执行。正式生产环境不得初始化演示账号、演示班级、演示任务或演示成绩，部署流程中不要调用该命令。
 - 演示密码仅通过交互输入或环境变量 `TEACHING_DEMO_PASSWORD` 传入，仅对新建演示账号生效；密码、`.demo-state/`、`db.sqlite3` 与运行产物均不纳入版本控制。
 - 生产部署继续使用 `platform_config.settings_production`、Waitress 启动器与反向代理；生产数据目录必须与任何本地演示状态目录分离。

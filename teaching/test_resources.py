@@ -151,21 +151,42 @@ class ResourceCenterTests(TestCase):
         one = self.create_draft()
         CaseResource.objects.bulk_create([
             CaseResource(creator=self.teacher, category=self.category, code=f"M{i:02}", title="期末练习",
-                         mode=Case.Mode.INDIVIDUAL) for i in range(13)
+                         mode=Case.Mode.INDIVIDUAL) for i in range(23)
         ])
         CaseResource.objects.create(creator=self.other, category=self.foreign_category, code="AC-01",
                                     title="期末私有案例", mode=Case.Mode.INDIVIDUAL)
         index = self.route("index")
         filters = {"q": "期末", "category": self.category.pk, "status": "draft"}
         first = self.client.get(index, filters)
-        self.assertEqual(first.context["page"].paginator.count, 14)
-        self.assertEqual(len(first.context["page"]), 12)
+        self.assertEqual(first.context["page"].paginator.count, 24)
+        self.assertEqual(len(first.context["page"]), 20)
         self.assertContains(first, f"category={self.category.pk}&amp;status=draft&amp;page=2")
         second = self.client.get(index, {**filters, "page": 2})
         self.assertIn(one, list(second.context["page"]))
+        fragment = self.client.get(index, {**filters, "page": 2, "section": "resources"})
+        self.assertNotContains(fragment, "<header>")
+        self.assertContains(fragment, f'data-preview="case-{one.pk}"')
+        self.assertEqual(len(fragment.context["page"]), 4)
+        guarded = self.client.get(index, {**filters, "page": 2, "section": "resources",
+                                          "after": first.context["page"].continuation})
+        self.assertEqual(guarded.status_code, 200)
+        self.assertEqual(list(guarded.context["page"]), list(fragment.context["page"]))
+        self.assertNotContains(fragment, 'data-next=')
         self.assertNotContains(second, "期末私有案例")
         self.assertContains(self.client.get(index, {"q": "试算平衡表"}), one.title)
         self.assertEqual(list(self.client.get(index, {"q": "AC-01"}).context["page"]), [one])
+
+    def test_category_batches_only_show_visible_categories(self):
+        for i in range(23):
+            CaseCategory.objects.create(creator=self.teacher, name=f"分类{i:02}")
+        url = self.route("categories")
+        first = self.client.get(url)
+        second = self.client.get(url, {"page": 2, "section": "categories"})
+        self.assertEqual(len(first.context["categories"]), 20)
+        self.assertContains(first, 'data-next="2"')
+        self.assertNotContains(second, "<header>")
+        self.assertNotContains(second, self.foreign_category.name)
+        self.assertFalse(set(first.context["categories"]) & set(second.context["categories"]))
 
     def test_teachers_cannot_read_modify_copy_or_archive_other_creators_resources(self):
         resource = self.create_draft()

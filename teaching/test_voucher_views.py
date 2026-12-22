@@ -11,7 +11,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import connection, connections
+from django.db import DataError, IntegrityError, OperationalError, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -27,15 +27,28 @@ from .test_dynamic_vouchers import payload_for
 from .voucher_views import _safe_filename
 
 
+def _sql_text(sql):
+    """Normalize backend identifier quoting for SQL-text assertions."""
+    return sql.replace("`", '"')
+
+
 def _is_snapshot_probe(sql):
     """`PROBE_SQL` is parameterised; match its shape on the rendered statement."""
-    return ("SELECT id, length(CAST(company AS BLOB))" in sql and "FROM teaching_casecontent" in sql
-            and "WHERE book_id =" in sql)
+    return (sql.startswith("SELECT id, ") and "FROM teaching_casecontent" in sql
+            and "WHERE book_id =" in sql
+            and ("length(CAST(company AS BLOB))" in sql or "OCTET_LENGTH(company)" in sql))
 
 
 def _is_snapshot_load(sql):
-    return (sql.startswith("SELECT company, accounts, opening_balances, transactions, source_documents")
-            and "length(CAST(accounts AS BLOB)) <=" in sql)
+    fields = ("company", "accounts", "opening_balances", "transactions", "source_documents")
+    if connection.vendor == "mysql":
+        columns = ", ".join(f"CAST({field} AS BINARY)" for field in fields)
+        size = "OCTET_LENGTH(accounts)"
+    else:
+        columns = ", ".join(fields)
+        size = "length(CAST(accounts AS BLOB))"
+    return (sql.startswith(f"SELECT {columns} FROM teaching_casecontent ")
+            and "WHERE id =" in sql and "AND book_id =" in sql and f"AND {size} <=" in sql)
 
 
 def attachment_of(book):
@@ -270,7 +283,7 @@ class AuthorizationTests(VoucherReadTests):
         self.assertFalse([sql for sql in statements
                           if "teaching_dynamicvoucherline" in sql and "account_code" in sql])
         self.assertFalse([sql for sql in statements
-                          if "teaching_casedocumentattachment" in sql and '"data"' in sql])
+                          if "teaching_casedocumentattachment" in sql and '"data"' in _sql_text(sql)])
 
 
 class MethodAndQueryTests(VoucherReadTests):
@@ -297,7 +310,7 @@ class MethodAndQueryTests(VoucherReadTests):
     def test_pagination_defaults_and_limits(self):
         book, _ = self.make_book("W3-PAGE")
         response = self.client.get(self.url(book, "vouchers"))
-        self.assertEqual(response.json()["pagination"], {"page": 1, "page_size": 50, "total": 0, "pages": 0})
+        self.assertEqual(response.json()["pagination"], {"page": 1, "page_size": 20, "total": 0, "pages": 0})
         accepted = {"page": "2147483647", "page_size": "200"}
         self.assertEqual(self.client.get(self.url(book, "vouchers"), accepted).status_code, 200)
         for parameters in ({"page": "2147483648"}, {"page": "0"}, {"page": "-1"},
@@ -321,7 +334,7 @@ class MethodAndQueryTests(VoucherReadTests):
         self.make_voucher(book, source)
         body = self.client.get(self.url(book, "vouchers"), {"page": "9"}).json()
         self.assertEqual(body["items"], [])
-        self.assertEqual(body["pagination"], {"page": 9, "page_size": 50, "total": 1, "pages": 1})
+        self.assertEqual(body["pagination"], {"page": 9, "page_size": 20, "total": 1, "pages": 1})
 
     def test_status_and_number_filters(self):
         book, source = self.make_book("W3-FILTER")
@@ -411,7 +424,7 @@ class BoundedLineReadTests(VoucherReadTests):
                       if "teaching_dynamicvoucherline" in query["sql"] and "page_lines" in query["sql"]]
         self.assertTrue(line_reads, "the list must join lines in one statement")
         for sql in line_reads:
-            self.assertIn('"position" BETWEEN 1 AND 30', sql.replace("page_lines.", ""))
+            self.assertIn('"position" BETWEEN 1 AND 30', _sql_text(sql).replace("page_lines.", ""))
 
     def test_a_31st_line_is_corruption_not_a_truncated_statistic(self):
         book, source = self.make_book("W3-BND2")
@@ -435,6 +448,20 @@ class BoundedLineReadTests(VoucherReadTests):
     def test_impossible_stored_amount_degrades_instead_of_rounding(self):
         book, source = self.make_book("W3-BND4")
         voucher = self.make_voucher(book, source, number="BND-4")
+        if connection.vendor == "mysql":
+            # MySQL DECIMAL + CHECK constraints reject the impossible amount at
+            # the storage layer; it can never reach the read path.
+            with self.assertRaises(IntegrityError):
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE teaching_dynamicvoucherline SET debit=0.001 WHERE voucher_id=%s AND position=1",
+                        [voucher["id"].hex])
+            response = self.client.get(self.url(book, "vouchers"))
+            self.assertEqual(response.status_code, 200, response.content)
+            item = response.json()["items"][0]
+            self.assertEqual(item["line_count"], 4)
+            self.assertEqual(item["debit_total"], "0.30")
+            return
         with connection.cursor() as cursor:
             cursor.execute("UPDATE teaching_dynamicvoucherline SET debit=0.001 WHERE voucher_id=%s AND position=1",
                            [voucher["id"].hex])
@@ -443,6 +470,33 @@ class BoundedLineReadTests(VoucherReadTests):
     def test_three_decimal_storage_is_rejected_not_rescaled(self):
         book, source = self.make_book("W3-BND5")
         voucher = self.make_voucher(book, source, number="BND-5")
+        if connection.vendor == "mysql":
+            # MySQL stores DECIMAL(14,2): the column itself enforces two
+            # decimals, so 100.005 is persisted as 100.01 (never a third
+            # decimal) and the read routes return the exact stored value.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE teaching_dynamicvoucherline SET debit=100.005 WHERE voucher_id=%s AND position=1",
+                    [voucher["id"].hex])
+                cursor.execute(
+                    "SELECT debit FROM teaching_dynamicvoucherline WHERE voucher_id=%s AND position=1",
+                    [voucher["id"].hex])
+                stored = cursor.fetchone()[0]
+            self.assertEqual(Decimal(str(stored)), Decimal("100.01"))
+            response = self.client.get(self.url(book, "vouchers"))
+            self.assertEqual(response.status_code, 200, response.content)
+            item = response.json()["items"][0]
+            self.assertEqual(item["debit_total"], "100.21")
+            detail = self.client.get(self.url(book, f"vouchers/{voucher['id']}"))
+            self.assertEqual(detail.status_code, 200, detail.content)
+            self.assertEqual(detail.json()["lines"][0]["debit"], "100.01")
+            # Values outside the DECIMAL range are rejected by MySQL itself.
+            with self.assertRaises((IntegrityError, DataError)):
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE teaching_dynamicvoucherline SET debit=1000000000000.00 "
+                        "WHERE voucher_id=%s AND position=1", [voucher["id"].hex])
+            return
         with connection.cursor() as cursor:
             cursor.execute("UPDATE teaching_dynamicvoucherline SET debit=100.005 WHERE voucher_id=%s AND position=1",
                            [voucher["id"].hex])
@@ -500,6 +554,13 @@ class SnapshotGuardTests(VoucherReadTests):
         book, _ = self.make_book("W3-ENC")
         content = book.content_snapshot.pk
         company = json.dumps({"name": "\ud800", "industry": "x", "scope": "y", "background": "z"})
+        if connection.vendor == "mysql":
+            # MySQL validates JSON columns at storage time and rejects the lone
+            # surrogate before it can be read.
+            with self.assertRaises(OperationalError):
+                set_snapshot(content, "company", company)
+            self.assertEqual(self.client.get(self.url(book)).status_code, 200)
+            return
         set_snapshot(content, "company", company)
         self.assert_safe_error(self.client.get(self.url(book)), 500, "internal_error")
 
@@ -605,12 +666,18 @@ class AttachmentReadTests(VoucherReadTests):
         with CaptureQueriesContext(connection) as captured:
             self.client.get(self.url(book, f"attachments/{attachment.pk}"))
         reads = [query["sql"] for query in captured.captured_queries
-                 if "teaching_casedocumentattachment" in query["sql"] and '"data"' in query["sql"]]
+                 if "teaching_casedocumentattachment" in query["sql"] and '"data"' in _sql_text(query["sql"])]
         self.assertEqual(len(reads), 1, reads)
-        sql = reads[0].replace('"teaching_casedocumentattachment".', "")
-        for predicate in ("typeof(\"data\") = 'blob'", "LENGTH(\"data\")", "\"content_type\" IN",
-                          "\"book_id\" IN", "\"content_id\" =", "\"document_id\" IN",
-                          'CAST("teaching_casecontent"."source_documents" AS text) = '):
+        sql = _sql_text(reads[0]).replace('"teaching_casedocumentattachment".', "")
+        predicates = ['"content_type" IN', '"book_id" IN', '"content_id" =', '"document_id" IN',
+                      "BETWEEN 1 AND 2097152"]
+        if connection.vendor == "mysql":
+            predicates += ['CHAR_LENGTH("data")',
+                           'CAST("teaching_casecontent"."source_documents" AS char) = ']
+        else:
+            predicates += ['typeof("data") = \'blob\'', 'LENGTH("data")',
+                           'CAST("teaching_casecontent"."source_documents" AS text) = ']
+        for predicate in predicates:
             self.assertIn(predicate, sql)
         self.assertIn("BETWEEN 1 AND 2097152", sql)
 
@@ -696,7 +763,9 @@ class NoMutationTests(VoucherReadTests):
         state = {}
         with connection.cursor() as cursor:
             for table in self.TABLES:
-                cursor.execute(f"SELECT * FROM {table} ORDER BY rowid")
+                # First column is each table's primary key; SQLite has rowid,
+                # MySQL does not.
+                cursor.execute(f"SELECT * FROM {table} ORDER BY 1")
                 state[table] = [tuple(row) for row in cursor.fetchall()]
         return state
 

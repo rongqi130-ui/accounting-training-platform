@@ -2262,7 +2262,7 @@ class LedgerDamagedServiceTests(TestCase):
                 self.assertEqual(code_of(caught.exception), "ledger_damaged_voucher")
                 self.assertIn(reason, params_of(caught.exception)["reason"])
 
-        book, _ = self.make_book("I3-DAMAGED-V-UNBALANCED")
+        book, _ = self.make_book("I3-DAMAGED-V-UNBAL")
         self.raw_voucher(book, "DZ-BAD", [
             {"account_code": "1002", "debit": Decimal("1.00")},
             {"account_code": "4001", "credit": Decimal("2.00")},

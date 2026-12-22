@@ -336,3 +336,24 @@ class SelfPracticeTests(TestCase):
         self.assertEqual(PracticeAttempt.objects.count(), 2)
         attempt.refresh_from_db()
         self.assertEqual(attempt.score, 100)
+
+    def test_hd_practice_paging_keeps_each_students_scores_and_mistakes_separate(self):
+        for i in range(22):
+            response = self.start()
+            self.client.post(response.url, self.complete_payload(first_amount="590.00"))
+        for name in ("history", "mistakes"):
+            url = reverse("practice:" + name)
+            first = self.client.get(url)
+            self.assertContains(first, 'class="training-banner"')
+            self.assertContains(first, "data-attempt=", count=20)
+            self.assertContains(first, 'href="?page=2"')
+            rest = self.client.get(url, {"page": 2, "section": "rows"})
+            self.assertContains(rest, "data-attempt=", count=2)
+            self.assertNotContains(rest, "<header")
+            self.assertNotContains(rest, "data-more")
+            self.assertFalse(set(first.context["page"]) & set(rest.context["page"]))
+            if name == "mistakes":
+                self.assertContains(rest, "3 项扣分", count=2)
+            other = Client()
+            other.force_login(self.other_student)
+            self.assertNotContains(other.get(url, {"section": "rows"}), "data-attempt=")

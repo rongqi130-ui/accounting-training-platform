@@ -23,7 +23,7 @@ from django.db import connection
 from . import dynamic_ledgers as ledgers
 from . import ledger_api as api
 from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES
-from .models import CaseContent
+from .models import CaseAssessment, CaseContent, CaseDocumentAttachment
 from .test_accounting_books import teacher
 from .test_dynamic_general import chart_case
 
@@ -305,7 +305,9 @@ class SafetyPathTests(TransactionTestCase):
                    if statement.strip().upper().startswith("SELECT")]
         assert len(selects) == 5, selects
         assert "LEFT OUTER JOIN" in " ".join(selects).upper()
-        assert any("length(CAST(accounts AS BLOB))" in statement for statement in selects)
+        size_expression = ("OCTET_LENGTH(accounts)" if connection.vendor == "mysql"
+                           else "length(CAST(accounts AS BLOB))")
+        assert any(size_expression in statement for statement in selects)
 
     def test_http_path_matches_public_service_data(self):
         public = ledgers.read_general_ledger(self.owner, self.book.pk)
@@ -410,12 +412,12 @@ class RaceTests(TransactionTestCase):
         book = self._book("API-RC")
 
         def delete():
-            # 快照被 CaseAssessment / 附件以 PROTECT 引用，真删会被外键拒绝；
-            # 解除与账套的关联即可让受保护读取看不到该行（缺失语义）。
-            with connection.cursor() as cursor:
-                cursor.execute("PRAGMA ignore_check_constraints = ON")
-                cursor.execute("UPDATE teaching_casecontent SET book_id = NULL "
-                               "WHERE id = %s", [book.content_snapshot.pk])
+            # 快照被 CaseAssessment / 附件以 PROTECT 引用；先删除依赖行，再删除
+            # 快照本身，让受保护读取看不到该行（缺失语义）。SQLite 与 MySQL 均适用。
+            snapshot_id = book.content_snapshot.pk
+            CaseDocumentAttachment.objects.filter(content_id=snapshot_id).delete()
+            CaseAssessment.objects.filter(content_id=snapshot_id).delete()
+            CaseContent.objects.filter(pk=snapshot_id).delete()
 
         self._race(book, delete)
         with self.assertRaises(ValidationError) as caught:
@@ -485,7 +487,7 @@ class RaceTests(TransactionTestCase):
                            [second.pk.hex])
             foreign_id = cursor.fetchone()[0]
         with connection.cursor() as cursor:
-            cursor.execute(api.LOAD_SQL,
+            cursor.execute(api._snapshot_sql(api.LOAD_SQL),
                            [foreign_id, first.pk.hex, ACCOUNT_LIMIT, SNAPSHOT_LIMIT])
             assert cursor.fetchone() is None
         assert api.LOAD_SQL.count("%s") == 4
@@ -822,7 +824,8 @@ class BackendGuardTests(TransactionTestCase):
     def test_sqlite_read_still_works(self):
         snapshot = api.read_snapshot_guarded(self.book)
         assert len(snapshot.accounts) == len(TWO_ACCOUNTS)
-        assert api.SUPPORTED_VENDORS == frozenset({"sqlite"})
+        assert connection.vendor in api.SUPPORTED_VENDORS
+        assert api.SUPPORTED_VENDORS == frozenset({"sqlite", "mysql"})
 
     def test_non_sqlite_vendor_is_refused_with_zero_snapshot_sql(self):
         class VendorProxy:
@@ -853,17 +856,53 @@ class BackendGuardTests(TransactionTestCase):
     def test_vendor_refusal_does_not_fall_back_to_orm(self):
         """拒绝后不得有任何 ORM 快照读取（无容量保护的路径）。"""
         class VendorProxy:
-            vendor = "mysql"
+            vendor = "postgresql"
 
             def __getattr__(self, name):
                 return getattr(connection, name)
 
         with CaptureQueriesContext(connection) as ctx:
             with mock.patch.object(api, "connection", VendorProxy()):
-                with self.assertRaises(ValidationError):
+                with self.assertRaises(ValidationError) as caught:
                     api.authorized_context(self.book)
+        inner = caught.exception.error_dict["book"][0]
+        assert inner.code == api.UNSUPPORTED_BACKEND_CODE
+        assert inner.params is None
         assert not [q for q in ctx.captured_queries
                     if "teaching_casecontent" in q["sql"]]
+
+    def test_snapshot_sql_keeps_sqlite_template_and_translates_for_mysql(self):
+        """`_snapshot_sql` must only rewrite the byte-count expression, never bindings."""
+        expected = {
+            "sqlite": (api.PROBE_SQL, api.LOAD_SQL),
+            "mysql": (
+                api.PROBE_SQL.replace("length(CAST(company AS BLOB))", "OCTET_LENGTH(company)")
+                .replace("length(CAST(accounts AS BLOB))", "OCTET_LENGTH(accounts)")
+                .replace("length(CAST(opening_balances AS BLOB))", "OCTET_LENGTH(opening_balances)")
+                .replace("length(CAST(transactions AS BLOB))", "OCTET_LENGTH(transactions)")
+                .replace("length(CAST(source_documents AS BLOB))", "OCTET_LENGTH(source_documents)"),
+                api.LOAD_SQL.replace(", ".join(FIELDS), ", ".join(f"CAST({field} AS BINARY)" for field in FIELDS))
+                .replace("length(CAST(company AS BLOB))", "OCTET_LENGTH(company)")
+                .replace("length(CAST(accounts AS BLOB))", "OCTET_LENGTH(accounts)")
+                .replace("length(CAST(opening_balances AS BLOB))", "OCTET_LENGTH(opening_balances)")
+                .replace("length(CAST(transactions AS BLOB))", "OCTET_LENGTH(transactions)")
+                .replace("length(CAST(source_documents AS BLOB))", "OCTET_LENGTH(source_documents)"),
+            ),
+        }[connection.vendor]
+        assert (api._snapshot_sql(api.PROBE_SQL), api._snapshot_sql(api.LOAD_SQL)) == expected
+        probe, load = expected
+        assert probe.count("%s") == api.PROBE_SQL.count("%s")
+        assert load.count("%s") == api.LOAD_SQL.count("%s") == 4
+        if connection.vendor == "mysql":
+            for statement in (probe, load):
+                assert statement.count(" AS BINARY)") == (0 if statement is probe else len(FIELDS))
+                assert " AS BLOB" not in statement
+                assert "length(" not in statement
+                for field in FIELDS:
+                    assert statement.count(f"OCTET_LENGTH({field})") == (
+                        2 if field == "accounts" or statement is probe else 1)
+        else:
+            assert (probe, load) == (api.PROBE_SQL, api.LOAD_SQL)
 
 
 class FieldAllowlistTests(TransactionTestCase):
@@ -1055,3 +1094,104 @@ class GuardStatusNormalisationTests(TransactionTestCase):
             response, _body = self._response(api.LedgerApiError(200, code))
             assert response["Cache-Control"] == "private, no-store", code
             assert "Cookie" in response["Vary"], code
+
+
+# Real MySQL coverage for the translated snapshot SQL. Defined only when the
+# suite runs against MySQL so the default SQLite suite neither skips nor
+# substitutes a mock for the backend behavior.
+if connection.vendor == "mysql":
+    class MySQLSnapshotSqlTests(TransactionTestCase):
+        def setUp(self):
+            self.owner = teacher("api_mysql_sql")
+            self.book = chart_case(self.owner, "API-MYSQL-SQL", TWO_ACCOUNTS, OPENINGS)
+
+        def _probe(self):
+            with connection.cursor() as cursor:
+                cursor.execute(api._snapshot_sql(api.PROBE_SQL), [self.book.pk.hex])
+                return cursor.fetchone()
+
+        def test_probe_and_load_use_mysql_stored_byte_lengths(self):
+            row = self._probe()
+            self.assertIsNotNone(row)
+            row_id = row[0]
+            per_field = dict(zip(FIELDS, row[1:1 + len(FIELDS)]))
+            total = row[-1]
+            self.assertEqual(total, sum(per_field.values()))
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT " + ", ".join(f"OCTET_LENGTH({field})" for field in FIELDS)
+                    + " FROM teaching_casecontent WHERE id = %s", [row_id])
+                direct = cursor.fetchone()
+            self.assertEqual(tuple(per_field[field] for field in FIELDS), tuple(direct))
+            snapshot = api.read_snapshot_guarded(self.book)
+            self.assertEqual(snapshot.accounts[0]["name"], "银行存款")
+            with connection.cursor() as cursor:
+                cursor.execute(api._snapshot_sql(api.LOAD_SQL),
+                               [row_id, self.book.pk.hex, per_field["accounts"], total])
+                loaded = cursor.fetchone()
+            self.assertIsNotNone(loaded)
+            self.assertEqual(json.loads(loaded[1]) if isinstance(loaded[1], (str, bytes)) else loaded[1],
+                             snapshot.accounts)
+
+        def test_load_predicates_enforce_exact_boundary(self):
+            row = self._probe()
+            row_id = row[0]
+            per_field = dict(zip(FIELDS, row[1:1 + len(FIELDS)]))
+            total = row[-1]
+            sql = api._snapshot_sql(api.LOAD_SQL)
+            for account_limit, total_limit, expected in (
+                (per_field["accounts"], total, True),
+                (per_field["accounts"] - 1, total, False),
+                (per_field["accounts"], total - 1, False),
+            ):
+                with connection.cursor() as cursor:
+                    cursor.execute(sql, [row_id, self.book.pk.hex, account_limit, total_limit])
+                    self.assertEqual(cursor.fetchone() is not None, expected)
+
+        def test_utf8_and_json_null_payloads(self):
+            content = self.book.content_snapshot
+            accounts = [
+                {"code": "1002", "name": "银行存款\U00020000", "kind": "asset",
+                 "normal_side": "debit", "parent_code": None},
+                {"code": "4001", "name": "实收资本", "kind": "equity",
+                 "normal_side": "credit", "parent_code": None},
+            ]
+            with connection.cursor() as cursor:
+                cursor.execute("UPDATE teaching_casecontent SET accounts = %s WHERE id = %s",
+                               [json.dumps(accounts, ensure_ascii=False), content.pk])
+            snapshot = api.read_snapshot_guarded(self.book)
+            self.assertEqual(snapshot.accounts[0]["name"], "银行存款\U00020000")
+            self.assertIsNone(snapshot.accounts[0]["parent_code"])
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT OCTET_LENGTH(JSON_EXTRACT(accounts, '$[0].name')), "
+                    "CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(accounts, '$[0].name'))), "
+                    "JSON_TYPE(JSON_EXTRACT(accounts, '$[0].parent_code')) "
+                    "FROM teaching_casecontent WHERE id = %s", [content.pk])
+                name_bytes, name_chars, null_type = cursor.fetchone()
+            # 4 Chinese characters (3 UTF-8 bytes each) + 1 four-byte character.
+            self.assertEqual(name_chars, 5)
+            self.assertEqual(name_bytes, 18)
+            self.assertEqual(null_type, "NULL")
+            self.assertGreater(self._probe()[2], 0)
+
+        def test_sql_null_length_semantics_match_sqlite(self):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT OCTET_LENGTH(NULL), (OCTET_LENGTH(NULL) <= %s)",
+                               [SNAPSHOT_LIMIT])
+                length, predicate = cursor.fetchone()
+            self.assertIsNone(length)
+            self.assertIsNone(predicate)
+
+        def test_over_ceiling_chinese_accounts_rejected_at_probe(self):
+            content = self.book.content_snapshot
+            big = [{"code": f"C{i:04d}", "name": "备" * 6000, "kind": "asset",
+                    "normal_side": "debit"} for i in range(300)]
+            with connection.cursor() as cursor:
+                cursor.execute("UPDATE teaching_casecontent SET accounts = %s WHERE id = %s",
+                               [json.dumps(big, ensure_ascii=False), content.pk])
+            with self.assertRaises(ValidationError) as caught:
+                api.read_snapshot_guarded(self.book)
+            inner = caught.exception.error_dict["book"][0]
+            self.assertEqual(inner.code, "ledger_capacity_exceeded")
+            self.assertEqual(inner.params["scope"], "snapshot_accounts")

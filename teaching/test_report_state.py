@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
-from django.db import connection
+from django.db import connection, transaction
 from django.http import Http404
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
@@ -267,3 +267,104 @@ class ReportStateConcurrentReadTests(TransactionTestCase):
         self.assertEqual(after.direct["1002"]["period_debit"], 40)
         self.assertNotEqual(after.state_digest, baseline.state_digest)
         self.assertEqual(connection.transaction_mode, "IMMEDIATE")
+
+
+# MySQL is the second supported backend. These tests need a real MySQL server
+# (they open a second connection to commit concurrently and read MySQL session
+# state), so the class only exists when the suite runs on MySQL; the default
+# SQLite suite neither skips nor fakes them.
+if connection.vendor == "mysql":
+    class MySQLReportStateConsistencyTests(TransactionTestCase):
+        def _peer(self):
+            import pymysql
+
+            settings = connection.settings_dict
+            return pymysql.connect(
+                host=settings["HOST"] or "127.0.0.1",
+                port=int(settings["PORT"] or 3306),
+                user=settings["USER"],
+                password=settings["PASSWORD"],
+                database=settings["NAME"],
+                charset="utf8mb4",
+                autocommit=True,
+            )
+
+        def _session_isolation(self):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT @@session.transaction_isolation")
+                return cursor.fetchone()[0]
+
+        def test_reader_does_not_mix_chart_and_vouchers_across_commit(self):
+            owner = teacher("report_mysql_peer")
+            book, source = january_book(owner)
+            saved = ready_voucher(owner, book, source)
+            baseline = ledgers.load_report_state(owner, book.pk)
+            fetch = ledgers.fetch_validated_vouchers
+
+            def commit_then_read(context, resolved):
+                updated_chart = book.content_snapshot.accounts
+                updated_chart[0]["name"] = "新科目名称"
+                peer = self._peer()
+                try:
+                    with peer.cursor() as cursor:
+                        cursor.execute(
+                            "UPDATE teaching_casecontent SET accounts = %s WHERE book_id = %s",
+                            (json.dumps(updated_chart, ensure_ascii=False), book.pk.hex))
+                        cursor.execute(
+                            "UPDATE teaching_dynamicvoucherline SET debit = 0.20 "
+                            "WHERE voucher_id = %s AND position = 1", (saved["id"].hex,))
+                        cursor.execute(
+                            "UPDATE teaching_dynamicvoucherline SET credit = 0.11 "
+                            "WHERE voucher_id = %s AND position = 3", (saved["id"].hex,))
+                finally:
+                    peer.close()
+                return fetch(context, resolved)
+
+            with patch.object(ledgers, "fetch_validated_vouchers", side_effect=commit_then_read):
+                concurrent = report_state.read_report_state(owner, book.pk)
+            after = ledgers.load_report_state(owner, book.pk)
+            self.assertEqual(concurrent.state_digest, baseline.state_digest)
+            self.assertEqual(concurrent.accounts["1002"]["name"], baseline.accounts["1002"]["name"])
+            self.assertEqual(concurrent.direct["1002"]["period_debit"], 30)
+            self.assertEqual(after.accounts["1002"]["name"], "新科目名称")
+            self.assertEqual(after.direct["1002"]["period_debit"], 40)
+            self.assertNotEqual(after.state_digest, baseline.state_digest)
+            # The snapshot is transaction-scoped: the session keeps its
+            # configured READ COMMITTED isolation and autocommit is restored.
+            self.assertTrue(connection.get_autocommit())
+            self.assertFalse(connection.in_atomic_block)
+            self.assertEqual(self._session_isolation(), "READ-COMMITTED")
+
+        def test_exception_inside_consistent_read_restores_connection_state(self):
+            owner = teacher("report_mysql_exc")
+            book, source = january_book(owner)
+            ready_voucher(owner, book, source)
+            with self.assertRaises(RuntimeError):
+                with report_state._consistent_read():
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT 1")
+                    raise RuntimeError("boom")
+            self.assertTrue(connection.get_autocommit())
+            self.assertFalse(connection.in_atomic_block)
+            self.assertEqual(self._session_isolation(), "READ-COMMITTED")
+            state = ledgers.load_report_state(owner, book.pk)
+            self.assertEqual(state.direct["1002"]["period_debit"], 30)
+
+        def test_nested_consistent_read_keeps_outer_transaction_usable(self):
+            owner = teacher("report_mysql_nested")
+            book, source = january_book(owner)
+            ready_voucher(owner, book, source)
+            baseline = ledgers.load_report_state(owner, book.pk)
+            with transaction.atomic():
+                inner = report_state.read_report_state(owner, book.pk)
+                self.assertEqual(inner.state_digest, baseline.state_digest)
+                with self.assertRaises(RuntimeError):
+                    with report_state._consistent_read():
+                        with connection.cursor() as cursor:
+                            cursor.execute("SELECT 1")
+                        raise RuntimeError("boom")
+                self.assertFalse(connection.get_autocommit())
+                self.assertEqual(report_state.read_report_state(owner, book.pk).state_digest,
+                                 baseline.state_digest)
+            self.assertTrue(connection.get_autocommit())
+            self.assertEqual(self._session_isolation(), "READ-COMMITTED")

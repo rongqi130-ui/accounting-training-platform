@@ -41,6 +41,29 @@ class A01FlowTests(TestCase):
     def report_url(self, event_id):
         return reverse("basic_accounting:submission", args=[self.task.pk, event_id])
 
+    def test_queue_competing_saves_and_replay(self):
+        from unittest.mock import Mock, patch
+        from django.core import signing
+        from practice.draft_queue import encode
+        from teaching.task_queue import apply_task, outcome, SALT
+
+        self.client.force_login(self.student)
+        with self.settings(DRAFT_KAFKA_ENABLED=True), patch("practice.draft_queue.publish") as send:
+            responses = [self.client.post(self.edit_url, self.payload("save", first_credit=value))
+                         for value in ("600.00", "590.00")]
+        self.assertEqual([r.status_code for r in responses], [202, 202])
+        tickets = [signing.loads(r.context["queue_ticket"], salt=SALT) for r in responses]
+        self.assertEqual(outcome(self.task, tickets[0]), "queued")
+        message = Mock()
+        message.key.return_value = str(self.task.pk).encode()
+        message.value.return_value = encode(send.call_args_list[0].args[0])
+        self.assertTrue(apply_task(message))
+        self.assertFalse(apply_task(message))
+        message.value.return_value = encode(send.call_args_list[1].args[0])
+        self.assertFalse(apply_task(message))
+        self.assertEqual([outcome(self.task, t) for t in tickets], ["saved", "conflict"])
+        self.assertEqual(VoucherDraft.objects.get(task=self.task).version, 1)
+
     def test_unbalanced_voucher_can_be_saved_but_cannot_post(self):
         self.client.force_login(self.student)
         self.assertRedirects(

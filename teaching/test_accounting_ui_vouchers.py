@@ -147,9 +147,9 @@ class VoucherWorkspaceTests(TestCase):
 
     def test_pagination_is_server_side_and_matches_the_declared_page_size(self):
         page = self.client.get(self.list_page)
-        self.assertContains(page, "const PAGE_SIZE = 50;")
+        self.assertContains(page, "const PAGE_SIZE = 20;")
         self.assertEqual(self.client.get(self.collection).json()["pagination"],
-                         {"page": 1, "page_size": 50, "total": 2, "pages": 1})
+                         {"page": 1, "page_size": 20, "total": 2, "pages": 1})
         first = self.client.get(self.collection + "?page=1&page_size=1").json()
         self.assertEqual(first["pagination"], {"page": 1, "page_size": 1, "total": 2, "pages": 2})
         self.assertEqual([item["number"] for item in first["items"]], [""])

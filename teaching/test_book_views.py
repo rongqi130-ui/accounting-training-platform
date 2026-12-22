@@ -1,4 +1,4 @@
-"""Exercise the W2 product routes and their real SQLite storage predicates."""
+"""Exercise the W2 product routes and their real SQLite and MySQL storage predicates."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from unittest.mock import patch
@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import OperationalError, connection, connections
+from django.db import OperationalError, connection, connections, transaction
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -14,7 +14,7 @@ from django.urls import reverse
 from . import accounting_books as books
 from . import book_views
 from .attachment_test_data import PDF
-from .ledger_api import LOAD_SQL, PROBE_SQL
+from .ledger_api import LOAD_SQL, PROBE_SQL, _snapshot_sql
 from .ledger_guards import MAX_ACCOUNTS_STORAGE_BYTES, MAX_SNAPSHOT_STORAGE_BYTES, SNAPSHOT_FIELDS
 from .models import AccountingBook, Case, CaseAssessment, CaseContent, CaseDocumentAttachment, CaseResource, DynamicVoucher
 from .services import TEACHER_GROUP
@@ -35,8 +35,35 @@ def update_storage(snapshot_id, *, company=None, accounts=None):
                                [value, snapshot_id])
 
 
-def ledger_lengths(snapshot):
-    return [len(json.dumps(getattr(snapshot, field)).encode()) for field in SNAPSHOT_FIELDS]
+def stored_lengths(pk):
+    # Independent byte check before exercising the HTTP guards.
+    expressions = [f"OCTET_LENGTH({field})" if connection.vendor == "mysql"
+                   else f"length(CAST({field} AS BLOB))" for field in SNAPSHOT_FIELDS]
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT {', '.join(expressions)} FROM teaching_casecontent WHERE id=%s", [pk])
+        return dict(zip(SNAPSHOT_FIELDS, cursor.fetchone()))
+
+
+def set_storage_size(snapshot, field, target):
+    # JSON columns strip trailing whitespace. Keep the filler inside a string
+    # in an unprojected metadata field, measuring the backend's own formatting.
+    value = json.loads(json.dumps(getattr(snapshot, field)))
+    row = value[0] if field == "accounts" else value
+    row["storage_probe"] = ""
+    update_storage(snapshot.pk, **{field: json.dumps(value)})
+    missing = target - stored_lengths(snapshot.pk)[field]
+    if missing < 0:
+        raise AssertionError("Fixture already exceeds requested size")
+    row["storage_probe"] = "x" * missing
+    update_storage(snapshot.pk, **{field: json.dumps(value)})
+    actual = stored_lengths(snapshot.pk)[field]
+    if actual != target:
+        raise AssertionError(f"{field}: expected {target} stored bytes, got {actual}")
+
+
+def set_total_size(snapshot, target):
+    sizes = stored_lengths(snapshot.pk)
+    set_storage_size(snapshot, "company", target - sum(sizes.values()) + sizes["company"])
 
 
 class TeacherBookHTTPTests(TestCase):
@@ -68,6 +95,18 @@ class TeacherBookHTTPTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
         self.assertEqual(response["Cache-Control"], "private, no-store")
         self.assertIn("Cookie", response["Vary"])
+
+    def assert_mysql_rejects_json(self, snapshot, field, raw):
+        with self.assertRaises(OperationalError) as rejected, transaction.atomic():
+            with connection.cursor() as cursor:
+                column = connection.ops.quote_name(field)
+                cursor.execute(f"UPDATE teaching_casecontent SET {column}=%s WHERE id=%s", [raw, snapshot.pk])
+        self.assertEqual(rejected.exception.args[0], 3140)
+        self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), getattr(snapshot, field))
+        self.assertEqual(self.detail(snapshot.book).status_code, 200)
+        replay = post(self.client, self.payload)
+        self.assertEqual(replay.status_code, 200)
+        self.assertTrue(replay.json()["replayed"])
 
     def test_lifecycle_and_copy_integrity(self):
         book = self.create()
@@ -237,7 +276,7 @@ class TeacherBookHTTPTests(TestCase):
     def test_oversized_snapshot_is_listed_but_detail_refuses_and_replay_succeeds(self):
         book = self.create()
         snapshot = book.content_snapshot
-        update_storage(snapshot.pk, accounts=json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1))
+        set_storage_size(snapshot, "accounts", MAX_ACCOUNTS_STORAGE_BYTES + 1)
         self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
         self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
         replay = post(self.client, self.payload)
@@ -267,7 +306,8 @@ class TeacherBookHTTPTests(TestCase):
                                      for q in captured), 2)
                 writes = [q["sql"] for q in captured if q["sql"].startswith(("INSERT ", "DELETE ", "UPDATE "))]
                 self.assertEqual(len(writes), 1)
-                self.assertTrue(writes[0].startswith('UPDATE "teaching_caseresource" SET "revision" ='))
+                quote = connection.ops.quote_name
+                self.assertTrue(writes[0].startswith(f'UPDATE {quote("teaching_caseresource")} SET {quote("revision")} ='))
                 self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), damage)
                 CaseContent.objects.filter(pk=snapshot.pk).update(**{field: getattr(snapshot, field)})
 
@@ -285,13 +325,12 @@ class TeacherBookHTTPTests(TestCase):
     def test_replay_storage_exceptions_do_not_load_oversized_body(self):
         book = self.create()
         snapshot = book.content_snapshot
-        cases = (
-            {"accounts": json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1)},
-            {"company": json.dumps(snapshot.company).ljust(MAX_SNAPSHOT_STORAGE_BYTES)},
-        )
-        for fields in cases:
-            with self.subTest(field=next(iter(fields))):
-                update_storage(snapshot.pk, **fields)
+        for field in ("accounts", "company"):
+            with self.subTest(field=field):
+                if field == "accounts":
+                    set_storage_size(snapshot, field, MAX_ACCOUNTS_STORAGE_BYTES + 1)
+                else:
+                    set_total_size(snapshot, MAX_SNAPSHOT_STORAGE_BYTES + 1)
                 with CaptureQueriesContext(connection) as captured:
                     response = post(self.client, self.payload)
                 self.assertEqual(response.status_code, 200, response.content)
@@ -300,8 +339,8 @@ class TeacherBookHTTPTests(TestCase):
                 self.assertTrue(response.json()["replayed"])
                 reads = [q["sql"] for q in captured if "teaching_casecontent" in q["sql"]]
                 self.assertEqual(len(reads), 1)
-                self.assertIn("length(CAST", reads[0])
-                update_storage(snapshot.pk, **{field: json.dumps(getattr(snapshot, field)) for field in fields})
+                self.assertIn("OCTET_LENGTH(" if connection.vendor == "mysql" else "length(CAST", reads[0])
+                update_storage(snapshot.pk, **{field: json.dumps(getattr(snapshot, field))})
 
     def test_replay_does_not_read_damaged_snapshot_for_unowned_source(self):
         book = self.create()
@@ -353,7 +392,13 @@ class TeacherBookHTTPTests(TestCase):
                 limit = MAX_ACCOUNTS_STORAGE_BYTES if field == "accounts" else MAX_SNAPSHOT_STORAGE_BYTES
                 self.assertLess(actual + (other_bytes if field == "company" else 0), limit)
                 self.assertGreater(len(json.dumps(value).encode("utf-8")), limit)
+                if name == "invalid nested encoding" and connection.vendor == "mysql":
+                    self.assert_mysql_rejects_json(snapshot, field, raw)
+                    continue
                 update_storage(snapshot.pk, **{field: raw})
+                sizes = stored_lengths(snapshot.pk)
+                self.assertLess(sizes["accounts"], MAX_ACCOUNTS_STORAGE_BYTES)
+                self.assertLess(sum(sizes.values()), MAX_SNAPSHOT_STORAGE_BYTES)
                 with CaptureQueriesContext(connection) as captured:
                     response = post(self.client, self.payload)
                 reads = [q["sql"] for q in captured if q["sql"].startswith("SELECT")
@@ -369,9 +414,9 @@ class TeacherBookHTTPTests(TestCase):
                     self.assert_error(detail, 500, "internal_error")
                     self.assertEqual(response.content, detail.content)
                 self.assertEqual(len(reads), 2)
-                self.assertTrue(reads[0].startswith("SELECT id, length(CAST"))
+                self.assertTrue(reads[0].startswith(_snapshot_sql("SELECT id, length(CAST(company AS BLOB))")))
                 self.assertIn("WHERE id =", reads[1])
-                self.assertIn('AND length(CAST(accounts AS BLOB)) <= 4194304', reads[1])
+                self.assertIn(_snapshot_sql('AND length(CAST(accounts AS BLOB)) <= 4194304'), reads[1])
                 self.assertTrue(reads[1].endswith("<= 8388608"))
                 self.assertEqual(stored, value)
 
@@ -391,14 +436,26 @@ class TeacherBookHTTPTests(TestCase):
         )
         for field, value in cases:
             with self.subTest(field=field, value=value):
+                if connection.vendor == "mysql" and r"\ud800" in json.dumps(value):
+                    self.assert_mysql_rejects_json(snapshot, field, json.dumps(value))
+                    continue
                 CaseContent.objects.filter(pk=snapshot.pk).update(**{field: value})
                 response, detail = post(self.client, self.payload), self.detail(book)
                 self.assert_error(detail, 500, "internal_error")
                 self.assert_error(response, 500, "internal_error")
                 self.assertEqual(response.content, detail.content)
                 self.assertIsNone(response.json()["error"]["params"])
-                self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), value)
+                if connection.vendor == "mysql":
+                    # The server accepts an orphan low surrogate but emits invalid UTF-8.
+                    with connection.cursor() as cursor:
+                        column = connection.ops.quote_name(field)
+                        cursor.execute(f"SELECT CAST({column} AS BINARY) FROM teaching_casecontent WHERE id=%s",
+                                       [snapshot.pk])
+                        self.assertEqual(json.loads(cursor.fetchone()[0].decode("utf-8", "surrogatepass")), value)
+                else:
+                    self.assertEqual(getattr(CaseContent.objects.get(pk=snapshot.pk), field), value)
                 CaseContent.objects.filter(pk=snapshot.pk).update(**{field: getattr(snapshot, field)})
+                self.assertEqual(self.detail(book).status_code, 200)
 
     def test_both_book_reads_accept_multibyte_text_and_decoded_surrogate_pairs(self):
         book = self.create()
@@ -429,17 +486,32 @@ class TeacherBookHTTPTests(TestCase):
     def test_stored_exact_limits_and_one_byte_over(self):
         book = self.create()
         snapshot = book.content_snapshot
-        accounts = json.dumps(snapshot.accounts).ljust(MAX_ACCOUNTS_STORAGE_BYTES)
-        normal_company = json.dumps(snapshot.company)
-        remaining = sum(ledger_lengths(snapshot)[2:])
-        company = normal_company.ljust(MAX_SNAPSHOT_STORAGE_BYTES - len(accounts) - remaining)
-        update_storage(snapshot.pk, accounts=accounts, company=company)
-        response = self.detail(book)
-        self.assertEqual(response.status_code, 200, response.content)
-        update_storage(snapshot.pk, company=company + " ")
-        self.assert_error(self.detail(book), 422, "snapshot_capacity_exceeded")
-        update_storage(snapshot.pk, accounts=accounts + " ", company=normal_company)
-        self.assertEqual(self.detail(book).json()["error"]["params"]["scope"], "snapshot_accounts")
+        # ASCII isolates stored-size checks from the separate ensure_ascii
+        # serialization budget, which expands non-ASCII text on MySQL.
+        values = {field: json.loads(json.dumps(getattr(snapshot, field), ensure_ascii=False)
+                                    .encode("ascii", "replace")) for field in SNAPSHOT_FIELDS}
+        CaseContent.objects.filter(pk=snapshot.pk).update(**values)
+        snapshot.refresh_from_db()
+        for delta in (-1, 0, 1):
+            with self.subTest(delta=delta, scope="accounts"):
+                set_storage_size(snapshot, "accounts", MAX_ACCOUNTS_STORAGE_BYTES + delta)
+                response = self.detail(book)
+                if delta <= 0:
+                    self.assertEqual(response.status_code, 200, response.content)
+                else:
+                    self.assert_error(response, 422, "snapshot_capacity_exceeded")
+                    self.assertEqual(response.json()["error"]["params"]["scope"], "snapshot_accounts")
+        set_storage_size(snapshot, "accounts", MAX_ACCOUNTS_STORAGE_BYTES)
+        for delta in (-1, 0, 1):
+            with self.subTest(delta=delta, scope="total"):
+                set_total_size(snapshot, MAX_SNAPSHOT_STORAGE_BYTES + delta)
+                self.assertEqual(sum(stored_lengths(snapshot.pk).values()), MAX_SNAPSHOT_STORAGE_BYTES + delta)
+                response = self.detail(book)
+                if delta <= 0:
+                    self.assertEqual(response.status_code, 200, response.content)
+                else:
+                    self.assert_error(response, 422, "snapshot_capacity_exceeded")
+                    self.assertEqual(response.json()["error"]["params"]["scope"], "snapshot_total")
 
     def test_historical_damage_returns_fixed_500(self):
         book = self.create()
@@ -447,20 +519,26 @@ class TeacherBookHTTPTests(TestCase):
                             ("source_documents", {"private": "name"})):
             with self.subTest(attr=attr):
                 snapshot = CaseContent.objects.get(book=book)
+                if attr == "accounts" and connection.vendor == "mysql":
+                    self.assert_mysql_rejects_json(snapshot, attr, json.dumps(value))
+                    continue
                 original = getattr(snapshot, attr)
                 CaseContent.objects.filter(pk=snapshot.pk).update(**{attr: value})
                 self.assert_error(self.detail(book), 500, "internal_error")
                 CaseContent.objects.filter(pk=snapshot.pk).update(**{attr: original})
         snapshot = book.content_snapshot
-        with connection.cursor() as cursor:
-            cursor.execute("PRAGMA ignore_check_constraints = ON")
-            try:
-                update_storage(snapshot.pk, company="{malformed")
-                self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
-                self.assert_error(self.detail(book), 500, "internal_error")
-            finally:
-                update_storage(snapshot.pk, company=json.dumps(snapshot.company))
-                cursor.execute("PRAGMA ignore_check_constraints = OFF")
+        if connection.vendor == "mysql":
+            self.assert_mysql_rejects_json(snapshot, "company", "{malformed")
+        else:
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA ignore_check_constraints = ON")
+                try:
+                    update_storage(snapshot.pk, company="{malformed")
+                    self.assertIsNone(self.client.get(self.collection).json()["items"][0]["period"])
+                    self.assert_error(self.detail(book), 500, "internal_error")
+                finally:
+                    update_storage(snapshot.pk, company=json.dumps(snapshot.company))
+                    cursor.execute("PRAGMA ignore_check_constraints = OFF")
         snapshot.document_attachments.all().delete()
         CaseAssessment.objects.filter(content=snapshot).delete()
         snapshot.delete()
@@ -496,7 +574,7 @@ class TeacherBookHTTPTests(TestCase):
     def test_source_capacity_refused_before_loading_and_key_remains_available(self):
         source = self.source
         normal = json.dumps(source.accounts)
-        update_storage(source.pk, accounts=normal.ljust(MAX_ACCOUNTS_STORAGE_BYTES + 1))
+        set_storage_size(source, "accounts", MAX_ACCOUNTS_STORAGE_BYTES + 1)
         with CaptureQueriesContext(connection) as captured:
             response = post(self.client, self.payload)
         self.assert_error(response, 422, "snapshot_capacity_exceeded")
@@ -571,10 +649,9 @@ class GuardedBookRaceTests(TransactionTestCase):
                         replacement = CaseContent.objects.create(book_id=book.pk, **values)
                         return replacement.pk
                     elif mode == "accounts":
-                        update_storage(snapshot.pk, accounts=json.dumps(values["accounts"]).ljust(
-                            MAX_ACCOUNTS_STORAGE_BYTES + 1))
+                        set_storage_size(snapshot, "accounts", MAX_ACCOUNTS_STORAGE_BYTES + 1)
                     elif mode == "total":
-                        update_storage(snapshot.pk, company=json.dumps(company).ljust(MAX_SNAPSHOT_STORAGE_BYTES))
+                        set_total_size(snapshot, MAX_SNAPSHOT_STORAGE_BYTES + 1)
                     else:
                         CaseContent.objects.filter(pk=snapshot.pk).update(company=company)
                     return snapshot.pk
@@ -584,11 +661,13 @@ class GuardedBookRaceTests(TransactionTestCase):
             seen = []
             mutations = []
 
+            probe, load = _snapshot_sql(PROBE_SQL), _snapshot_sql(LOAD_SQL)
+
             def observe(execute, sql, params, many, context):
-                if sql == PROBE_SQL:
+                if sql == probe:
                     seen.append(sql)
-                if sql == LOAD_SQL:
-                    self.assertEqual(seen, [PROBE_SQL])
+                if sql == load:
+                    self.assertEqual(seen, [probe])
                     self.assertEqual(params, [snapshot.pk, book.pk.hex, MAX_ACCOUNTS_STORAGE_BYTES,
                                               MAX_SNAPSHOT_STORAGE_BYTES])
                     seen.append(sql)
@@ -598,7 +677,7 @@ class GuardedBookRaceTests(TransactionTestCase):
 
             with self.subTest(mode=mode), connection.execute_wrapper(observe):
                 response = client.get(reverse("books:detail", args=[book.pk]))
-                self.assertEqual(seen, [PROBE_SQL, LOAD_SQL])
+                self.assertEqual(seen, [probe, load])
                 self.assertEqual(len(mutations), 1)
                 if mode == "replace":
                     self.assertNotEqual(mutations[0], snapshot.pk)

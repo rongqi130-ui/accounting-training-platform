@@ -1,4 +1,5 @@
 """W5 lifecycle checks using the production routes and database operations."""
+from contextlib import contextmanager
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -12,6 +13,58 @@ from .models import CaseContent, DiscardedVoucherRequest, DynamicVoucher
 from .test_accounting_books import teacher
 from .test_dynamic_vouchers import payload_for
 from .test_voucher_writes import EMPTY, JSON, VoucherWriteFixture
+
+
+@contextmanager
+def write_fault(name, trigger):
+    # MySQL trigger DDL implicitly commits. Inject the equivalent change at
+    # the SQL boundary inside the application's real transaction instead.
+    if connection.vendor == "sqlite":
+        with connection.cursor() as cursor:
+            cursor.execute(trigger)
+        try:
+            yield
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute(f"DROP TRIGGER {name}")
+        return
+
+    hits = []
+
+    def inject(execute, sql, params, many, context):
+        if name == "w5_rollback" and "BEFORE INSERT" in trigger and sql.startswith(
+                "INSERT INTO `teaching_discardedvoucherrequest`"):
+            hits.append(sql)
+            raise DatabaseError("tombstone failure")
+        if name == "w5_rollback" and "BEFORE DELETE" in trigger and sql.startswith(
+                "DELETE FROM `teaching_dynamicvoucher`"):
+            hits.append(sql)
+            sql += " AND 1=0"
+        elif name == "w5_ignore_tomb" and sql.startswith("INSERT INTO `teaching_discardedvoucherrequest`"):
+            hits.append(sql)
+            return execute("DELETE FROM teaching_discardedvoucherrequest WHERE 1=0", (), False, context)
+        elif name == "w5_ignore_tail" and sql.startswith("DELETE FROM `teaching_dynamicvoucherline`"):
+            hits.append(sql)
+            sql += " AND position < 3"
+        elif name in ("w5_wrong_position", "w5_wrong_scale") and sql.startswith(
+                "INSERT INTO `teaching_dynamicvoucherline`"):
+            columns = [c.strip(" `") for c in sql.split("(", 1)[1].split(")", 1)[0].split(",")]
+            params = list(params)
+            for i in range(0, len(params), len(columns)):
+                position = params[i + columns.index("position")]
+                if name == "w5_wrong_position" and position == 2:
+                    hits.append(sql)
+                    params[i + columns.index("position")] = 3
+                elif name == "w5_wrong_scale" and position == 1:
+                    # DECIMAL(14,2) rounds 2.101 back to 2.10. Drift by a full cent.
+                    hits.append(sql)
+                    params[i + columns.index("debit")] = Decimal("2.11")
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(inject):
+        yield
+    if not hits:
+        raise AssertionError(f"Fault did not reach SQL: {name}")
 
 
 class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
@@ -221,7 +274,7 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
                                  (draft["id"], "discard", "voucher_conflict")):
             with self.subTest(route=route, code=code), CaptureQueriesContext(connection) as captured:
                 self.assert_recovery(self.action(key, route, 1), code, 0, complete=False)
-            statements = [q["sql"] for q in captured]
+            statements = [q["sql"].replace('`', '"') for q in captured]
             self.assertEqual(sum('"recovery_document_ids"' in sql for sql in statements), 1)
             self.assertFalse(any("teaching_casecontent" in sql or
                                  'FROM "teaching_dynamicvoucherline"' in sql for sql in statements))
@@ -248,7 +301,7 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
         before = self.state()
 
         def inject(execute, sql, params, many, context):
-            if '"recovery_document_ids"' in sql:
+            if '"recovery_document_ids"' in sql.replace('`', '"'):
                 return execute("SELECT * FROM w5_missing_recovery_table", None, False, context)
             return execute(sql, params, many, context)
 
@@ -290,8 +343,8 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
                        lambda: self.edit(draft["id"], 0, self.balanced(number="OTHER"), ready=True)):
             with CaptureQueriesContext(connection) as captured:
                 self.assert_error(invoke(), 422, "snapshot_capacity_exceeded")
-            self.assertTrue(any("length(CAST(accounts AS BLOB))" in q["sql"] for q in captured))
-            self.assertFalse(any("SELECT company, accounts" in q["sql"] for q in captured))
+            self.assertTrue(any(("OCTET_LENGTH(accounts)" if connection.vendor == "mysql" else "length(CAST(accounts AS BLOB))") in q["sql"] for q in captured))
+            self.assertFalse(any(q["sql"].startswith(("SELECT company, accounts", "SELECT CAST(company AS BINARY)")) for q in captured))
             self.assertEqual(self.state(), before)
         self.saved(self.action(ready["id"], "reopen"), 1, "draft")
         self.assertEqual(self.action(ready["id"], "discard", 1).json(), {"id": ready["id"], "deleted": True})
@@ -328,14 +381,9 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
             "BEFORE DELETE ON teaching_dynamicvoucher BEGIN SELECT RAISE(IGNORE); END",
         )
         for trigger in triggers:
-            with connection.cursor() as cursor:
-                cursor.execute(f"CREATE TRIGGER w5_rollback {trigger}")
-            try:
+            with write_fault("w5_rollback", f"CREATE TRIGGER w5_rollback {trigger}"):
                 self.assert_error(self.action(key, "discard"), 500, "internal_error")
                 self.assertEqual(self.state(), before)
-            finally:
-                with connection.cursor() as cursor:
-                    cursor.execute("DROP TRIGGER w5_rollback")
         self.assertEqual(self.action(key, "discard").json(), {"id": key, "deleted": True})
 
     def test_silently_ignored_tombstone_insert_rolls_back_both_discard_entry_points(self):
@@ -344,18 +392,13 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
         key, payload = uuid4(), self.balanced("2.72", number="IGNORED-TOMB")
         draft = self.saved(self.post(payload, key=key), 0, "draft", http_status=201)
         before = self.state()
-        with connection.cursor() as cursor:
-            cursor.execute("CREATE TRIGGER w5_ignore_tomb BEFORE INSERT ON teaching_discardedvoucherrequest "
-                           "BEGIN SELECT RAISE(IGNORE); END")
-        try:
+        with write_fault("w5_ignore_tomb", "CREATE TRIGGER w5_ignore_tomb BEFORE INSERT ON teaching_discardedvoucherrequest "
+                           "BEGIN SELECT RAISE(IGNORE); END"):
             self.assert_error(self.action(draft["id"], "discard"), 500, "internal_error")
             self.assertEqual(self.state(), before)
             with self.assertRaises(DatabaseError):
                 dynamic_vouchers.discard_draft(self.owner, self.book.pk, draft["id"], 0)
             self.assertEqual(self.state(), before)
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute("DROP TRIGGER w5_ignore_tomb")
         self.assert_ledgers("7.83", count=1)
         replay = self.post(payload, key=key)
         self.assertEqual(replay.json(), {"voucher": draft, "replayed": True})
@@ -388,18 +431,13 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
         long = {**short, "lines": short["lines"] + self.balanced("0.81")["lines"]}
         draft = self.saved(self.post(long), 0, "draft", http_status=201)
         before = self.state()
-        with connection.cursor() as cursor:
-            cursor.execute("CREATE TRIGGER w5_ignore_tail BEFORE DELETE ON teaching_dynamicvoucherline "
-                           "WHEN OLD.position>=3 BEGIN SELECT RAISE(IGNORE); END")
-        try:
+        with write_fault("w5_ignore_tail", "CREATE TRIGGER w5_ignore_tail BEFORE DELETE ON teaching_dynamicvoucherline "
+                           "WHEN OLD.position>=3 BEGIN SELECT RAISE(IGNORE); END"):
             self.assert_error(self.edit(draft["id"], 0, short, ready=True), 500, "internal_error")
             self.assertEqual(self.state(), before)
             with self.assertRaises(DatabaseError):
                 dynamic_vouchers.update_voucher(self.owner, self.book.pk, draft["id"], 0, short, ready=True)
             self.assertEqual(self.state(), before)
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute("DROP TRIGGER w5_ignore_tail")
         self.assert_ledgers("0.00", count=0)
         self.assertEqual(len(self.saved(self.edit(draft["id"], 0, short, ready=True), 1, "ready")["lines"]), 2)
 
@@ -411,11 +449,9 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
         before = self.state()
         session_id = uuid4()
         edited = self.balanced("4.19", number="POSITION-READY")
-        with connection.cursor() as cursor:
-            cursor.execute("CREATE TRIGGER w5_wrong_position AFTER INSERT ON teaching_dynamicvoucherline "
+        with write_fault("w5_wrong_position", "CREATE TRIGGER w5_wrong_position AFTER INSERT ON teaching_dynamicvoucherline "
                            "WHEN NEW.position=2 BEGIN UPDATE teaching_dynamicvoucherline "
-                           "SET position=3 WHERE id=NEW.id; END")
-        try:
+                           "SET position=3 WHERE id=NEW.id; END"):
             self.assert_error(self.edit(formal_row["id"], 0, edited, ready=True,
                                         session_id=str(session_id)), 500, "internal_error")
             self.assertEqual(self.state(), before)
@@ -427,20 +463,15 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
                 dynamic_vouchers.save_draft(self.owner, self.book.pk, {**draft, "memo": "different"},
                                            voucher_id=draft_row["id"], expected_revision=0, session_id=session_id)
             self.assertEqual(self.state(), before)
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute("DROP TRIGGER w5_wrong_position")
         self.assert_ledgers("7.83", count=1)
 
     def test_creation_rejects_stored_amount_drift_with_the_correct_line_count(self):
         key = uuid4()
         payload = self.balanced("2.10", number="WRONG-SCALE")
         before = self.state()
-        with connection.cursor() as cursor:
-            cursor.execute("CREATE TRIGGER w5_wrong_scale AFTER INSERT ON teaching_dynamicvoucherline "
+        with write_fault("w5_wrong_scale", "CREATE TRIGGER w5_wrong_scale AFTER INSERT ON teaching_dynamicvoucherline "
                            "WHEN NEW.position=1 BEGIN UPDATE teaching_dynamicvoucherline "
-                           "SET debit=2.101 WHERE id=NEW.id; END")
-        try:
+                           "SET debit=2.101 WHERE id=NEW.id; END"):
             with self.assertRaises(DatabaseError):
                 dynamic_vouchers.create_voucher(self.owner, self.book.pk, key, payload, ready=True)
             self.assertEqual(self.state(), before)
@@ -449,9 +480,6 @@ class VoucherLifecycleHTTPTests(VoucherWriteFixture, TestCase):
             self.assertEqual(self.state(), before)
             self.assert_error(self.post(payload, key=key, ready=True), 500, "internal_error")
             self.assertEqual(self.state(), before)
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute("DROP TRIGGER w5_wrong_scale")
         self.assert_ledgers("0.00", count=0)
         created = self.saved(self.post(payload, key=key, ready=True), 0, "ready", http_status=201)
         self.assertEqual(self.post(payload, key=key, ready=True).json(), {"voucher": created, "replayed": True})

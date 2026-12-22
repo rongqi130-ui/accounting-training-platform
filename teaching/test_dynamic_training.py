@@ -299,6 +299,11 @@ class DynamicTrainingTests(TestCase):
         task.refresh_from_db()
         self.assess(task, book, {})
         self.assertEqual(submission_for_grade(list(task.dynamic_submissions.all()), assignment), first)
+        self.client.force_login(self.owner)
+        grades = self.client.get(reverse("classroom", args=[self.classroom.pk]), {"tab": "grades"})
+        self.assertContains(grades, "最高有效成绩")
+        self.assertContains(grades, reverse("teacher_dynamic_submission", args=[task.pk, first.attempt]))
+        self.assertContains(grades, f"{first.score:.2f} 分")
         self.assertEqual(first.case_version_id, case.pk)
         self.assertEqual(book.content_snapshot.company["name"], "模拟企业")
 

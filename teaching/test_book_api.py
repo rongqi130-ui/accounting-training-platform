@@ -181,7 +181,7 @@ class QueryGuardTests(_Base):
         cases = [
             ("", ("books",), (1, 20)),
             ("page=2&page_size=50", ("books",), (2, 50)),
-            ("", ("vouchers",), (1, 50)),
+            ("", ("vouchers",), (1, 20)),
             ("page_size=200", ("vouchers",), (1, 200)),
         ]
         for query, (kind,), expected in cases:

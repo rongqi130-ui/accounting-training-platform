@@ -1,11 +1,12 @@
-"""W4 Django Client coverage through the production URLConf and SQLite."""
+"""W4 Django Client coverage through the production URLConf on SQLite and MySQL."""
 import json
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from django.db import IntegrityError, OperationalError, connection, connections, transaction
+from django.db import DatabaseError, IntegrityError, OperationalError, connection, connections, transaction
 from django.db.models import F
 from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
@@ -19,6 +20,16 @@ from .test_dynamic_vouchers import payload_for
 
 JSON = "application/json"
 EMPTY = {"number": "", "date": None, "business_id": "", "memo": "", "document_ids": [], "lines": []}
+
+
+def normalized(sql):
+    return sql.replace("`", '"')
+
+
+def book_lock(sql):
+    if connection.vendor == "mysql":
+        return 'FROM `teaching_accountingbook`' in sql and "FOR UPDATE" in sql
+    return sql.startswith('UPDATE "teaching_accountingbook"')
 
 
 class VoucherWriteFixture:
@@ -234,60 +245,95 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
             cursor.execute("SELECT * FROM teaching_dynamicvoucherline WHERE voucher_id=%s ORDER BY position", [key])
             return header, cursor.fetchall()
 
+    @contextmanager
+    def damaged_field(self, key, column, value, *, revision=None, line=False):
+        table = "teaching_dynamicvoucherline" if line else "teaching_dynamicvoucher"
+        where = "voucher_id=%s AND position=1" if line else "id=%s"
+        sql = f"UPDATE {table} SET {column}={value} WHERE {where}"
+        if revision is not None:
+            DynamicVoucher.objects.filter(pk=key).update(revision=revision)
+        if connection.vendor == "sqlite":
+            with connection.cursor() as cursor:
+                cursor.execute(sql, [key])
+            yield
+            return
+        # Strict MySQL refuses invalid bytes/dates. Verify rejection, then
+        # supply corrupt bytes solely in the optional recovery projection.
+        with self.assertRaises(DatabaseError) as rejected, transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(sql.replace("CAST(X'80' AS TEXT)", "X'80'"), [key])
+        self.assertIn(rejected.exception.args[0], (1292, 1366, 3854))
+        source = f"CAST(`{table}`.`{column}` AS BINARY)"
+        hits = []
+
+        def damage(execute, statement, params, many, context):
+            if source in statement:
+                hits.append(statement)
+                # Even a nullable date must reach the decoder in this test.
+                statement = statement.replace(f"WHEN `{table}`.`{column}` IS NULL THEN NULL",
+                                              "WHEN 1=0 THEN NULL").replace(source, "X'80'")
+            return execute(statement, params, many, context)
+
+        with connection.execute_wrapper(damage):
+            yield hits
+
     def test_invalid_utf8_preserves_scoped_revision_without_a_second_body_read(self):
         row = self.post(payload_for(self.source)).json()["voucher"]
-        with connection.cursor() as cursor:
-            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT), revision=7 WHERE id=%s",
-                           [UUID(row["id"]).hex])
-        before = self.raw_voucher_state(row["id"])
-        self.assertEqual(before[0][:2], (7, "80"))
-        with CaptureQueriesContext(connection) as captured:
-            response = self.edit(row["id"], 0)
-        self.assert_recovery_omitted(response, 7)
-        statements = [item["sql"] for item in captured]
-        metadata = next(i for i, sql in enumerate(statements) if 'FROM "teaching_dynamicvoucher"' in sql)
-        bodies = [i for i, sql in enumerate(statements) if '"recovery_document_ids"' in sql]
-        self.assertEqual(len(bodies), 1)
-        self.assertLess(metadata, bodies[0])
-        self.assertNotIn('"memo"', statements[metadata])
-        self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in sql for sql in statements))
-        self.assertTrue(any("ROLLBACK TO SAVEPOINT" in sql for sql in statements[bodies[0] + 1:]))
-        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+        with self.damaged_field(UUID(row["id"]).hex, "memo", "CAST(X'80' AS TEXT)", revision=7) as hits:
+            before = self.raw_voucher_state(row["id"])
+            if connection.vendor == "sqlite":
+                self.assertEqual(before[0][:2], (7, "80"))
+            with CaptureQueriesContext(connection) as captured:
+                response = self.edit(row["id"], 0)
+            self.assert_recovery_omitted(response, 7)
+            if hits is not None:
+                self.assertEqual(len(hits), 1)
+            statements = [normalized(item["sql"]) for item in captured]
+            metadata = next(i for i, sql in enumerate(statements) if 'FROM "teaching_dynamicvoucher"' in sql)
+            bodies = [i for i, sql in enumerate(statements) if '"recovery_document_ids"' in sql]
+            self.assertEqual(len(bodies), 1)
+            self.assertLess(metadata, bodies[0])
+            self.assertNotIn('"memo"', statements[metadata])
+            self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in sql for sql in statements))
+            self.assertTrue(any("ROLLBACK TO SAVEPOINT" in sql for sql in statements[bodies[0] + 1:]))
+            self.assertEqual(self.raw_voucher_state(row["id"]), before)
 
     def test_locked_ready_with_invalid_utf8_in_a_line_still_reports_locked(self):
         row = vouchers.create_voucher(self.owner, self.book.pk, uuid4(), payload_for(self.source), ready=True)
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE teaching_dynamicvoucherline SET account_code=CAST(X'80' AS TEXT)"
-                " WHERE voucher_id=%s AND position=1", [row["id"].hex],
-            )
-        self.assert_recovery_omitted(self.edit(row["id"], 0), 0, "voucher_locked")
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT hex(account_code) FROM teaching_dynamicvoucherline WHERE voucher_id=%s AND position=1",
-                [row["id"].hex],
-            )
-            self.assertEqual(cursor.fetchone(), ("80",))
+        with self.damaged_field(row["id"].hex, "account_code", "CAST(X'80' AS TEXT)", line=True) as hits:
+            self.assert_recovery_omitted(self.edit(row["id"], 0), 0, "voucher_locked")
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT hex(account_code) FROM teaching_dynamicvoucherline WHERE voucher_id=%s AND position=1",
+                    [row["id"].hex],
+                )
+                stored = cursor.fetchone()
+                if hits is None:
+                    self.assertEqual(stored, ("80",))
+                else:
+                    self.assertEqual(len(hits), 1)
+                    self.assertNotEqual(stored, ("80",))
 
     def test_unreadable_or_unprojectable_body_is_not_a_successful_replay(self):
         for assignment in ("memo=CAST(X'80' AS TEXT)", "updated_at='invalid timestamp'", "date='invalid date'"):
             with self.subTest(assignment=assignment):
                 row = self.post().json()["voucher"]
-                with connection.cursor() as cursor:
-                    cursor.execute(f"UPDATE teaching_dynamicvoucher SET {assignment}, revision=3 WHERE id=%s",
-                                   [UUID(row["id"]).hex])
-                before = self.raw_voucher_state(row["id"])
-                with CaptureQueriesContext(connection) as captured:
-                    response = self.edit(row["id"], 2, replay=True)
-                self.assert_recovery_omitted(response, 3)
-                self.assertEqual(self.raw_voucher_state(row["id"]), before)
-                self.assertEqual(sum('"recovery_document_ids"' in q["sql"] for q in captured), 1)
-                self.assert_recovery_omitted(self.edit(row["id"], 1), 3)
+                column, value = assignment.split("=", 1)
+                with self.damaged_field(UUID(row["id"]).hex, column, value, revision=3) as hits:
+                    before = self.raw_voucher_state(row["id"])
+                    with CaptureQueriesContext(connection) as captured:
+                        response = self.edit(row["id"], 2, replay=True)
+                    self.assert_recovery_omitted(response, 3)
+                    self.assertEqual(self.raw_voucher_state(row["id"]), before)
+                    self.assertEqual(sum('"recovery_document_ids"' in normalized(q["sql"]) for q in captured), 1)
+                    self.assert_recovery_omitted(self.edit(row["id"], 1), 3)
+                    if hits is not None:
+                        self.assertEqual(len(hits), 2)
 
     def test_deep_stored_documents_degrade_for_conflict_replay_and_locked(self):
         draft = self.post().json()["voucher"]["id"]
         ready = vouchers.create_voucher(self.owner, self.book.pk, uuid4(), payload_for(self.source), ready=True)
-        document_ids = "[" * 1250 + "0" + "]" * 1250
+        depth = 90 if connection.vendor == "mysql" else 1250
+        document_ids = "[" * depth + "0" + "]" * depth
         with connection.cursor() as cursor:
             cursor.execute("SELECT json_valid(%s)", [document_ids])
             accepts_history = cursor.fetchone()[0]
@@ -315,7 +361,7 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
                     response = self.edit(voucher_id, expected, replay=replay)
                 self.assert_recovery_omitted(response, stored, code)
                 self.assertEqual(self.raw_voucher_state(voucher_id), before)
-                self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in q["sql"] for q in captured))
+                self.assertFalse(any('FROM "teaching_dynamicvoucherline"' in normalized(q["sql"]) for q in captured))
 
     def test_stored_document_shape_count_and_capacity_are_rejected(self):
         row = self.post().json()["voucher"]
@@ -324,7 +370,7 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         examples = (
             json.dumps([{"id": uid}]), json.dumps([uid, uid]),
             json.dumps([str(UUID(int=n)) for n in range(1, api.MAX_DOCUMENT_IDS + 2)]),
-            " " * storage_limit + "[]",
+            json.dumps(["x" * storage_limit]),
         )
         for raw in examples:
             with self.subTest(size=len(raw)):
@@ -335,10 +381,11 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
                     vouchers, "_decode_recovery_text", wraps=vouchers._decode_recovery_text,
                 ) as decode:
                     self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
-                header_sql = next(q["sql"] for q in captured if '"recovery_document_ids"' in q["sql"])
-                self.assertIn('length(CAST("teaching_dynamicvoucher"."document_ids" AS BLOB))', header_sql)
+                header_sql = next(normalized(q["sql"]) for q in captured if '"recovery_document_ids"' in normalized(q["sql"]))
+                self.assertIn('OCTET_LENGTH("teaching_dynamicvoucher"."document_ids")' if connection.vendor == "mysql"
+                              else 'length(CAST("teaching_dynamicvoucher"."document_ids" AS BLOB))', header_sql)
                 if len(raw) > storage_limit:
-                    self.assertTrue(any(call.args == (-1,) for call in decode.call_args_list))
+                    self.assertTrue(any(call.args == (b"\xff" if connection.vendor == "mysql" else -1,) for call in decode.call_args_list))
                     self.assertFalse(any(call.args == (raw.encode(),) for call in decode.call_args_list))
 
     def test_bounded_recovery_preserves_escaped_uuid_and_multibyte_memo(self):
@@ -356,13 +403,28 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         self.assertEqual(restored["document_ids"], [uid])
         self.assertEqual(restored["memo"], memo)
         self.assertEqual(restored["lines"][0]["debit"], "999999999999.99")
-        line_sql = next(q["sql"] for q in captured if 'FROM "teaching_dynamicvoucherline"' in q["sql"])
+        line_sql = next(normalized(q["sql"]) for q in captured if 'FROM "teaching_dynamicvoucherline"' in normalized(q["sql"]))
         self.assertIn("LIMIT 31", line_sql)
         self.assertIn('"teaching_dynamicvoucher"."book_id"', line_sql)
 
     def test_wrong_sqlite_storage_type_never_becomes_a_recovered_date_or_line(self):
         row = self.post({**EMPTY, "lines": [{"debit": "9.50"}]}).json()["voucher"]
         key = UUID(row["id"]).hex
+        if connection.vendor == "mysql":
+            for query in ("UPDATE teaching_dynamicvoucher SET date='invalid' WHERE id=%s",
+                          "UPDATE teaching_dynamicvoucherline SET position='bad' WHERE voucher_id=%s"):
+                with self.assertRaises(DatabaseError) as rejected, transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute(query, [key])
+                self.assertIn(rejected.exception.args[0], (1292, 1366, 3854))
+            self.assertEqual(self.edit(row["id"], 1).json()["current"]["lines"][0]["debit"], "9.50")
+            # MySQL coerces a hex literal to an integer, so check the stored
+            # out-of-range position and ensure recovery rejects it.
+            with connection.cursor() as cursor:
+                cursor.execute("UPDATE teaching_dynamicvoucherline SET position=X'80' WHERE voucher_id=%s", [key])
+                cursor.execute("SELECT position FROM teaching_dynamicvoucherline WHERE voucher_id=%s", [key])
+                self.assertEqual(cursor.fetchone(), (128,))
+            self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
+            return
         with connection.cursor() as cursor:
             cursor.execute("UPDATE teaching_dynamicvoucher SET date=CAST('2026-01-01' AS BLOB) WHERE id=%s", [key])
         self.assert_recovery_omitted(self.edit(row["id"], 1), 0)
@@ -374,13 +436,15 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
     def test_matching_revision_keeps_regular_save_and_rollback_behavior(self):
         row = self.post(payload_for(self.source)).json()["voucher"]
         key = UUID(row["id"]).hex
-        with connection.cursor() as cursor:
-            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT) WHERE id=%s", [key])
-        repaired = self.edit(row["id"], payload={**EMPTY, "memo": "replaced corrupt memo"})
+        with self.damaged_field(key, "memo", "CAST(X'80' AS TEXT)") as hits:
+            repaired = self.edit(row["id"], payload={**EMPTY, "memo": "replaced corrupt memo"})
+            if hits is not None:
+                self.assertFalse(hits)
         self.assertEqual(repaired.status_code, 200, repaired.content)
         self.assertEqual(repaired.json()["voucher"]["revision"], 1)
         with connection.cursor() as cursor:
-            cursor.execute("UPDATE teaching_dynamicvoucher SET session_id=CAST(X'80' AS TEXT) WHERE id=%s", [key])
+            invalid = "'invalid-uuid'" if connection.vendor == "mysql" else "CAST(X'80' AS TEXT)"
+            cursor.execute(f"UPDATE teaching_dynamicvoucher SET session_id={invalid} WHERE id=%s", [key])
         before = self.raw_voucher_state(row["id"])
         failed = self.edit(row["id"], 1, {**EMPTY, "memo": "would be a partial change", "lines": [{"debit": "1"}]})
         self.assert_error(failed, 500, "internal_error")
@@ -394,7 +458,7 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
         for target in ('"recovery_document_ids"', 'FROM "teaching_dynamicvoucherline"'):
             with self.subTest(target=target):
                 def fail_body_load(execute, sql, params, many, context):
-                    if target in sql:
+                    if target in normalized(sql):
                         return execute("SELECT * FROM w4_r2_missing_table", None, False, context)
                     return execute(sql, params, many, context)
 
@@ -408,14 +472,23 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
     def test_zero_updated_rows_without_a_revision_change_do_not_confirm_conflict(self):
         row = self.post().json()["voucher"]
         before = self.raw_voucher_state(row["id"])
-        with connection.cursor() as cursor:
-            cursor.execute("CREATE TRIGGER w4_r1_ignore_voucher_update BEFORE UPDATE ON teaching_dynamicvoucher"
-                           " BEGIN SELECT RAISE(IGNORE); END")
-        try:
-            response = self.edit(row["id"], 0)
-        finally:
+        if connection.vendor == "mysql":
+            def ignore(execute, sql, params, many, context):
+                if sql.startswith("UPDATE `teaching_dynamicvoucher` SET"):
+                    sql += " AND 1=0"
+                return execute(sql, params, many, context)
+
+            with connection.execute_wrapper(ignore):
+                response = self.edit(row["id"], 0)
+        else:
             with connection.cursor() as cursor:
-                cursor.execute("DROP TRIGGER w4_r1_ignore_voucher_update")
+                cursor.execute("CREATE TRIGGER w4_r1_ignore_voucher_update BEFORE UPDATE ON teaching_dynamicvoucher"
+                               " BEGIN SELECT RAISE(IGNORE); END")
+            try:
+                response = self.edit(row["id"], 0)
+            finally:
+                with connection.cursor() as cursor:
+                    cursor.execute("DROP TRIGGER w4_r1_ignore_voucher_update")
         self.assert_error(response, 500, "internal_error")
         self.assertIsNone(response.json()["error"]["params"])
         self.assertEqual(self.raw_voucher_state(row["id"]), before)
@@ -423,24 +496,23 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
     def test_corrupt_body_neither_overrides_a_bad_snapshot_nor_expands_scope(self):
         row = self.post().json()["voucher"]
         key = UUID(row["id"]).hex
-        with connection.cursor() as cursor:
-            cursor.execute("UPDATE teaching_dynamicvoucher SET memo=CAST(X'80' AS TEXT), revision=7 WHERE id=%s", [key])
-        before = self.raw_voucher_state(row["id"])
-        other_book, _ = self.make_book(self.owner, "W4-R1-CROSS")
-        with CaptureQueriesContext(connection) as captured:
-            response = self.client.patch(f"/api/books/{other_book.pk}/vouchers/{row['id']}/",
-                                         {**EMPTY, "expected_revision": 0}, content_type=JSON)
-        self.assert_error(response, 404, "voucher_not_found")
-        self.assertNotIn("current", response.json())
-        self.assertIsNone(response.json()["error"]["params"])
-        self.assertFalse(any("teaching_dynamicvoucherline" in q["sql"] for q in captured))
+        with self.damaged_field(key, "memo", "CAST(X'80' AS TEXT)", revision=7):
+            before = self.raw_voucher_state(row["id"])
+            other_book, _ = self.make_book(self.owner, "W4-R1-CROSS")
+            with CaptureQueriesContext(connection) as captured:
+                response = self.client.patch(f"/api/books/{other_book.pk}/vouchers/{row['id']}/",
+                                             {**EMPTY, "expected_revision": 0}, content_type=JSON)
+            self.assert_error(response, 404, "voucher_not_found")
+            self.assertNotIn("current", response.json())
+            self.assertIsNone(response.json()["error"]["params"])
+            self.assertFalse(any("teaching_dynamicvoucherline" in normalized(q["sql"]) for q in captured))
 
-        CaseContent.objects.filter(book=self.book).update(accounts={"damaged": True})
-        with CaptureQueriesContext(connection) as captured:
-            response = self.edit(row["id"], 0)
-        self.assert_error(response, 500, "internal_error")
-        self.assertFalse(any("teaching_dynamicvoucherline" in q["sql"] for q in captured))
-        self.assertEqual(self.raw_voucher_state(row["id"]), before)
+            CaseContent.objects.filter(book=self.book).update(accounts={"damaged": True})
+            with CaptureQueriesContext(connection) as captured:
+                response = self.edit(row["id"], 0)
+            self.assert_error(response, 500, "internal_error")
+            self.assertFalse(any("teaching_dynamicvoucherline" in normalized(q["sql"]) for q in captured))
+            self.assertEqual(self.raw_voucher_state(row["id"]), before)
 
     def test_recovery_capacity_exact_boundary(self):
         row = self.post({**EMPTY, "lines": [{"debit": "999999999999.99"}] * 30}).json()["voucher"]
@@ -568,9 +640,9 @@ class VoucherWriteTests(VoucherWriteFixture, TestCase):
                     response = action()
                 self.assert_error(response, status, code)
                 sql = [query["sql"] for query in captured]
-                probe = next(i for i, query in enumerate(sql) if query.startswith(ledger_api.PROBE_SQL[:34]))
-                self.assertTrue(any(query.startswith('UPDATE "teaching_accountingbook"') for query in sql[:probe]))
-                loads = [i for i, query in enumerate(sql) if query.startswith(ledger_api.LOAD_SQL[:70])]
+                probe = next(i for i, query in enumerate(sql) if query.startswith(ledger_api._snapshot_sql(ledger_api.PROBE_SQL)[:34]))
+                self.assertTrue(any(book_lock(query) for query in sql[:probe]))
+                loads = [i for i, query in enumerate(sql) if query.startswith(ledger_api._snapshot_sql(ledger_api.LOAD_SQL)[:70])]
                 self.assertEqual(len(loads), 0 if status == 422 else 1)
                 if loads:
                     self.assertGreater(loads[0], probe)
@@ -662,7 +734,7 @@ class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
                 connections.close_all()
 
         def pause(execute, sql, params, many, context):
-            if sql.startswith("BEGIN"):
+            if sql.startswith("BEGIN") or (connection.vendor == "mysql" and book_lock(sql)):
                 paused.set()
                 self.assertTrue(committed.wait(timeout=10))
             return execute(sql, params, many, context)
@@ -684,8 +756,8 @@ class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
                 lambda: self.edit(row["id"], 0, {**EMPTY, "memo": "should fail after replacement"}),
             )
         self.assert_error(response, 422, "snapshot_capacity_exceeded")
-        self.assertTrue(any(ledger_api.PROBE_SQL[:34] in q["sql"] for q in captured))
-        self.assertFalse(any(q["sql"].startswith(ledger_api.LOAD_SQL[:70]) for q in captured))
+        self.assertTrue(any(ledger_api._snapshot_sql(ledger_api.PROBE_SQL)[:34] in normalized(q["sql"]) for q in captured))
+        self.assertFalse(any(q["sql"].startswith(ledger_api._snapshot_sql(ledger_api.LOAD_SQL)[:70]) for q in captured))
         self.assertGreater(len(CaseContent.objects.get(pk=content.pk).accounts["x"]), 4000000)
         self.assertEqual(DynamicVoucher.objects.get(pk=row["id"]).revision, 0)
 
@@ -716,12 +788,12 @@ class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
             try:
                 self.assertIsNotNone(connection.connection)
                 with connection.cursor() as cursor:
-                    cursor.execute("PRAGMA busy_timeout=100")
+                    cursor.execute("SET SESSION innodb_lock_wait_timeout=1" if connection.vendor == "mysql" else "PRAGMA busy_timeout=100")
                 try:
                     response = self.post()
                 finally:
                     with connection.cursor() as cursor:
-                        cursor.execute("PRAGMA busy_timeout=5000")
+                        cursor.execute("SET SESSION innodb_lock_wait_timeout=DEFAULT" if connection.vendor == "mysql" else "PRAGMA busy_timeout=5000")
             finally:
                 release.set()
                 future.result(timeout=20)
@@ -744,11 +816,14 @@ class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
         def contend():
             try:
                 with connection.cursor() as cursor:
-                    cursor.execute("PRAGMA busy_timeout=100")
+                    cursor.execute("SET SESSION innodb_lock_wait_timeout=1" if connection.vendor == "mysql" else "PRAGMA busy_timeout=100")
                 with self.assertRaises(OperationalError) as failure:
                     with transaction.atomic():
                         CaseContent.objects.filter(pk=content.pk).update(accounts={"damaged": True})
-                self.assertIn("locked", str(failure.exception))
+                if connection.vendor == "mysql":
+                    self.assertEqual(failure.exception.args[0], 1205)
+                else:
+                    self.assertIn("locked", str(failure.exception))
                 attempted.set()
             finally:
                 connections.close_all()
@@ -758,7 +833,7 @@ class VoucherWriteConcurrencyTests(VoucherWriteFixture, TransactionTestCase):
 
             def at_load(execute, sql, params, many, context):
                 nonlocal future
-                if sql.startswith(ledger_api.LOAD_SQL[:70]):
+                if sql.startswith(ledger_api._snapshot_sql(ledger_api.LOAD_SQL)[:70]):
                     future = pool.submit(contend)
                     future.result(timeout=10)
                 return execute(sql, params, many, context)

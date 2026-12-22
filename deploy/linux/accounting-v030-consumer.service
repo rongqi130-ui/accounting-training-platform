@@ -1,0 +1,23 @@
+[Unit]
+Description=Accounting v0.3.0 Kafka consumer
+After=network.target mysql.service accounting-v030-kafka.service
+Requires=accounting-v030-kafka.service
+
+[Service]
+User=accounting
+Group=accounting
+WorkingDirectory=/opt/accounting-v030
+EnvironmentFile=/etc/accounting-v030/accounting.env
+RuntimeDirectory=accounting-v030-consumer
+ExecStartPre=/opt/accounting-v030/.venv/bin/python manage.py migrate --check
+ExecStartPre=/usr/bin/rm -f /run/accounting-v030-consumer/ready
+ExecStart=/opt/accounting-v030/.venv/bin/python manage.py kafka_consumer --ready-file /run/accounting-v030-consumer/ready
+ExecStartPost=/usr/bin/timeout 90 /bin/sh -c 'until test -f /run/accounting-v030-consumer/ready; do sleep 1; done'
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=90
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

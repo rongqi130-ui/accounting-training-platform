@@ -1,0 +1,15 @@
+[Unit]
+Description=Accounting v0.3.0 private Kafka broker
+After=network.target
+
+[Service]
+User=accounting
+Group=accounting
+ExecStart=/opt/kafka-4.1.2/bin/kafka-server-start.sh /etc/accounting-v030/kafka.properties
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=90
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

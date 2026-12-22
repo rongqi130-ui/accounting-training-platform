@@ -1,0 +1,19 @@
+[Unit]
+Description=Accounting v0.3.0 Web backend %i
+After=accounting-v030-consumer.service
+Requires=accounting-v030-consumer.service
+
+[Service]
+User=accounting
+Group=accounting
+WorkingDirectory=/opt/accounting-v030
+EnvironmentFile=/etc/accounting-v030/accounting.env
+ExecStartPre=/opt/accounting-v030/.venv/bin/python manage.py migrate --check
+ExecStart=/opt/accounting-v030/.venv/bin/python -m platform_config.serve_linux --port %i --threads 4
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=65
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

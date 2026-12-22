@@ -1,4 +1,4 @@
-{% extends "teaching/workbench/base.html" %}
+{% extends "teaching/resources/base.html" %}
 {% block title %}{{ title }} · {{ resource.title }}{% endblock %}
 {% block breadcrumb %}
 <a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
@@ -14,19 +14,7 @@
 <a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
 <a class="wb-button wb-button--primary" href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
 {% endblock %}
-{% block rail_page_nav %}
-<nav class="wb-page-nav" aria-label="案例编辑步骤">
-  <h2>{{ resource.code }}</h2>
-  <a href="{% url 'resources:edit' resource.pk %}">基本信息</a>
-  <a href="{% url 'resources:editor' resource.pk 'company' %}">模拟企业</a>
-  <a href="{% url 'resources:editor' resource.pk 'accounts' %}">会计科目及期初余额</a>
-  <a href="{% url 'resources:editor' resource.pk 'businesses' %}">经济业务</a>
-  <a href="{% url 'resources:editor' resource.pk 'documents' %}">原始凭证</a>
-  <a href="{% url 'resources:editor' resource.pk 'answers' %}">标准答案</a>
-  <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
-  <a href="{% url 'resources:editor' resource.pk 'check' %}">完整性检查</a>
-</nav>
-{% endblock %}
+
 {% block workbench_content %}
 {% include "teaching/resources/editor_steps.html" %}
 {% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}

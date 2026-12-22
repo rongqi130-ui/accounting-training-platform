@@ -1,4 +1,6 @@
 {% extends "teaching/workbench/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}{{ task.publication.case.title }} · 会计实训{% endblock %}
 {% block breadcrumb %}
 {% if teacher %}
@@ -53,20 +55,11 @@
 <section id="task-history" aria-labelledby="task-history-heading">
   <div class="wb-section-heading">
     <h2 id="task-history-heading">作答与反馈记录</h2>
-    {% if events %}<span class="wb-count">{{ events|length }} 条记录</span>{% endif %}
+    {% if events %}<span class="wb-count">{{ events.paginator.count }} 条记录</span>{% endif %}
   </div>
   {% if events %}
-    <ol class="history">
-      {% for event in events %}
-        <li>
-          <span class="status status--{{ event.status }}">{{ event.get_status_display }}</span>
-          <span class="meta">{{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}</span>
-          {% if event.body %}{{ event.body|linebreaks }}{% endif %}
-          {% if event.voucher_submission %}
-            <p><a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a></p>
-          {% endif %}
-        </li>
-      {% endfor %}
+    <ol class="history" data-section="events">
+      {% include "teaching/events_rows.html" %}
     </ol>
   {% else %}<p class="wb-empty">暂无记录。提交作答后，评阅结果会显示在这里。</p>{% endif %}
 </section>
@@ -76,6 +69,7 @@
   <div class="wb-section-heading"><h2 id="task-action-heading">{% if can_submit %}提交实训{% else %}教师评阅{% endif %}</h2></div>
   <form method="post">
     {% csrf_token %}
+    {% include "teaching/queue_notice.html" %}
     {{ form.non_field_errors }}{{ form.revision.errors }}{{ form.revision }}
     <div class="form-field">
       <label for="{{ form.body.id_for_label }}">{% if can_submit %}实训作答{% else %}评语（退回时必填）{% endif %}</label>
@@ -93,3 +87,5 @@
 </section>
 {% endif %}
 {% endblock %}
+
+{% block page_script %}<script>{% include "teaching/load_batches.js" %}</script>{% endblock %}

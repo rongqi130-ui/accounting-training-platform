@@ -1,6 +1,12 @@
+import logging
+
 from django import forms
+from django.conf import settings
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.urls import reverse
+from teaching.commands_queue import queue
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -9,6 +15,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from basic_accounting.case_a01 import build_reports, voucher_rows
 from basic_accounting.forms import voucher_forms
 
+from teaching.batches import batch
+
+from . import draft_queue
 from .access import student_required
 from .catalog import CASE_CATEGORIES, CATEGORIES, available_cases
 from .grading import grading_details
@@ -33,12 +42,22 @@ def practice_forms(data, vouchers, *, submitting):
     return rows
 
 
+def practice_page(request, records):
+    return batch(records, request.GET.get("page", 1), request=request, section="rows")
+
+
+def practice_list(request, name, page, **context):
+    suffix = "_rows" if request.GET.get("section") == "rows" else ""
+    return render(request, f"practice/{name}{suffix}.html", {"page": page, **context})
+
+
 @never_cache
 @student_required
 @require_GET
 def home(request):
-    drafts = owned_attempts(request.user).filter(completed_at__isnull=True).order_by("-updated_at")
-    return render(request, "practice/home.html", {"drafts": drafts})
+    drafts = owned_attempts(request.user).filter(completed_at__isnull=True).order_by("-updated_at", "-pk")
+    page = practice_page(request, drafts.defer("grading", "vouchers", "opening_balances"))
+    return practice_list(request, "home", page, drafts=page)
 
 
 @student_required
@@ -47,14 +66,11 @@ def catalog(request):
     active_cases = owned_attempts(request.user).filter(completed_at__isnull=True).values_list("case_id", flat=True)
     query = request.GET.get("q", "").strip()[:120]
     category = request.GET.get("category", "")
-    cases = [
-        (case, CATEGORIES[CASE_CATEGORIES[case.code, case.version]])
-        for case in available_cases(category, query)
-    ]
-    return render(request, "practice/catalog.html", {
-        "cases": cases, "active_cases": set(active_cases), "categories": CATEGORIES,
-        "category": category, "query": query,
-    })
+    page = practice_page(request, available_cases(category, query))
+    cases = [(case, CATEGORIES[CASE_CATEGORIES[case.code, case.version]]) for case in page]
+    active = set(active_cases.filter(case_id__in=[case.pk for case in page]))
+    return practice_list(request, "catalog", page, cases=cases, active_cases=active,
+                         categories=CATEGORIES, category=category, query=query)
 
 
 @student_required
@@ -70,8 +86,8 @@ def start(request, case_id):
 @require_GET
 def history(request):
     completed = owned_attempts(request.user).filter(completed_at__isnull=False).order_by("-completed_at", "-pk")
-    page = Paginator(completed, 20).get_page(request.GET.get("page"))
-    return render(request, "practice/history.html", {"page": page})
+    page = practice_page(request, completed.defer("grading", "vouchers", "opening_balances"))
+    return practice_list(request, "history", page)
 
 
 @never_cache
@@ -86,6 +102,21 @@ def autosave(request, attempt_id):
     valid_rows = [form.is_valid() for _, form in rows]
     if not revision.is_valid() or not all(valid_rows):
         return JsonResponse({"status": "invalid"}, status=400)
+    if settings.DRAFT_KAFKA_ENABLED:
+        expected = revision.cleaned_data["revision"]
+        vouchers = vouchers_from(rows)
+        if expected != attempt.revision:
+            if (request.POST.get("replay") == "1" and expected + 1 == attempt.revision
+                    and attempt.vouchers == vouchers):
+                return JsonResponse({"status": "saved", "revision": attempt.revision})
+            return JsonResponse({"status": "conflict"}, status=409)
+        event = draft_queue.event_for(attempt, expected, vouchers)
+        try:
+            draft_queue.publish(event)
+        except Exception:
+            logging.getLogger(__name__).exception("Kafka draft delivery unconfirmed")
+            return JsonResponse({"status": "unconfirmed"}, status=503)
+        return JsonResponse({"status": "queued", "ticket": draft_queue.ticket(event)}, status=202)
     try:
         attempt = save_attempt(
             attempt.pk, request.user, vouchers_from(rows), revision.cleaned_data["revision"],
@@ -98,6 +129,22 @@ def autosave(request, attempt_id):
     except DraftConflict:
         return JsonResponse({"status": "conflict"}, status=409)
     return JsonResponse({"status": "saved", "revision": attempt.revision})
+
+
+@never_cache
+@student_required
+@require_POST
+def autosave_status(request, attempt_id):
+    # Keep revision, completion and fingerprint input in one consistent query;
+    # never fetch opening balances or the potentially large grading JSON here.
+    attempt = get_object_or_404(PracticeAttempt.objects.only(
+        "student_id", "completed_at", "revision", "vouchers"), pk=attempt_id, student=request.user)
+    try:
+        state = draft_queue.status(attempt, request.POST.get("ticket", ""))
+    except signing.BadSignature:
+        return JsonResponse({"status": "unconfirmed"}, status=400)
+    code = {"saved": 200, "queued": 202}.get(state, 409)
+    return JsonResponse({"status": state, "revision": attempt.revision}, status=code)
 
 
 @never_cache
@@ -118,10 +165,17 @@ def edit(request, attempt_id):
             revision.add_error(None, "请选择保存进度或提交评分。")
         elif revision.is_valid() and all(valid_rows):
             try:
+                if settings.DRAFT_KAFKA_ENABLED:
+                    return queue(request, "practice", attempt.pk, action,
+                                 {"revision": revision.cleaned_data["revision"], "vouchers": vouchers_from(rows)},
+                                 request.path, reverse("practice:result", args=[attempt.pk])
+                                 if action == "submit" else reverse("practice:home"))
                 save_attempt(
                     attempt.pk, request.user, vouchers_from(rows),
                     revision.cleaned_data["revision"], submit=action == "submit",
                 )
+            except ValidationError as error:
+                revision.add_error(None, error)
             except PracticeAttempt.DoesNotExist as error:
                 raise Http404 from error
             except DraftConflict:
@@ -161,10 +215,10 @@ def result(request, attempt_id):
 @require_GET
 def mistakes(request):
     completed = owned_attempts(request.user).filter(completed_at__isnull=False, score__lt=100)
-    page = Paginator(completed.order_by("-completed_at", "-pk"), 20).get_page(request.GET.get("page"))
+    page = practice_page(request, completed.order_by("-completed_at", "-pk"))
     for attempt in page:
         attempt.mistake_count = sum(item["score"] < item["maximum"] for item in grading_details(attempt))
-    return render(request, "practice/mistakes.html", {"page": page})
+    return practice_list(request, "mistakes", page)
 
 
 @never_cache

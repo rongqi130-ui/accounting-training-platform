@@ -1,0 +1,17 @@
+{% extends "teaching/base.html" %}
+{% block body_class %}student-workbench practice-center{% endblock %}
+{% block page_styles %}
+<style>
+{% include "teaching/dashboard.css" %}
+{% include "practice/practice.css" %}
+{% include "practice/grading_details.css" %}
+</style>
+{% endblock %}
+{% block workspace_theme %}
+<style>
+{% include "teaching/hd-training.css" %}
+{% include "practice/hd-practice.css" %}
+</style>
+<script>{% include "practice/load_batches.js" %}</script>
+{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}

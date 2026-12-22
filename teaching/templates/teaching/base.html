@@ -6,7 +6,7 @@
   <title>{% block title %}大数据与会计综合实训教学平台{% endblock %}</title>
   <style>{% include "teaching/styles.css" %}</style>
   {% block page_styles %}{% endblock %}
-  <style>{% include "teaching/classic.css" %}</style>
+  {% block workspace_theme %}<style>{% include "teaching/classic.css" %}</style>{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -48,11 +48,13 @@
   {% endif %}
   {% endblock %}
   <main id="main" class="workspace">
+    {% block workspace_messages %}
     {% if messages %}
     <ul class="messages" aria-live="polite">
       {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
     </ul>
     {% endif %}
+    {% endblock %}
     {% block content %}{% endblock %}
   </main>
 </body>

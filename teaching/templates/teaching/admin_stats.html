@@ -1,0 +1,45 @@
+{% extends "teaching/dashboard.html" %}
+{% block title %}教学统计 · 管理员工作台{% endblock %}
+{% block extra_styles %}
+<style>
+.stats{font-variant-numeric:tabular-nums}
+.stats .numbers{display:grid;grid-template-columns:repeat(7,1fr);margin:5px 10px 0;background:#f6fbff;border:1px solid #a7c7df;text-align:center}
+.numbers div{padding:5px;border-right:1px solid #c5dbed;color:#315576}
+.numbers b{display:block;color:#094d89;font:bold 12px Arial;margin-top:3px}
+.stats h3{margin:8px 10px 4px;font-size:inherit;color:#154e8a;border-bottom:1px solid #98bedb;padding:3px 0}
+.stats p{line-height:1.55;color:#425f78}
+.stats .band{margin:0 10px 3px;display:grid;grid-template-columns:82px 1fr;align-items:center}
+.band>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.band i{display:flex;align-items:center;gap:5px;font-style:normal}
+.band i:before{content:"";width:calc(var(--bar)*.84%);height:6px;background:linear-gradient(#70c5fa,#2477b7)}
+.band i+i:before{background:linear-gradient(#8fd7c2,#268672)}
+.stats table{width:calc(100% - 20px)}
+.stats select{font:inherit;border:1px solid #85a8bf;color:#174e7f}
+.stats .cm-filter a:last-child{margin-left:auto}
+@media(max-width:850px){.stats{font-size:11px}.stats .numbers{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:650px){.stats .band{grid-template-columns:89px 1fr}.stats td:before{content:attr(data-label) " "}.stats .band>div{gap:4px}.stats .cm-filter a:last-child{margin-left:0}}
+</style>
+{% endblock %}
+{% block desk_content %}
+<div class="stats">
+<h2 class="slice"><svg><use href="#chart"/></svg><span>教学统计</span></h2>
+<form method="get" class="cm-filter">
+<label>教师 <input name="teacher" value="{{ teacher }}" placeholder="完整教师账号" maxlength="150"></label>
+<label>教学班 <input name="room" value="{{ room }}" placeholder="班级名称" maxlength="100"></label>
+<select name="period" aria-label="趋势周期"><option value="month">月度趋势</option><option value="year" {% if yearly %}selected{% endif %}>年度趋势</option></select>
+<button>查询</button><a href="{% url 'admin_stats' %}">重置</a>
+<a href="{% querystring export='xlsx' page=None section=None %}">导出 Excel</a>
+</form>
+<div class="numbers">{% for name,value in metrics %}<div>{{ name }}<b>{{ value }}</b></div>{% endfor %}</div>
+<h3>成绩分布（次）</h3>
+<div class="band"><strong>分数段</strong><div><strong>教学任务</strong>{% if not scoped %}<strong>自主实训</strong>{% endif %}</div></div>
+{% for label,a,b in bands %}
+<div class="band">{{ label }}<div><i style="--bar:{% widthratio a peak 100 %}">{{ a }}</i>{% if not scoped %}<i style="--bar:{% widthratio b peak 100 %}">{{ b }}</i>{% endif %}</div></div>
+{% endfor %}
+<p>{{ rule }}{{ practice_note }}</p>
+<h3>教学班使用趋势 · {% if yearly %}年度{% else %}月度{% endif %}</h3>
+<table><thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+<tbody data-section="trend">{% include "teaching/stat_rows.html" %}</tbody></table>
+<p>{{ note }}</p>
+</div>
+{% endblock %}

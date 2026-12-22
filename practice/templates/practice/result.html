@@ -1,7 +1,5 @@
-{% extends "teaching/base.html" %}
+{% extends "practice/base.html" %}
 {% block title %}{{ attempt.case.code }} 评分结果 · 自主实训{% endblock %}
-{% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with nav_active="history" practice_page="result" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -100,7 +98,7 @@
   <div class="wb-section-heading">
     <div>
       <h2 id="practice-details-heading">逐项答案与解析</h2>
-      <p class="sp-section-note">逐行列出每个检查项的评分对象、你的答案、参考答案、扣分原因和知识点解析，顺序与评分载荷一致。</p>
+      <p class="sp-section-note">逐行列出每个检查项的评分对象、你的答案、参考答案、扣分原因和知识点解析。</p>
     </div>
   </div>
   {% include "practice/grading_details.html" %}

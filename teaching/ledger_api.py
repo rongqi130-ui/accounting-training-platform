@@ -666,13 +666,27 @@ def _count_sql():
     return PROBE_SQL, LOAD_SQL
 
 
-# Backends for which `PROBE_SQL`/`LOAD_SQL` are valid. `length(CAST(x AS BLOB))`
-# is SQLite's UTF-8 byte count; PostgreSQL spells it `octet_length` and the
-# predicates would not mean the same thing. 3B-2H-I1-R2 (F02) refuses every
-# other vendor *before* any SQL runs rather than letting a database error, a
-# connection string or a SQL fragment reach the caller, and never falls back to
-# an unguarded ORM read.
-SUPPORTED_VENDORS = frozenset({"sqlite"})
+def _snapshot_sql(statement):
+    """Render the SQLite-written probe/load statement for the active backend.
+
+    `length(CAST(x AS BLOB))` is SQLite's byte count of the stored JSON text.
+    MySQL persists a JSON document and `OCTET_LENGTH(x)` returns the UTF-8
+    byte length of MySQL's JSON text representation (the same measure the
+    storage guards use in `book_storage._stored_length`), so the capacity
+    predicates keep their meaning on either backend.
+    """
+    if connection.vendor == "mysql":
+        if statement == LOAD_SQL:
+            # Read the complete result before decoding potentially damaged JSON.
+            # A decoder failure inside PyMySQL can leave unread protocol packets.
+            columns = ", ".join(f"CAST({field} AS BINARY)" for field in SNAPSHOT_FIELDS)
+            statement = statement.replace(", ".join(SNAPSHOT_FIELDS), columns, 1)
+        for field in SNAPSHOT_FIELDS:
+            statement = statement.replace(f"length(CAST({field} AS BLOB))", f"OCTET_LENGTH({field})")
+    return statement
+
+
+SUPPORTED_VENDORS = frozenset({"sqlite", "mysql"})
 UNSUPPORTED_BACKEND_CODE = "internal_error"
 
 # Upper bound for a published capacity count. A real `actual` never exceeds the
@@ -714,7 +728,7 @@ def read_snapshot_guarded(book, *, validate=None):
     _vendor_guard()
     snapshot_id = _snapshot_id(book)
     with connection.cursor() as cursor:
-        cursor.execute(PROBE_SQL, [snapshot_id])
+        cursor.execute(_snapshot_sql(PROBE_SQL), [snapshot_id])
         probe = cursor.fetchone()
     if probe is None:
         raise ValidationError(
@@ -728,7 +742,7 @@ def read_snapshot_guarded(book, *, validate=None):
     if total > MAX_SNAPSHOT_STORAGE_BYTES:
         raise SnapshotStorageExceeded("snapshot_total", MAX_SNAPSHOT_STORAGE_BYTES, total)
     with connection.cursor() as cursor:
-        cursor.execute(LOAD_SQL, [row_id, snapshot_id,
+        cursor.execute(_snapshot_sql(LOAD_SQL), [row_id, snapshot_id,
                                   MAX_ACCOUNTS_STORAGE_BYTES,
                                   MAX_SNAPSHOT_STORAGE_BYTES])
         payload = cursor.fetchone()
@@ -739,14 +753,19 @@ def read_snapshot_guarded(book, *, validate=None):
             "ledger_snapshot_damaged",
             {"reason": "快照在读取期间被替换（replaced_between_reads）。"})
     values = {}
+    documents = None
     for field, raw in zip(SNAPSHOT_FIELDS, payload):
         try:
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8")
+            if field == "source_documents":
+                documents = raw
             values[field] = json.loads(raw) if isinstance(raw, str) else raw
         except (TypeError, ValueError):
             raise ledgers.error("book", f"账套内容快照损坏：{field} 不是合法 JSON。",
                                 "ledger_snapshot_damaged",
                                 {"reason": "快照字段不是合法 JSON。"})
-    snapshot = GuardedSnapshot(values, row_id, payload[SNAPSHOT_FIELDS.index("source_documents")])
+    snapshot = GuardedSnapshot(values, row_id, documents)
     result = snapshot if validate is None else validate(snapshot)
     exceeded = check_snapshot_storage(values)
     if exceeded is not None:

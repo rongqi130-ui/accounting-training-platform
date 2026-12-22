@@ -1,0 +1,14 @@
+{% for row in page %}
+<tr data-record="{{ row.pk }}">
+{% if grades %}
+<th scope="row">{{ row.publication.dynamic_assignment.title|default:row.publication.case.title }} · {{ row.publication.case.code }}</th>
+<td>{% if row.team %}小组：{{ row.team.name }}{% else %}{{ row.student.username }} {{ row.student.get_full_name }}{% endif %}</td>
+<td>{{ row.publication.created_at|date:"Y-m-d H:i" }}</td>
+<td>{{ row.get_status_display }}</td><td>{% if row.grade is None %}—{% else %}{{ row.grade|floatformat:2 }}{% endif %}</td>
+{% else %}
+<th scope="row">{{ row.student.username }}</th><td>{{ row.student.get_full_name|default:"—" }}</td>
+<td>{{ row.team.name|default:"未分组" }}</td><td>{% if row.student.is_active %}已启用{% else %}已停用{% endif %}</td>
+{% endif %}
+</tr>
+{% empty %}<tr><td colspan="{% if grades %}5{% else %}4{% endif %}">暂无符合条件的记录。</td></tr>{% endfor %}
+{% if page.has_next %}<tr class="more"><td colspan="{% if grades %}5{% else %}4{% endif %}"><button data-next="{{ page.next_page_number }}" data-after="{{ page.continuation }}">加载更多</button></td></tr>{% endif %}

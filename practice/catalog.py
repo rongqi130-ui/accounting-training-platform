@@ -1,4 +1,5 @@
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from teaching.models import Case
 
@@ -19,9 +20,13 @@ def available_cases(category="", query=""):
     for (code, version), case_category in CASE_CATEGORIES.items():
         if not category or category == case_category:
             allowed |= Q(code=code, version=version)
-    cases = Case.objects.filter(allowed, mode=Case.Mode.INDIVIDUAL).order_by("code", "version")
+    cases = Case.objects.filter(allowed, mode=Case.Mode.INDIVIDUAL).order_by("code", "version", "pk")
     if query:
-        cases = cases.filter(
-            Q(code__icontains=query) | Q(title__icontains=query) | Q(instructions__icontains=query)
+        # MySQL's binary collation does not implement Django's usual
+        # case-insensitive LIKE semantics. Normalize the search explicitly.
+        cases = cases.alias(search_code=Lower("code"), search_title=Lower("title"),
+                            search_instructions=Lower("instructions")).filter(
+            Q(search_code__contains=query.lower()) | Q(search_title__contains=query.lower())
+            | Q(search_instructions__contains=query.lower())
         )
     return cases

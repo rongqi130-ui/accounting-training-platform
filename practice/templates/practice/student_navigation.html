@@ -76,20 +76,20 @@
   }
 
   function byScroll() {
-    var doc = document.documentElement;
+    var doc = document.getElementById("main");
     // 页面不足一屏时没有滚动位置可言，默认停在第一步，点击或聚焦后再切换。
-    if (doc.scrollHeight <= window.innerHeight + 2) {
+    if (doc.scrollHeight <= doc.clientHeight + 2) {
       mark(links[0].dataset.flowTarget);
       return;
     }
-    var line = window.innerHeight * 0.3;
+    var line = doc.getBoundingClientRect().top + doc.clientHeight * 0.3;
     var active = links[0].dataset.flowTarget;
     links.forEach(function (link) {
       var section = target(link);
       if (section && section.getBoundingClientRect().top <= line) active = link.dataset.flowTarget;
     });
     // 页面确实可滚动且已到底部时，“检查与提交”已在视野内，视为当前步骤。
-    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+    if (doc.clientHeight + doc.scrollTop >= doc.scrollHeight - 2) {
       active = links[links.length - 1].dataset.flowTarget;
     }
     mark(active);
@@ -106,7 +106,7 @@
       var section = target.closest("#a01-summary, #a01-actions, [id^='voucher-']");
       if (section) mark(section.id);
     });
-    window.addEventListener("scroll", byScroll, { passive: true });
+    document.getElementById("main").addEventListener("scroll", byScroll, { passive: true });
     window.addEventListener("resize", byScroll);
     byScroll();
   }

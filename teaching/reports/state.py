@@ -69,9 +69,42 @@ def _annual_evidence(context, period_end):
     }
 
 
+# MySQL transaction-scoped isolation for one report read. `SET TRANSACTION`
+# without SESSION/GLOBAL applies to the next transaction only, so the
+# connection's configured isolation (settings_mysql: READ COMMITTED) and the
+# server default stay untouched.
+MYSQL_READ_ISOLATION = "REPEATABLE READ"
+
+
 @contextmanager
 def _consistent_read():
+    """Read every report input from one committed database state.
+
+    SQLite keeps its original mechanism: a DEFERRED read transaction (WAL
+    snapshot) while production writes use IMMEDIATE.
+
+    MySQL is configured READ COMMITTED by Django (``init_connection_state``
+    applies ``OPTIONS["isolation_level"]``), where each statement takes a new
+    snapshot; the probe, snapshot load, voucher join and annual evidence could
+    therefore mix states committed between statements. A transaction-scoped
+    REPEATABLE READ gives InnoDB one consistent read view for the whole read
+    without changing the session or global isolation. When a transaction is
+    already open, MySQL refuses to change its isolation
+    (ER_CANT_CHANGE_TX_CHARACTERISTICS, 1568) and this read must neither commit
+    nor roll back the caller's transaction; a savepoint keeps exception
+    recovery local to this read and leaves the enclosing transaction usable.
+    """
     _vendor_guard()
+    if connection.vendor == "mysql":
+        with _mysql_consistent_read():
+            yield
+        return
+    with _sqlite_consistent_read():
+        yield
+
+
+@contextmanager
+def _sqlite_consistent_read():
     with ExitStack() as scope:
         # Production writes use IMMEDIATE. A report only needs a read snapshot.
         write_mode = connection.transaction_mode
@@ -83,8 +116,27 @@ def _consistent_read():
         yield
 
 
+@contextmanager
+def _mysql_consistent_read():
+    if connection.in_atomic_block or not connection.get_autocommit():
+        # An enclosing transaction owns the isolation level and its outcome.
+        # Nested `atomic()` is a savepoint on MySQL: an exception rolls back
+        # only this read and the outer transaction stays usable.
+        with transaction.atomic():
+            yield
+        return
+    with connection.cursor() as cursor:
+        cursor.execute(f"SET TRANSACTION ISOLATION LEVEL {MYSQL_READ_ISOLATION}")
+    # `transaction.atomic()` disables autocommit and starts the transaction on
+    # the first statement, which consumes the one-transaction isolation set
+    # above. On exit (commit or rollback) Django restores autocommit and MySQL
+    # is back on the session isolation for the next transaction.
+    with transaction.atomic():
+        yield
+
+
 def read_report_state(actor, book_id):
-    """Compute direct, aggregate and version from the same SQLite read transaction."""
+    """Compute direct, aggregate and version from one consistent read view."""
     with _consistent_read():
         try:
             book = ledgers.load_book(actor, book_id)

@@ -1,0 +1,50 @@
+{% extends "teaching/dashboard.html" %}
+{% block title %}{{ label }}账号管理 · 管理员工作台{% endblock %}
+{% block extra_styles %}
+<style>
+.account-form{margin:0 10px;padding:10px;border:1px solid #9dbdd8;background:#f2f9ff;max-width:390px;overflow-wrap:anywhere}
+.account-form label{display:block;color:#154e8a;margin:5px 0 2px}
+.account-form input{font:inherit;padding:3px;border:1px solid #8aaccb;width:min(210px,100%);background:white}
+.account-form .errorlist{color:#982600;padding-left:12px}
+.account-form .cm-filter{margin:8px 0 0;padding-left:0}
+.accounts td:last-child form{display:inline}
+.accounts td:last-child{white-space:normal}
+.accounts td:last-child a{margin-right:5px}
+@media(max-width:650px){.accounts.cm-list td:nth-child(5):before{content:none}.accounts td:nth-child(3){grid-column:1/-1}}
+</style>
+{% endblock %}
+{% block desk_content %}
+<div class="cm-bar">
+<h2 class="slice"><svg><use href="#user"/></svg><span>{{ label }}账号管理{% if title %} · {{ title }} {{ target.username }}{% endif %}</span></h2>
+{% if not form %}
+<div class="cm-tabs">
+<a href="{% url 'accounts' 'teacher' %}" {% if role == 'teacher' %}aria-current="page"{% endif %}>教师账号</a>
+<a href="{% url 'accounts' 'student' %}" {% if role == 'student' %}aria-current="page"{% endif %}>学生账号</a>
+<a href="{% url 'account_create' role %}">创建{{ label }}账号</a>
+<a href="{% url 'account_import' role %}">批量导入</a>
+</div>
+<form class="cm-filter" method="get">
+<label>查询 <input name="q" value="{{ q }}" placeholder="账号或姓名"></label>
+{% if role == "student" %}<label>教学班 <input name="room" value="{{ room }}" placeholder="班级名称"></label>{% endif %}
+<button>查 询</button><a href="{% url 'accounts' role %}">重置</a><span>共 {{ page.paginator.count }} 人</span>
+</form>
+{% endif %}
+</div>
+{% if not form %}
+<table class="cm-list accounts">
+<thead><tr><th>账号</th><th>姓名</th><th>邮箱</th><th>状态</th><th>操作</th></tr></thead>
+<tbody data-section="accounts">{% include "teaching/account_rows.html" %}</tbody>
+</table>
+{% else %}
+<form class="account-form" method="post" enctype="multipart/form-data">
+{% csrf_token %}
+{% if uploading %}
+<p><a href="{% url 'account_template' role %}">下载{{ label }}账号模板.xlsx</a></p>
+<p>填写首张工作表，账号和初始密码请使用文本格式。单次最多 200 行、2 MB。仅创建{{ label }}账号，不覆盖已有账号，不自动分班。任何一行有误，整批不导入。</p>
+{% endif %}
+{{ form.as_div }}
+<div class="cm-filter"><button>{% if uploading %}确认导入{% else %}保存{% endif %}</button><a href="{% url 'accounts' role %}">返回列表</a></div>
+</form>
+{% endif %}
+{% endblock %}
+

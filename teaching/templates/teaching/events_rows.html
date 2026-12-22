@@ -1,0 +1,11 @@
+{% for event in events %}
+        <li data-record="{{ event.pk }}">
+          <span class="status status--{{ event.status }}">{{ event.get_status_display }}</span>
+          <span class="meta">{{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}</span>
+          {% if event.body %}{{ event.body|linebreaks }}{% endif %}
+          {% if event.voucher_submission %}
+            <p><a href="{% url 'basic_accounting:submission' task.id event.id %}">查看该次凭证、账簿与报表</a></p>
+          {% endif %}
+        </li>
+      {% endfor %}
+{% if events.has_next %}<li class="more"><button type="button" class="wb-button" data-next="{{ events.next_page_number }}" data-after="{{ events.continuation }}">加载更多</button></li>{% endif %}

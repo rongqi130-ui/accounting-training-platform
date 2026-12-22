@@ -60,7 +60,7 @@ PAGE_DEFAULT = 1
 PAGE_MAX = 2147483647
 # A compact JSON UUID array needs 39 bytes per element except the first.
 MAX_DOCUMENT_IDS = (MAX_REQUEST_BODY_BYTES - 1) // 39
-PAGE_SIZE_DEFAULTS = {"books": 20, "vouchers": 50}
+PAGE_SIZE_DEFAULTS = {"books": 20, "vouchers": 20}
 PAGE_SIZE_LIMITS = {"books": 100, "vouchers": 200}
 
 # Method whitelists, configured per future route (F03).

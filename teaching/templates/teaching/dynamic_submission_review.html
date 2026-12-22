@@ -1,4 +1,6 @@
 {% extends "teaching/workbench/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}提交审阅 · 第 {{ attempt }} 次{% endblock %}
 {% block breadcrumb %}
 {% if student_view %}

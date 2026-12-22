@@ -1,0 +1,13 @@
+{% for result in submissions %}
+    <tr data-record="{{ result.pk }}">
+      <td>第 {{ result.attempt }} 次</td><td>{{ result.event.created_at|date:"Y-m-d H:i:s" }}</td>
+      {% if visible_scores %}
+      <td>{{ result.voucher_score|default_if_none:"待评定" }}</td>
+      <td>{% if assignment.report_weight %}{{ result.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %}</td>
+      <td>{{ result.score|default_if_none:"待评定" }}</td>
+      {% endif %}
+      {% if teacher %}<td><a href="{% url 'teacher_dynamic_submission' task.pk result.attempt %}">查看作答与扣分</a></td>
+      {% else %}<td><a href="{% url 'student_dynamic_submission' task.pk result.attempt %}">查看本次作答</a></td>{% endif %}
+    </tr>
+    {% endfor %}
+{% if submissions.has_next %}<tr class="more"><td colspan="{% if visible_scores %}6{% else %}3{% endif %}"><button type="button" class="wb-button" data-next="{{ submissions.next_page_number }}" data-after="{{ submissions.continuation }}">加载更多</button></td></tr>{% endif %}

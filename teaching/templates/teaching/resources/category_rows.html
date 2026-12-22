@@ -1,0 +1,20 @@
+        {% for item in categories %}
+        <tr data-record="{{ item.pk }}">
+          <th scope="row">{{ item.name }}</th>
+          <td>{% if item.archived %}已停用{% elif item.creator_id %}已启用{% else %}系统内置{% endif %}</td>
+          <td>
+            {% if item.creator_id %}
+            <form method="post" action="{% url 'resources:category_status' item.pk %}">
+              {% csrf_token %}
+              <a class="wb-row-action" href="{% url 'resources:category_edit' item.pk %}">编辑</a>
+              {% if item.archived %}
+              <button class="wb-button" type="submit" name="status" value="activate">启用</button>
+              {% else %}
+              <button class="wb-button" type="submit" name="status" value="archive">停用</button>
+              {% endif %}
+            </form>
+            {% else %}<span class="meta">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+{% if categories.has_next %}<tr class="more"><td colspan="3"><button data-next="{{ categories.next_page_number }}" data-after="{{ categories.continuation }}">加载更多分类</button></td></tr>{% endif %}

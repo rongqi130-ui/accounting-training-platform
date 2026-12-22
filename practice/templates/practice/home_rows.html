@@ -1,0 +1,13 @@
+{% for draft in drafts %}
+        <tr data-record="{{ draft.pk }}">
+          <th class="sp-case" scope="row">
+            <span class="sp-case-code">{{ draft.case.code }}</span>
+            <a class="sp-case-title" href="{% url 'practice:edit' draft.pk %}">{{ draft.case.title }}</a>
+          </th>
+          <td class="sp-mode">{{ draft.case.get_mode_display }}</td>
+          <td><span class="wb-status sp-status--active">进行中</span></td>
+          <td class="wb-mono"><time datetime="{{ draft.updated_at|date:'c' }}">{{ draft.updated_at|date:"Y-m-d H:i" }}</time></td>
+          <td><a class="wb-row-action" href="{% url 'practice:edit' draft.pk %}">继续练习</a></td>
+        </tr>
+        {% endfor %}
+{% include "practice/more.html" %}

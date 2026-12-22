@@ -1,0 +1,19 @@
+{% extends "teaching/dashboard.html" %}
+{% block extra_styles %}
+{% block workbench_styles %}{% endblock %}
+<style>{% include "teaching/resources/index.css" %}</style>
+{% endblock %}
+{% block desk_content %}
+<div class="res">
+<div class="res-top">
+<div class="slice"><svg aria-hidden="true"><use href="#folder"/></svg>
+<h1>{% block page_title %}教学资源中心{% endblock %}</h1>
+{% block heading_meta %}{% endblock %}</div>
+<div class="res-actions">{% block toolbar_actions %}{% endblock %}</div>
+</div>
+<div class="res-crumb">{% block breadcrumb %}{% endblock %}</div>
+{% block rail_page_nav %}{% endblock %}
+{% block workbench_content %}{% endblock %}
+</div>
+{% block page_script %}{% endblock %}
+{% endblock %}

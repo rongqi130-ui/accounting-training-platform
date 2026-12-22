@@ -7,10 +7,21 @@ from django.db.models.functions import Lower
 
 
 class Classroom(models.Model):
+    archive_requested_at = models.DateTimeField(null=True, editable=False)
+    archived_at = models.DateTimeField(null=True, editable=False, db_index=True)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True,
+        related_name="archived_classrooms", editable=False,
+    )
     name = models.CharField("班级名称", max_length=100)
     teacher = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="owned_classrooms"
     )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["teacher", "archived_at", "name", "id"], name="room_teacher_list_idx"),
+        ]
 
     def __str__(self):
         return self.name
@@ -305,6 +316,7 @@ class Task(models.Model):
     revision = models.PositiveIntegerField(default=0)
 
     class Meta:
+        indexes = [models.Index(fields=["publication", "status"], name="task_pub_status_idx")]
         constraints = [
             models.CheckConstraint(
                 condition=(Q(student__isnull=False, team__isnull=True)
@@ -329,6 +341,10 @@ class TaskEvent(models.Model):
 
     class Meta:
         ordering = ["id"]
+        indexes = [
+            models.Index(fields=["task", "status", "-id"], name="task_status_event_idx"),
+            models.Index(fields=["task", "created_at", "status"], name="task_event_trend_idx"),
+        ]
 
 
 class PublishedCase(models.Model):
@@ -410,7 +426,26 @@ class DynamicSubmission(models.Model):
 
     class Meta:
         ordering = ["-attempt"]
+        indexes = [
+            models.Index(fields=["task", "-score", "-attempt"], name="sub_task_score_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["task", "request_key"], name="one_dynamic_submission_per_request"),
             models.UniqueConstraint(fields=["task", "attempt"], name="unique_dynamic_submission_attempt"),
         ]
+
+
+class CommandReceipt(models.Model):
+    command_id = models.UUIDField(primary_key=True)
+    actor_id = models.PositiveBigIntegerField()
+    payload_fingerprint = models.CharField(max_length=64, blank=True, default="")
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class RejectedMessage(models.Model):
+    source = models.CharField(max_length=320, unique=True)
+    message_key = models.BinaryField(null=True)
+    payload = models.BinaryField(null=True)
+    reason = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)

@@ -1,4 +1,6 @@
 {% extends "teaching/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}{{ attempt.case.code }} 凭证录入 · 自主实训{% endblock %}
 {% block body_class %}student-workbench a01-workbench{% endblock %}
 {% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "basic_accounting/voucher_workspace.css" %}</style>{% endblock %}
@@ -26,7 +28,7 @@
   <div><span>评分口径</span><span class="a01-summary-value">录入三张凭证后提交评分</span></div>
 </div>
 <form id="practice-draft" class="a01-form" method="post" novalidate autocomplete="off"
-      data-autosave="{% url 'practice:autosave' attempt.pk %}"
+      data-confirm="{% url 'practice:autosave_status' attempt.pk %}" data-autosave="{% url 'practice:autosave' attempt.pk %}"
       data-home="{% url 'practice:home' %}" data-logout="{% url 'logout' %}"
       data-server-revision="{{ attempt.revision }}"
       data-storage-key="practice-draft:{{ user.pk }}:{{ attempt.pk }}"

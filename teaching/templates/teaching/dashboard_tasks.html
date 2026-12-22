@@ -1,0 +1,20 @@
+{% for task in tasks %}
+        <tr data-record="{{ task.pk }}">
+          <th scope="row">
+            {% with assignment=task.publication.dynamic_assignment %}
+            <a href="{% url 'task' task.id %}">{% if assignment %}{{ assignment.title }}{% else %}{{ task.publication.case.title }}{% endif %}</a>
+            <span class="wb-note">{{ task.publication.case.code }} · {% if assignment %}第 {{ task.publication.case.version }} 版{% else %}{{ task.publication.case.get_mode_display }}{% endif %}</span>
+            {% endwith %}
+          </th>
+          <td>{{ task.publication.classroom }}</td>
+          <td>{{ task.recipient }}</td>
+          <td>{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}
+              <span class="wb-status wb-status--{{ task.finance_exercise.stage }}">{{ task.finance_exercise.get_stage_display }}</span>
+              {% else %}
+              <span class="wb-status wb-status--{{ task.status }}">{% if task.publication.dynamic_assignment and task.status == "pending" and task.student_book %}实训中{% else %}{{ task.get_status_display }}{% endif %}</span>
+              {% endif %}</td>
+          <td class="wb-mono"><time datetime="{{ task.publication.created_at|date:'c' }}">{{ task.publication.created_at|date:"Y-m-d H:i" }}</time></td>
+          <td>{% if can_create %}<a href="{% url 'task' task.id %}">查看详情</a>{% else %}<a class="wb-row-action" href="{% url 'task' task.id %}">{% if task.finance_exercise and task.finance_exercise.stage != "paid" %}{% if task.finance_exercise.stage == "ready" %}开始实训{% else %}继续实训{% endif %}{% elif task.status == "pending" %}{% if task.publication.dynamic_assignment and task.student_book %}继续实训{% else %}开始实训{% endif %}{% elif task.status == "returned" %}继续实训{% elif task.status == "submitted" %}查看详情{% else %}查看结果{% endif %}</a>{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="6">{% if can_create %}暂无已发布的实训任务。{% else %}暂无实训任务。教师发布任务后会显示在这里。{% endif %}</td></tr>{% endfor %}
+{% if tasks.has_next %}<tr class="more"><td colspan="6"><button data-next="{{ tasks.next_page_number }}" data-after="{{ tasks.continuation }}">加载更多任务</button></td></tr>{% endif %}

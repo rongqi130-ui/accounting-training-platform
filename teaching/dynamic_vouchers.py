@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, OperationalError, connection, transaction
 from django.db.models import BinaryField, CharField, F, Func, IntegerField
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -282,7 +282,7 @@ def encode_lines(lines, *, include_position=False):
 
 
 class StoredVoucherAmount(Func):
-    """Check SQLite's stored numeric value before converting it to decimal text."""
+    """Validate a stored numeric amount before converting it to decimal text."""
 
     output_field = CharField()
     # SQLite numeric affinity stores valid 14-digit amounts as integer/real.
@@ -294,6 +294,18 @@ class StoredVoucherAmount(Func):
         "AND %(expressions)s = round(%(expressions)s, 2) "
         "THEN CAST(%(expressions)s AS TEXT) ELSE 'invalid' END"
     )
+
+    def as_mysql(self, compiler, connection, **extra_context):
+        # MySQL stores the amount in DECIMAL(14,2): NULL stays NULL, and the
+        # value is exact decimal (no float conversion). The range/scale checks
+        # keep the same rejection semantics for out-of-contract stored values;
+        # CAST(... AS CHAR) preserves the two-decimal scale.
+        return self.as_sql(compiler, connection, template=(
+            "CASE WHEN %(expressions)s IS NULL THEN NULL "
+            "WHEN %(expressions)s > 0 AND %(expressions)s < 1000000000000 "
+            "AND %(expressions)s = ROUND(%(expressions)s, 2) "
+            "THEN CAST(%(expressions)s AS CHAR) ELSE 'invalid' END"
+        ), **extra_context)
 
 
 def voucher_line_columns(relation, *, guarded, include_position=False):
@@ -393,12 +405,35 @@ def replace_lines(voucher, lines):
     DynamicVoucherLine.objects.bulk_create([DynamicVoucherLine(voucher=voucher, **row) for row in lines])
 
 
+def lock_book_for_write(books):
+    """Acquire the single writer lock for one authorized accounting book.
+
+    SQLite serializes writers with the database write lock taken by the no-op
+    UPDATE. MySQL uses an explicit row lock on only the accounting book row:
+    all voucher mutations for that book share it, while other books/students
+    stay independent. The joined authorization tables are deliberately not
+    locked so the global lock order stays Task -> AccountingBook.
+    """
+    if connection.vendor == "mysql":
+        try:
+            book = books.select_for_update(of=("self",)).first()
+        except OperationalError as error:
+            if error.args[:1] == (1205,):
+                raise ValidationError({"book": ValidationError(
+                    "账套暂时繁忙，请重试保存。", code="voucher_busy")}) from error
+            raise
+        if book is None:
+            raise PermissionDenied("无法访问该动态账套。")
+        return book
+    if not books.update(status=F("status")):
+        raise PermissionDenied("无法访问该动态账套。")
+    return None
+
+
 def write_voucher(books, operation, *, actor=None, prepare=None):
     def with_book_lock():
         with transaction.atomic():
-            # The first statement obtains the SQLite writer lock (or the book row lock on PostgreSQL).
-            if not books.update(status=F("status")):
-                raise PermissionDenied("无法访问该动态账套。")
+            locked = lock_book_for_write(books)
             if actor is not None:
                 # The writer lock precedes this fresh role check. A revocation
                 # committed since request authentication cannot authorize a read.
@@ -409,7 +444,7 @@ def write_voucher(books, operation, *, actor=None, prepare=None):
                     require_student(principal)
                 elif not is_teacher(principal):
                     raise PermissionDenied("无法访问该动态账套。")
-            book = get_book(books)
+            book = locked if locked is not None else get_book(books)
             if isinstance(actor, StudentBookAccess):
                 require_open(book.student_task)
             result = operation(book)
@@ -427,6 +462,9 @@ def _write_snapshot(book):
     from .book_views import _validated_context
     from .voucher_views import _snapshot_records
 
+    if connection.vendor == "mysql":
+        # Lock only the scoped snapshot identity, after the book, before measuring bytes.
+        CaseContent.objects.select_for_update().filter(book_id=book.pk).values_list("pk", flat=True).first()
     return _validated_context(book, validate_extra=_snapshot_records).snapshot
 
 
@@ -539,8 +577,27 @@ class _InvalidRecoveryBody(Exception):
     """Stored optional data cannot produce a complete recovery snapshot."""
 
 
+class _RecoveryPosition(Func):
+    """Project a stored line position only when it is a valid integer."""
+
+    output_field = IntegerField()
+    template = "CASE WHEN typeof(%(expressions)s) = 'integer' THEN %(expressions)s END"
+
+    def as_mysql(self, compiler, connection, **extra_context):
+        # MySQL stores `position` as an unsigned smallint column; the raw
+        # column value is already an integer (no typeof() function exists).
+        return self.as_sql(compiler, connection, template="%(expressions)s", **extra_context)
+
+
 class _RecoveryText(Func):
     """Project bounded SQLite TEXT as bytes, before driver or ORM decoding."""
+
+    def as_mysql(self, compiler, connection, **extra_context):
+        return self.as_sql(compiler, connection, template=(
+            "CASE WHEN %(expressions)s IS NULL THEN NULL "
+            "WHEN OCTET_LENGTH(%(expressions)s) <= %(limit)s "
+            "THEN CAST(%(expressions)s AS BINARY) ELSE X'FF' END"
+        ), **extra_context)
 
     output_field = BinaryField()
     template = (
@@ -611,9 +668,7 @@ def _read_recovery_body(voucher, metadata):
 
     rows = list(DynamicVoucherLine.objects.filter(voucher_id=voucher.pk, voucher__book_id=voucher.book_id)
                 .order_by("position").values(
-                    recovery_position=Func("position", output_field=IntegerField(),
-                                           template="CASE WHEN typeof(%(expressions)s) = 'integer' "
-                                                    "THEN %(expressions)s END"),
+                    recovery_position=_RecoveryPosition("position"),
                     recovery_account=_RecoveryText("account_code", limit=20 * 4),
                     recovery_debit=StoredVoucherAmount("debit"),
                     recovery_credit=StoredVoucherAmount("credit"),

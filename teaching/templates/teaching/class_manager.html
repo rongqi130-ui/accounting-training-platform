@@ -1,0 +1,28 @@
+<div class="cm-bar">
+{% if overview %}
+<h2 class="slice"><svg><use href="#chart"/></svg><span>管理员工作台</span></h2>
+<div class="cm-tabs">
+<a href="{% url 'manage_classes' %}">当前教学班（{{ totals.current }}）</a>
+<a href="{% url 'manage_classes' %}?tab=history">历史教学班（{{ totals.archived }}）</a>
+<a href="{% url 'admin_home' %}" aria-current="page">待确认归档</a>
+</div>
+{% else %}
+<h2 class="slice"><svg><use href="#books"/></svg><span>教学班管理</span></h2>
+<div class="cm-tabs">
+<a href="?tab=current&amp;q={{ query|urlencode }}" {% if not history %}aria-current="page"{% endif %}>当前教学班</a>
+<a href="?tab=history&amp;q={{ query|urlencode }}" {% if history %}aria-current="page"{% endif %}>历史教学班</a>
+</div>
+{% endif %}
+<form method="get" class="cm-filter">
+<input type="hidden" name="tab" value="{% if history %}history{% else %}current{% endif %}">
+<label>查询 <input name="q" value="{{ query }}" placeholder="班级名称或教师账号" maxlength="100"></label>
+<button>查 询</button>
+<a href="?tab={% if history %}history{% else %}current{% endif %}">重置</a>
+{% if can_create and not history %}<a href="{% url 'create_classroom' %}">创建班级</a>{% endif %}
+<span>{% if overview %}待确认归档 · {% endif %}共 {{ rooms.paginator.count }} 个班级</span>
+</form>
+</div>
+<table class="cm-list">
+<thead><tr><th>教学班名称</th><th>任课教师</th><th>学生</th><th>小组</th><th>发布次数</th><th>{% if history %}归档时间{% else %}状态{% endif %}</th><th>{% if history and not user.is_superuser %}归档人{% else %}操作{% endif %}</th></tr></thead>
+<tbody data-section="rooms">{% include "teaching/class_rows.html" %}</tbody>
+</table>

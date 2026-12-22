@@ -1,0 +1,23 @@
+{% for item in rows %}
+<tr data-record="{{ item.pk }}">
+{% if tab == "students" %}
+<th scope="row">{{ item.student.username }}</th><td>{{ item.student.get_full_name|default:"—" }}</td><td>{{ item.team|default:"未分组" }}</td>
+{% elif tab == "teams" %}
+<th scope="row">{{ item.name }}</th><td>{{ item.size }} 人</td>
+<td><a href="{% url 'classroom' classroom.id %}?tab=students&amp;team={{ item.pk }}">查看成员</a></td>
+{% else %}
+{% with assignment=item.publication.dynamic_assignment %}
+<th scope="row"><a href="{% url 'task' item.pk %}">{{ assignment.title|default:item.publication.case.title }}</a>
+<span class="wb-note">{{ item.publication.case.code }} · {% if assignment %}第 {{ item.publication.case.version }} 版{% else %}{{ item.publication.case.get_mode_display }}{% endif %}</span></th>
+<td>{{ item.recipient }}</td>
+<td>{{ item.get_status_display }}{% if item.finance_exercise and item.finance_exercise.stage != "paid" %} · {{ item.finance_exercise.get_stage_display }}{% elif assignment and item.status == "pending" and item.student_book %} · 实训中{% endif %}</td>
+{% if tab == "grades" %}
+<td>{{ item.policy_label|default:"—" }}</td>
+<td>{% if item.grade and item.grade.score != None %}<strong>{{ item.grade.score|floatformat:2 }} 分</strong>（第 {{ item.grade.attempt }} 次）{% elif assignment %}暂无成绩{% else %}不计分{% endif %}</td>
+{% else %}<td>{{ item.publication.created_at|date:"Y-m-d H:i" }}</td>{% endif %}
+<td>{% if tab == "grades" and item.grade %}<a href="{% url 'teacher_dynamic_submission' item.pk item.grade.attempt %}">查看评分</a>{% else %}<a href="{% url 'task' item.pk %}">{% if item.status == "submitted" %}进入批阅{% else %}查看详情{% endif %}</a>{% endif %}</td>
+{% endwith %}
+{% endif %}
+</tr>
+{% empty %}<tr><td colspan="6">暂无符合条件的记录。</td></tr>{% endfor %}
+{% if rows.has_next %}<tr class="more"><td colspan="6"><button data-next="{{ rows.next_page_number }}" data-after="{{ rows.continuation }}">加载更多</button></td></tr>{% endif %}

@@ -1,7 +1,5 @@
-{% extends "teaching/base.html" %}
+{% extends "practice/base.html" %}
 {% block title %}案例选择 · 自主实训{% endblock %}
-{% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with practice_page="catalog" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -10,7 +8,7 @@
       <a href="{% url 'dashboard' %}">学习工作台</a><span aria-hidden="true">/</span><a href="{% url 'practice:home' %}">自主实训</a>
     </nav>
     <h1>实训案例目录</h1>
-    {% if cases %}<p class="sp-heading-meta"><span class="wb-count">{% if query or category %}匹配 {{ cases|length }} 个案例{% else %}共 {{ cases|length }} 个开放案例{% endif %}</span></p>{% endif %}
+    {% if cases %}<p class="sp-heading-meta"><span class="wb-count">{% if query or category %}匹配 {{ page.paginator.count }} 个案例{% else %}共 {{ page.paginator.count }} 个开放案例{% endif %}</span></p>{% endif %}
   </div>
   <div class="wb-toolbar-actions">
     <a class="wb-button" href="{% url 'practice:history' %}">历史成绩</a>
@@ -49,26 +47,12 @@
     </div>
   </div>
   {% if cases %}
+  {% if page.has_previous %}<a class="wb-button" href="{% querystring page=page.previous_page_number %}">上一页</a>{% endif %}
   <div class="scroll-table wb-table sp-table sp-table--catalog" role="region" aria-label="自主实训案例目录" tabindex="0">
     <table>
       <thead><tr><th scope="col">案例名称</th><th scope="col">案例分类</th><th scope="col">实训类型</th><th scope="col">案例简介</th><th scope="col">练习状态</th><th scope="col">已有进度</th><th scope="col">操作</th></tr></thead>
-      <tbody>
-        {% for case, label in cases %}
-        <tr>
-          <th class="sp-case" scope="row"><span class="sp-case-code">{{ case.code }}</span><span class="sp-case-title">{{ case.title }}</span></th>
-          <td class="sp-category">{{ label }}</td>
-          <td class="sp-mode">{{ case.get_mode_display }}</td>
-          <td><p class="sp-description">{{ case.instructions }}</p></td>
-          <td>{% if case.pk in active_cases %}<span class="wb-status sp-status--active">进行中</span>{% else %}<span class="wb-status">未开始</span>{% endif %}</td>
-          <td class="sp-progress">{% if case.pk in active_cases %}已有草稿，可继续{% else %}—{% endif %}</td>
-          <td class="sp-actions">
-            <form class="sp-start-form" method="post" action="{% url 'practice:start' case.pk %}">
-              {% csrf_token %}
-              <button class="wb-button{% if case.pk not in active_cases %} wb-button--primary{% endif %}" type="submit">{% if case.pk in active_cases %}继续练习{% else %}开始练习{% endif %}</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
+      <tbody data-practice-list>
+        {% include "practice/catalog_rows.html" %}
       </tbody>
     </table>
   </div>

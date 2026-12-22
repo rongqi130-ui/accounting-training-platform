@@ -1,0 +1,19 @@
+{% for event in history %}
+<tr data-record="{{ event.pk }}">
+  <td><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"Y-m-d H:i" }}</time></td>
+  <td>{{ event.actor }}</td>
+  <th scope="row">{{ event.get_action_display }}</th>
+  <td>{{ event.get_stage_display }}</td>
+  <td>
+    {% if event.note %}{{ event.note|linebreaksbr }}{% endif %}
+    {% if event.application %}
+      <div>{{ event.application.purpose }} · {{ event.application.amount|floatformat:2 }} 元</div>
+      <div>模拟附件说明　{{ event.application.supporting_note|default:"未填写" }}</div>
+    {% elif not event.note %}—{% endif %}
+  </td>
+</tr>
+{% endfor %}
+{% if history.has_next %}
+<tr data-more><td colspan="5"><a class="wb-button" data-after="{{ history.continuation }}" href="?page={{ history.next_page_number }}#role-history">下一页</a>
+<span role="status">已显示至第 {{ history.end_index }} 条，共 {{ history.paginator.count }} 条</span></td></tr>
+{% endif %}

@@ -1,0 +1,21 @@
+{% for room in rooms %}
+<tr data-record="{{ room.pk }}">
+<th scope="row">{% if user.is_superuser %}<a href="{% url 'admin_class' room.pk %}">{{ room.name }}</a>{% elif not history and room.teacher_id == user.pk %}<a href="{% url 'classroom' room.pk %}">{{ room.name }}</a>{% else %}{{ room.name }}{% endif %}</th>
+<td>{{ room.teacher.get_full_name|default:room.teacher.username }}</td>
+<td>{{ room.students }} 人</td><td>{{ room.groups_count }} 组</td><td>{{ room.published }} 次</td>
+<td>{% if history %}{{ room.archived_at|date:"Y-m-d H:i" }}{% elif room.archive_requested_at %}<strong>待确认归档</strong>{% else %}教学中{% endif %}</td>
+<td>
+{% if history and not user.is_superuser %}{{ room.archived_by.username }}{% else %}
+<form method="post" action="{% url 'class_archive' room.pk %}" data-room="{{ room.name }}">
+{% csrf_token %}{% if overview %}<input type="hidden" name="origin" value="overview">{% endif %}<input type="hidden" name="q" value="{{ query }}">
+{% if history %}<button name="action" value="restore">恢复教学班</button>
+{% elif room.archive_requested_at %}
+{% if user.is_superuser %}<button name="action" value="archive">确认归档</button><button name="action" value="cancel">驳回申请</button>{% else %}<button name="action" value="cancel">撤销申请</button>{% endif %}
+{% elif user.is_superuser %}<a href="{% url 'admin_home' %}">审批归档申请</a>
+{% else %}<button name="action" value="request">申请归档</button>{% endif %}
+</form>
+{% endif %}
+</td>
+</tr>
+{% empty %}<tr><td colspan="7">{% if query %}未找到匹配的教学班。{% elif overview %}暂无待确认的归档申请。{% elif history %}暂无历史教学班。管理员确认归档后，班级会显示在这里。{% else %}暂无当前教学班。{% endif %}</td></tr>{% endfor %}
+{% if rooms.has_next %}<tr class="more"><td colspan="7"><button data-next="{{ rooms.next_page_number }}" data-after="{{ rooms.continuation }}">加载更多教学班</button></td></tr>{% endif %}

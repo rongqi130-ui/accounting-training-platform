@@ -130,7 +130,7 @@
     const collection = root.dataset.voucherCollection;
     const contextUrl = root.dataset.voucherContext;
     const editorPattern = root.dataset.editorPattern;
-    const PAGE_SIZE = 50;
+    const PAGE_SIZE = 20;
     // The list receipt counts vouchers under the current filter, not the whole
     // book, so this page states the dimensions but publishes no used figure.
     const listCapacity = window.AccountingCapacity

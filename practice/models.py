@@ -18,6 +18,9 @@ class PracticeAttempt(models.Model):
     grading = models.JSONField(default=dict)
 
     class Meta:
+        indexes = [
+            models.Index(fields=["student", "-completed_at", "-id"], name="practice_history_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["student", "case"], condition=Q(completed_at__isnull=True),

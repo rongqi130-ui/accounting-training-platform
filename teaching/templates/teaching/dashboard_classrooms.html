@@ -1,0 +1,11 @@
+{% for classroom in classrooms %}
+<a data-record="{{ classroom.pk }}" class="row" href="{% if can_create %}{% url 'classroom' classroom.id %}{% else %}?classroom={{ classroom.id }}#wb-tasks{% endif %}">
+  <svg aria-hidden="true"><use href="#books" width="100%" height="100%"/></svg>
+  <strong>{{ classroom.name }}</strong>
+  {% if can_create %}学生 {{ classroom.students }} 人　小组 {{ classroom.groups_count }} 个　已发布 {{ classroom.published }} 项　【进入班级】
+  {% else %}任课教师　{{ classroom.teacher.get_full_name|default:classroom.teacher.username }}　【查看任务】{% endif %}
+</a>
+{% empty %}
+<p>{% if can_create %}暂无班级。创建班级后即可添加学生并发布案例。{% else %}暂无教学班。{% endif %}</p>
+{% endfor %}
+{% if classrooms.has_next %}<div class="more"><button data-next="{{ classrooms.next_page_number }}" data-after="{{ classrooms.continuation }}">加载更多教学班</button></div>{% endif %}

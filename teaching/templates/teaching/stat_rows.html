@@ -1,0 +1,8 @@
+{% for row in page %}
+<tr data-record="{{ row.period|date:'Y-m' }}">
+<th scope="row">{% if yearly %}{{ row.period|date:"Y年" }}{% else %}{{ row.period|date:"Y年m月" }}{% endif %}</th>
+<td data-label="提交次数">{{ row.submissions }}</td><td data-label="提交任务">{{ row.tasks }}</td>
+<td data-label="退回">{{ row.returned }}</td><td data-label="通过">{{ row.approved }}</td>
+</tr>
+{% empty %}<tr><td colspan="5">暂无教学班提交或评阅记录。</td></tr>{% endfor %}
+{% if page.has_next %}<tr class="more"><td colspan="5"><button data-next="{{ page.next_page_number }}" data-after="{{ page.continuation }}">加载更多</button></td></tr>{% endif %}

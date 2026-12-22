@@ -18,8 +18,9 @@
   const messages = {
     dirty: "有未保存的修改",
     saving: "正在保存草稿…",
+    queued: "草稿已进入队列，正在等待数据库确认…",
     saved: "已保存",
-    failed: "保存失败。请检查网络或登录状态后重试。",
+    failed: "尚未确认保存，请保留此页并重试。",
     invalid: "保存失败。请检查金额格式、科目和摘要长度。",
     conflict: "另一份草稿已保存到服务器。本标签页的修改仍保留，请加载服务器草稿后选择如何继续。",
     completed: "这份实训已完成。本标签页的待保存内容仍保留在本机。",
@@ -183,13 +184,28 @@
     show("saving");
     inFlight = Promise.resolve().then(async () => {
       try {
-        const response = await fetch(form.dataset.autosave, {
+        let response = await fetch(form.dataset.autosave, {
           method: "POST",
           body: data,
           redirect: "error",
           signal: AbortSignal.timeout(12000),
         });
-        const reply = await response.json();
+        let reply = await response.json();
+        if (response.status === 202 && reply.status === "queued") {
+          show("queued");
+          const check = new URLSearchParams({
+            ticket: reply.ticket,
+            csrfmiddlewaretoken: data.get("csrfmiddlewaretoken"),
+          });
+          const timeout = AbortSignal.timeout(20000);
+          for (let delay = 350; reply.status === "queued"; delay = Math.min(delay * 2, 2000)) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            response = await fetch(form.dataset.confirm, {
+              method: "POST", body: check, redirect: "error", signal: timeout,
+            });
+            reply = await response.json();
+          }
+        }
         if (!response.ok || reply.status !== "saved" || reply.revision !== Number(revision.value) + 1) {
           blocked = ["conflict", "completed", "invalid"].includes(reply.status) ? reply.status : "failed";
           unconfirmed = blocked === "failed" ? {values: snapshot, data} : null;

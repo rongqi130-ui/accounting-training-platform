@@ -183,7 +183,7 @@ def assign_case(actor, classroom, case, request_key, **settings):
 
     @transaction.atomic
     def assign():
-        owned = Classroom.objects.filter(pk=classroom.pk, teacher=actor)
+        owned = Classroom.objects.filter(pk=classroom.pk, teacher=actor, archived_at__isnull=True)
         if not owned.update(name=F("name")) or not released_versions(actor).filter(pk=case.pk).exists():
             raise PermissionDenied
         publication, created = Publication.objects.get_or_create(

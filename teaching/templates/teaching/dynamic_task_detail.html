@@ -1,4 +1,6 @@
 {% extends "teaching/workbench/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}{{ assignment.title }} · 动态实训{% endblock %}
 {% block breadcrumb %}
 {% if teacher %}
@@ -47,7 +49,7 @@
   <dl class="wbp-facts">
     <dt>开放时间</dt><dd>{{ assignment.starts_at|date:"Y-m-d H:i" }} 至 {{ assignment.ends_at|date:"Y-m-d H:i" }}</dd>
     <dt>提交次数</dt>
-    <dd>{% if attempt_limit %}已提交 {{ submissions|length }} / {{ attempt_limit }} 次 · {{ assignment.get_score_policy_display }}{% else %}取最高有效成绩{% endif %}</dd>
+    <dd>{% if attempt_limit %}已提交 {{ submissions.paginator.count }} / {{ attempt_limit }} 次 · {{ assignment.get_score_policy_display }}{% else %}取最高有效成绩{% endif %}</dd>
   </dl>
   {% if not teacher %}
     <div class="wbp-actions">
@@ -96,7 +98,7 @@
 <section id="task-history" aria-labelledby="task-history-heading">
   <div class="wb-section-heading">
     <h2 id="task-history-heading">提交历史</h2>
-    {% if submissions %}<span class="wb-count">{{ submissions|length }} 次提交</span>{% endif %}
+    {% if submissions %}<span class="wb-count">{{ submissions.paginator.count }} 次提交</span>{% endif %}
   </div>
   {% if visible_scores and effective and effective.score != None %}
   <p class="wbp-note wbp-note--info">计入成绩 <strong>{{ effective.score }}</strong> 分 · 第 {{ effective.attempt }} 次提交</p>
@@ -107,25 +109,12 @@
     <thead><tr><th scope="col">提交</th><th scope="col">时间</th>
       {% if visible_scores %}<th scope="col">凭证分</th><th scope="col">报表分</th><th scope="col">综合分</th>{% endif %}
       <th scope="col">作答</th></tr></thead>
-    <tbody>{% for result in submissions %}
-    <tr>
-      <td>第 {{ result.attempt }} 次</td><td>{{ result.event.created_at|date:"Y-m-d H:i:s" }}</td>
-      {% if visible_scores %}
-      <td>{{ result.voucher_score|default_if_none:"待评定" }}</td>
-      <td>{% if assignment.report_weight %}{{ result.report_score|default_if_none:"待评定" }}{% else %}不计分{% endif %}</td>
-      <td>{{ result.score|default_if_none:"待评定" }}</td>
-      {% endif %}
-      {% if teacher %}<td><a href="{% url 'teacher_dynamic_submission' task.pk result.attempt %}">查看作答与扣分</a></td>
-      {% else %}<td><a href="{% url 'student_dynamic_submission' task.pk result.attempt %}">查看本次作答</a></td>{% endif %}
-    </tr>
-    {% endfor %}</tbody>
+    <tbody data-section="submissions">{% include "teaching/submissions_rows.html" %}</tbody>
   </table>
   </div>
   {% if not visible_scores %}<p class="wb-note">考核结束后显示成绩。</p>{% endif %}
   {% else %}<p class="wb-empty">暂无提交。完成账套登记后可在此提交实训。</p>{% endif %}
-  {% for event in return_events %}
-    <p class="wbp-note wbp-note--warn">{{ event.created_at|date:"Y-m-d H:i:s" }} · 退回原因 {{ event.body }}</p>
-  {% endfor %}
+  <div data-section="return_events">{% include "teaching/return_events_rows.html" %}</div>
 
   {% if can_submit and not teacher %}
     <form id="task-submit" method="post" action="{% url 'student_submit_task' task.pk %}">
@@ -151,3 +140,5 @@
   {% endif %}
 </section>
 {% endblock %}
+
+{% block page_script %}<script>{% include "teaching/load_batches.js" %}</script>{% endblock %}

@@ -1,0 +1,50 @@
+@media screen {
+.b01 .wb-content{padding:10px 15px 20px;overflow-wrap:anywhere}
+.b01 .role-flow{display:flex;padding:0;list-style:none;margin:0;border:1px solid #89abc8}
+.b01 .role-flow li{flex:1;text-align:center;padding:6px 2px;background:linear-gradient(#fbfdff,#deecf8);color:#43586e}
+.b01 .role-flow li+li{border-left:1px solid #9db8d3}
+.b01 .role-flow span{font:bold 14px Arial;margin-right:6px}
+.b01 .role-flow li[aria-current]{background:linear-gradient(#55a8e8,#1b639e);color:white;font-weight:bold}
+.b01 .role-flow li.done{background:#e2f5ef;color:#185845}
+.b01 .role-flow .done span:after{content:" ✓"}
+.b01 .role-guide{background:#f0f8ff;padding:7px 10px;margin-bottom:10px;border:1px solid #bad3e8;border-top:none;color:#164b78}
+.b01 .role-return{background:#fff3dc;color:#8f350b;padding:6px 9px;margin:6px 0 0}
+.b01 #main .wb-content section{padding:0 10px 8px;border:1px solid #a6c3db;border-radius:0;background:#fff;margin:0 0 10px}
+.b01 #main .wb-content .wb-section-heading{margin:0 -10px 7px;padding:5px 10px;background:linear-gradient(#fff,#d8ebfb);border-bottom:1px solid #b1cce3}
+.b01 #main .wb-section-heading h2{margin:0;font-size:15px}
+.b01 #main .wbp-grid{gap:10px;margin:0}
+.b01 #main #role-case{background:#fffdf1}
+.b01 #main #role-case p{margin:4px 0}
+.b01 .role-list,.b01 .wbp-facts{display:grid;grid-template-columns:8em minmax(0,1fr);margin:0;gap:0}
+.b01 .wb-content :is(dt,dd){margin:0;padding:4px 8px;border-bottom:1px solid #d5e5f0;font-size:13px}
+.b01 .wb-content dt{background:#eff7fd;color:#234965}
+.b01 #main #role-action{border-color:#5e99c7}
+.b01 #role-action form{display:flex;align-items:end;gap:8px 14px;flex-wrap:wrap}
+.b01 #role-action form p{flex:1 1 165px;min-width:0;margin:0}
+.b01 #role-action form p:has(textarea){flex-basis:320px}
+.b01 #role-action label{display:block;color:#193e60;margin-bottom:3px}
+.b01 #role-action :is(select,input,textarea){width:100%;margin:0;min-height:29px;font-size:14px;padding:4px 7px;border:1px solid #91afc8}
+.b01 #role-action textarea{min-height:60px;height:62px;resize:vertical}
+.b01 #role-action .wbp-actions{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.b01 #role-action .errorlist{flex-basis:100%;margin:0;padding:5px 9px;background:#fff2e4;color:#942919;list-style:none}
+.b01 #main button[value="return"]{color:#8e3211;border-color:#cc9971;background:linear-gradient(#fff,#ffebd4)}
+.b01 #main .scroll-table{overflow:auto}
+.b01 #main table{width:100%;min-width:0;border-collapse:collapse;font:13px/1.5 Arial,SimSun,sans-serif}
+.b01 #main :is(th,td){border:1px solid #bbd2e5;padding:6px 9px;text-align:left;overflow-wrap:anywhere}
+.b01 #main .amount-table :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.b01 .handoff-table time{white-space:nowrap}
+.b01 .handoff-table td:last-child{width:36%}
+@media(max-width:850px){
+  .b01 .wb-content{padding:7px}
+  .b01 .role-flow li{font-size:12px}
+  .b01 .role-flow span{display:block;margin:0}
+  .b01 #main .wbp-grid{grid-template-columns:1fr;gap:0}
+  .b01 #main .amount-table{min-width:440px}
+  .b01 .role-list,.b01 .wbp-facts{grid-template-columns:7em minmax(0,1fr)}
+  .b01 #main .handoff-table :is(tbody,tr,td,th),.b01 #main .handoff-table{display:block;width:100%}
+  .b01 .handoff-table thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+  .b01 #main .handoff-table tr{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #98b7cf}
+  .b01 #main .handoff-table :is(td,th){border:0;padding:4px}
+  .b01 #main .handoff-table td:last-child{grid-column:1/-1}
+}
+}

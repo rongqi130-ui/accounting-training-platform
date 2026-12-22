@@ -1,0 +1,16 @@
+{% for account in page %}
+<tr data-record="{{ account.pk }}" data-account="{{ account.pk }}">
+<th scope="row">{{ account.username }}</th>
+<td>{{ account.get_full_name|default:"—" }}</td>
+<td>{{ account.email|default:"—" }}</td>
+<td>{% if account.is_active %}已启用{% else %}<strong>已停用</strong>{% endif %}</td>
+<td>
+<a href="{% url 'account_edit' role account.pk %}">编辑</a>
+<a href="{% url 'account_reset' role account.pk %}">重置密码</a>
+<form method="post" action="{% url 'account_toggle' role account.pk %}" data-room="{{ account.username }}">
+{% csrf_token %}
+{% if account.is_active %}<button name="status" value="disable">停用</button>{% else %}<button name="status" value="enable">启用</button>{% endif %}
+</form>
+</td></tr>
+{% empty %}<tr><td colspan="5">暂无符合条件的{{ label }}账号。</td></tr>{% endfor %}
+{% if page.has_next %}<tr class="more"><td colspan="5"><button data-next="{{ page.next_page_number }}" data-after="{{ page.continuation }}">加载更多{{ label }}账号</button></td></tr>{% endif %}

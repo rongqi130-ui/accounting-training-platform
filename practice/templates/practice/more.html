@@ -1,0 +1,6 @@
+{% if page.has_next %}
+<tr data-more><td colspan="7">
+  <a class="wb-button" data-after="{{ page.continuation }}" href="{% querystring section=None after=None page=page.next_page_number %}">下一页</a>
+  <span role="status">已显示至第 {{ page.end_index }} 条，共 {{ page.paginator.count }} 条</span>
+</td></tr>
+{% endif %}

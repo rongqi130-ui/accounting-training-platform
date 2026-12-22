@@ -1,4 +1,6 @@
 {% extends "teaching/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}动态会计工作台{% endblock %}
 {% block body_class %}teacher-workbench accounting-ui{% endblock %}
 {% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "teaching/accounting_ui/workspace.css" %}{% block extra_styles %}{% endblock %}</style>{% endblock %}

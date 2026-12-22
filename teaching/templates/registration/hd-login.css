@@ -1,0 +1,43 @@
+
+:root{color-scheme:only light;background-color:white}
+*{box-sizing:border-box}
+html,body,#desk,#frame,main,#home,#panel{background-color:#fff}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font:9px SimSun,'宋体','Noto Sans CJK SC',sans-serif;color:#142e48}
+button,input{font:inherit;color:inherit;background:none;padding:0;border:0;margin:0}
+button,label,input[type=radio]{cursor:pointer}
+:focus-visible{outline:1px dotted #124e88;outline-offset:-1px}
+#login,#desk{position:fixed;inset:0;overflow:clip}
+#login{background-color:#64d6f7;background-image:radial-gradient(ellipse at 42% 42%,#9ef6ff77,transparent 71%),linear-gradient(#007bd2,#46c8fb 17%,#86eafb 39%,#97effa 61%,#72ddf8 79%,#1192df)}
+.air{position:absolute;width:100%;height:100%;pointer-events:none}
+#sheet{position:absolute;left:50%;top:50%;width:720px;height:447px;transform:translate(-50%,-50%) scale(var(--s,1))}
+#sheet>*{position:absolute}
+.welcome{left:60px;top:41px;font:bold 33px Georgia,serif;color:#00669f57;text-shadow:0 1px #fff3;letter-spacing:1px}
+.school{right:138px;top:89px;font:24px/42px "Microsoft YaHei",sans-serif;letter-spacing:2px;color:#114c78;text-shadow:0 1px #c0ffff}
+.glass,.mirror{left:116px;top:138px;width:466px;height:222px;border:1px solid #1977a8;border-radius:6px;overflow:hidden;background:linear-gradient(110deg,#b3f3ff88,transparent 20%) bottom/100% 9px no-repeat,linear-gradient(#53daf4,#38bce7 34%,#0875d1 95%,#0d65ae 96%,#289ed5);box-shadow:inset 1px 2px 2px #f4ffff,inset -2px -1px 2px #d9ffff,0 1px 3px #04669f,0 11px 15px -8px #00325c}
+.glass:before{content:"";position:absolute;left:85px;top:-129px;width:464px;height:182px;border-radius:50%;background:linear-gradient(155deg,#fff8,#ccffff24)}
+.calculator{display:block;box-sizing:content-box;position:absolute;left:3px;top:3px;width:159px;height:203px;object-fit:cover;object-position:center;background-color:#f5ece7;border:2px solid #fff;border-radius:6px;box-shadow:0 0 3px #366581}
+.mirror{top:362px;transform:scaleY(-1);opacity:.42;-webkit-mask-image:linear-gradient(transparent 77%,black);mask-image:linear-gradient(transparent 77%,black);pointer-events:none;box-shadow:inset 0 -2px 2px white}
+.mirror .calculator{top:11px}
+.platform{left:267px;top:144px;width:307px;text-align:center;font:16px/29px "Microsoft YaHei",sans-serif;letter-spacing:1px;color:#074667;text-shadow:0 1px 2px #b0ffff}
+.sign{top:194px;left:325px;font:bold 13px/20px Arial,sans-serif;color:white;text-shadow:0 1px #409cb7}.sign span{color:#126597;text-shadow:none}
+.ico{left:319px;width:24px;height:24px}
+.caption{left:349px;color:#fff;font-size:10px;line-height:16px;text-shadow:0 1px #277297}
+.field{background:white;border:1px solid #516b79;width:73px;height:16px;left:385px;font:10px Arial;padding:1px 2px;box-shadow:inset 1px 1px 1px #0001}
+#account{top:228px}#secret{top:265px}
+#roles{top:298px;display:flex;gap:4px;left:331px;font-size:9px;color:#06284c}
+#roles label{display:flex;align-items:center;gap:1px}#roles input{appearance:none;background:radial-gradient(circle,#fff 3px,#879aad 3.5px,#fff 4px);border:1px solid #aaa;width:13px;height:12px}
+#roles input:checked{background:radial-gradient(circle,#163b63 0 2px,white 2.5px 3px,#6895bb 3.5px,white 4px)}
+#enter{left:395px;top:327px;width:55px;height:16px;color:white;border:1px solid #1368aa;background:linear-gradient(#197eb9,#51bbee);box-shadow:inset 0 1px #92dfff;font-size:10px;text-shadow:0 1px #2872a1}#enter:hover{filter:brightness(1.16)}#enter:active{background:#1e83bd}
+
+#sheet{margin:0}
+.error{left:280px;top:172px;width:300px;text-align:center;color:#771523;background:#fff2dc;font:11px/18px sans-serif}
+@media(max-width:600px){
+  .welcome,.mirror,.glass img,.ico{display:none}
+  #sheet{width:min(94vw,390px);height:380px;transform:translate(-50%,-50%);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px}
+  #sheet>*:not(.glass,.welcome,.mirror,.ico){position:relative;inset:auto!important;width:100%;font-size:15px;line-height:20px;letter-spacing:0}
+  .glass{inset:0;width:100%;height:100%}
+  .school{text-align:center;z-index:1}
+  #roles input{border-radius:50%}
+  .field,#enter{min-height:36px}
+  #roles{justify-content:space-around}
+}

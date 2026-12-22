@@ -1,7 +1,8 @@
 import re
 
 from django import forms
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Lower
 
 from .models import CaseCategory, CaseResource
 
@@ -65,6 +66,8 @@ class CategoryForm(forms.ModelForm):
 
     def clean_name(self):
         name = self.cleaned_data["name"]
-        if CaseCategory.objects.filter(creator=self.teacher, name__iexact=name).exclude(pk=self.instance.pk).exists():
+        if CaseCategory.objects.filter(creator=self.teacher).alias(
+            normalized_name=Lower("name")
+        ).filter(normalized_name=Lower(Value(name))).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("你的分类中已有同名分类。")
         return name

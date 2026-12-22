@@ -1,0 +1,4 @@
+{% for event in return_events %}
+    <p data-record="{{ event.pk }}" class="wbp-note wbp-note--warn">{{ event.created_at|date:"Y-m-d H:i:s" }} · 退回原因 {{ event.body }}</p>
+  {% endfor %}
+{% if return_events.has_next %}<p class="more"><button type="button" class="wb-button" data-next="{{ return_events.next_page_number }}" data-after="{{ return_events.continuation }}">加载更多</button></p>{% endif %}

@@ -10,7 +10,7 @@ from django.http import HttpResponse
 from . import book_api as api
 from . import ledger_api
 from .accounting_books import initialize_book_with_result, owned_books
-from .book_storage import read_period_scalars, require_sqlite
+from .book_storage import read_period_scalars, require_snapshot_backend
 from .case_design import read_date
 from .dynamic_ledgers import money
 from .ledger_guards import SNAPSHOT_FIELDS
@@ -67,7 +67,7 @@ def _success(payload, status=200):
 def _list(request, actor):
     arguments = api.check_query_guards(request, _QUERY_FIELDS)
     page, page_size = api.parse_pagination(arguments, "books")
-    require_sqlite()
+    require_snapshot_backend()
     books = _ready_books(actor)
     page_rows, pagination = _page(books, page, page_size)
     items = []

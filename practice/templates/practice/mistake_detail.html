@@ -1,7 +1,5 @@
-{% extends "teaching/base.html" %}
+{% extends "practice/base.html" %}
 {% block title %}{{ attempt.case.code }} 错题详情 · 自主实训{% endblock %}
-{% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with nav_active="mistakes" practice_page="mistake_detail" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">

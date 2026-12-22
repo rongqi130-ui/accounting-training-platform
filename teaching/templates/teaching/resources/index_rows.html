@@ -1,0 +1,17 @@
+{% for resource in page %}
+<tr data-record="{{ resource.pk }}">
+<td>{{ resource.code }}</td>
+<th scope="row"><a href="{% url 'resources:detail' resource.pk %}">{{ resource.title }}</a>
+<span class="wb-note">{{ resource.get_mode_display }}</span></th>
+<td>{{ resource.category|default:"未分类" }}</td><td>{{ resource.course|default:"—" }}</td>
+<td>{{ resource.get_status_display }}</td>
+<td>{{ resource.updated_at|date:"Y-m-d H:i" }}</td>
+<td><button type="button" data-preview="case-{{ resource.pk }}" aria-label="预览 {{ resource.title }}">预览</button>
+<template id="case-{{ resource.pk }}">{% include "teaching/resources/index_preview.html" with resource=resource only %}</template>
+<a href="{% url 'resources:detail' resource.pk %}">详情</a></td>
+</tr>
+{% empty %}<tr><td colspan="7">当前筛选条件下暂无案例。</td></tr>{% endfor %}
+{% if page.has_next %}
+<tr class="more"><td colspan="7"><button data-next="{{ page.next_page_number }}" data-after="{{ page.continuation }}">加载更多案例</button>
+  <noscript><a href="{% querystring section=None after=None page=page.next_page_number %}">下一页</a></noscript></td></tr>
+{% endif %}

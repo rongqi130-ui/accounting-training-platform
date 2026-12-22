@@ -32,7 +32,7 @@ class AssignmentForm(forms.Form):
     def __init__(self, actor, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["case"].queryset = released_versions(actor)
-        self.fields["classroom"].queryset = Classroom.objects.filter(teacher=actor).order_by("name", "pk")
+        self.fields["classroom"].queryset = Classroom.objects.filter(teacher=actor, archived_at__isnull=True).order_by("name", "pk")
         self.initial.setdefault("request_key", uuid4())
 
     def clean(self):

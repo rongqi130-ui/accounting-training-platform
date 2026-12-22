@@ -1,0 +1,6 @@
+{% extends "teaching/workbench/base.html" %}
+{% block title %}处理进度 · 会计实训{% endblock %}
+{% block page_title %}处理进度{% endblock %}
+{% block workbench_content %}
+<form method="post">{% csrf_token %}{% include "teaching/queue_notice.html" %}</form>
+{% endblock %}

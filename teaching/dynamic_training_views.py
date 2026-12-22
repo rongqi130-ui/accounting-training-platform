@@ -1,6 +1,8 @@
 """Student task workspace and teacher review of immutable submissions."""
 from uuid import UUID, uuid4
 
+from django.conf import settings
+from .commands_queue import queue
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -13,10 +15,11 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from . import accounting_ui_views as workspace
 from . import book_api as api
+from .batches import batch
 from .case_design import DOCUMENT_FIELDS, DOCUMENT_TYPES
 from .dynamic_training import (
     assessment_limit, available_return, report_draft, report_schema, return_to_student,
-    save_report, submission_for_grade, submit, teacher_task,
+    save_report, score_policy, submit, teacher_task,
 )
 from .models import DynamicAssignment, Task
 from .reports.state import read_report_state
@@ -80,6 +83,23 @@ def task_page(request, task, *, teacher):
     else:
         task = student_task_or_404(request, task.pk)
     assignment = task.publication.dynamic_assignment
+    records = task.dynamic_submissions.select_related("event").defer("snapshot", "grading")
+    returns = task.events.filter(status=Task.Status.RETURNED).order_by("-pk")
+    visible_scores = teacher or assignment.mode == DynamicAssignment.Mode.PRACTICE or now() >= assignment.ends_at
+    section = request.GET.get("section")
+    if section in ("submissions", "return_events"):
+        return render(request, f"teaching/{section}_rows.html", {
+            section: batch(records if section == "submissions" else returns, request.GET.get("page", 1), request=request, section=section),
+            "task": task, "teacher": teacher, "assignment": assignment, "visible_scores": visible_scores,
+        })
+    submissions = batch(records, request=request, section="submissions")
+    count = submissions.paginator.count
+    effective = None
+    if visible_scores and count:
+        if score_policy(assignment) == DynamicAssignment.ScorePolicy.HIGHEST:
+            effective = records.exclude(score=None).order_by("-score", "-attempt").first()
+        else:
+            effective = submissions[0]
     book = getattr(task, "student_book", None) if teacher else StudentBookAccess(request.user).books().filter(
         student_task=task,
     ).first()
@@ -90,17 +110,14 @@ def task_page(request, task, *, teacher):
         ]}
         for document in source.source_documents
     ] if not teacher else []
-    submissions = list(task.dynamic_submissions.select_related("event").defer("snapshot", "grading"))
-    visible_scores = teacher or assignment.mode == DynamicAssignment.Mode.PRACTICE or now() >= assignment.ends_at
-    effective = submission_for_grade(submissions, assignment) if visible_scores else None
     limit = assessment_limit(assignment)
     writable = task_is_open(task)
     return render(request, "teaching/dynamic_task_detail.html", {
         "task": task, "assignment": assignment, "teacher": teacher, "book": book, "source": source, "documents": documents,
         "submissions": submissions, "visible_scores": visible_scores, "effective": effective,
-        "return_events": task.events.filter(status=Task.Status.RETURNED),
-        "can_return": teacher and available_return(task, len(submissions)), "writable": writable,
-        "can_submit": writable and book and (not limit or len(submissions) < limit),
+        "return_events": batch(returns, request=request, section="return_events"),
+        "can_return": teacher and available_return(task, count), "writable": writable,
+        "can_submit": writable and book and (not limit or count < limit),
         "attempt_limit": limit, "request_key": uuid4(),
     })
 
@@ -133,7 +150,12 @@ def _revision(value):
 def submit_task(request, task_id):
     try:
         key = UUID(request.POST.get("request_key", ""))
-        submit(request.user, task_id, _revision(request.POST.get("revision")), key)
+        revision = _revision(request.POST.get("revision"))
+        if settings.DRAFT_KAFKA_ENABLED:
+            student_task_or_404(request, task_id)
+            return queue(request, "dynamic", task_id, "submit",
+                         {"revision": revision, "request_key": str(key)}, reverse("task", args=[task_id]))
+        submit(request.user, task_id, revision, key)
     except (PermissionDenied, Task.DoesNotExist) as error:
         raise Http404 from error
     except ValueError:
@@ -150,6 +172,14 @@ def submit_task(request, task_id):
 @require_POST
 def return_task(request, task_id):
     try:
+        if settings.DRAFT_KAFKA_ENABLED:
+            teacher_task(request.user, task_id)
+            reason = request.POST.get("reason", "").strip()
+            if not reason or len(reason) > 2000:
+                raise ValidationError("请输入退回原因，最多 2000 个字符。")
+            return queue(request, "dynamic", task_id, "return",
+                         {"revision": _revision(request.POST.get("revision")), "reason": reason},
+                         reverse("task", args=[task_id]))
         return_to_student(request.user, task_id, _revision(request.POST.get("revision")),
                           request.POST.get("reason", ""))
     except (PermissionDenied, Task.DoesNotExist) as error:

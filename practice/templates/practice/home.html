@@ -1,7 +1,5 @@
-{% extends "teaching/base.html" %}
+{% extends "practice/base.html" %}
 {% block title %}自主实训中心 · 会计实训{% endblock %}
-{% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -10,7 +8,7 @@
       <a href="{% url 'dashboard' %}">学习工作台</a>
     </nav>
     <h1>自主实训中心</h1>
-    {% if drafts %}<p class="sp-heading-meta"><span class="wb-count">共 {{ drafts|length }} 次练习进行中</span></p>{% endif %}
+    {% if drafts %}<p class="sp-heading-meta"><span class="wb-count">共 {{ page.paginator.count }} 次练习进行中</span></p>{% endif %}
   </div>
   <div class="wb-toolbar-actions">
     <a class="wb-button wb-button--primary" href="{% url 'practice:catalog' %}">选择实训案例</a>
@@ -25,22 +23,12 @@
     <a class="wb-row-action sp-section-link" href="{% url 'practice:history' %}">查看历史成绩</a>
   </div>
   {% if drafts %}
+  {% if page.has_previous %}<a class="wb-button" href="{% querystring page=page.previous_page_number %}">上一页</a>{% endif %}
   <div class="scroll-table wb-table sp-table" role="region" aria-label="进行中的自主实训" tabindex="0">
     <table>
       <thead><tr><th scope="col">案例名称</th><th scope="col">实训类型</th><th scope="col">练习状态</th><th scope="col">最近更新</th><th scope="col">操作</th></tr></thead>
-      <tbody>
-        {% for draft in drafts %}
-        <tr>
-          <th class="sp-case" scope="row">
-            <span class="sp-case-code">{{ draft.case.code }}</span>
-            <a class="sp-case-title" href="{% url 'practice:edit' draft.pk %}">{{ draft.case.title }}</a>
-          </th>
-          <td class="sp-mode">{{ draft.case.get_mode_display }}</td>
-          <td><span class="wb-status sp-status--active">进行中</span></td>
-          <td class="wb-mono"><time datetime="{{ draft.updated_at|date:'c' }}">{{ draft.updated_at|date:"Y-m-d H:i" }}</time></td>
-          <td><a class="wb-row-action" href="{% url 'practice:edit' draft.pk %}">继续练习</a></td>
-        </tr>
-        {% endfor %}
+      <tbody data-practice-list>
+        {% include "practice/home_rows.html" %}
       </tbody>
     </table>
   </div>

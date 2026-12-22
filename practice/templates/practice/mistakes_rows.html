@@ -1,0 +1,14 @@
+{% for attempt in page %}
+        <tr data-attempt="{{ attempt.pk }}" data-record="{{ attempt.pk }}">
+          <th class="sp-case" scope="row">
+            <span class="sp-case-code">{{ attempt.case.code }}</span>
+            <a class="sp-case-title" href="{% url 'practice:mistake_detail' attempt.pk %}">{{ attempt.case.title }}</a>
+          </th>
+          <td class="wb-mono">#{{ attempt.pk }}</td>
+          <td class="wb-mono"><time datetime="{{ attempt.completed_at|date:'c' }}">{{ attempt.completed_at|date:"Y-m-d H:i" }}</time></td>
+          <td><span class="wb-status sp-score">{{ attempt.score }} / 100</span></td>
+          <td><span class="wb-status sp-score">{{ attempt.mistake_count }} 项扣分</span></td>
+          <td><a class="wb-row-action" href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a></td>
+        </tr>
+        {% endfor %}
+{% include "practice/more.html" %}

@@ -1,132 +1,25 @@
-{% extends "teaching/base.html" %}
-{% block title %}教学资源中心 · 会计实训{% endblock %}
-{% block body_class %}resource-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/resources/index.css" %}</style>{% endblock %}
-{% block site_header %}
-<aside class="resource-rail" aria-label="教师工作区">
-  <a class="resource-brand" href="{% url 'dashboard' %}">
-    <span class="resource-brand-mark" aria-hidden="true">账</span>
-    <span>大数据与会计综合实训<small>教学平台</small></span>
-  </a>
-  <nav class="resource-main-nav" aria-label="主导航">{% include "teaching/teacher_nav_links.html" %}</nav>
-  <div class="resource-account">
-    <span class="resource-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
-    <span class="resource-account-name">{{ user.get_username }}</span>
-    <form method="post" action="{% url 'logout' %}">
-      {% csrf_token %}<button class="resource-button resource-button--rail" type="submit">退出</button>
-    </form>
-  </div>
-</aside>
+{% extends "teaching/resources/base.html" %}
+{% block title %}教学资源中心 · 大数据与会计{% endblock %}
+{% block heading_meta %}<span>共 {{ page.paginator.count }} 个案例</span>{% endblock %}
+{% block toolbar_actions %}
+<a class="wb-button" href="{% url 'resources:categories' %}">管理分类</a>
+<a class="wb-button wb-button--primary" href="{% url 'resources:create' %}">新建案例</a>
 {% endblock %}
-{% block content %}
-<form method="get" class="resource-filters" id="resource-filters">
-  <header class="resource-toolbar">
-    <div class="resource-heading">
-      <span class="resource-breadcrumb" aria-hidden="true">资源库 /</span>
-      <h1>教学资源中心</h1>
-      <span class="resource-count">共 {{ page.paginator.count }} 个案例</span>
-    </div>
-    <div class="resource-toolbar-actions">
-      <div class="resource-search">
-        <label for="{{ filters.q.id_for_label }}" class="resource-visually-hidden">{{ filters.q.label }}</label>
-        <span class="resource-search-icon" aria-hidden="true"></span>
-        {{ filters.q }}
-        <button type="submit" class="resource-button resource-button--search">搜索</button>
-      </div>
-      <a class="resource-button" href="{% url 'resources:categories' %}">管理分类</a>
-      <a class="resource-button resource-button--primary" href="{% url 'resources:create' %}"><span aria-hidden="true">+</span> 新建案例</a>
-    </div>
-  </header>
-<div class="resource-summary" role="group" aria-label="案例统计">
-  {% for label, count in statistics %}
-  <div><span>{{ label }}</span><strong>{{ count }} 个</strong></div>
-  {% endfor %}
-</div>
-<div class="resource-board">
-  <aside class="resource-directory">
-    <nav aria-labelledby="resource-category-heading">
-      <h2 id="resource-category-heading">按案例分类</h2>
-      <ul>
-        {% for choice in filters.category %}
-        <li>
-          {% if choice.data.value %}
-          <a href="{% querystring category=choice.data.value page=None %}"{% if choice.data.selected %} aria-current="true"{% endif %}>{{ choice.choice_label }}</a>
-          {% else %}
-          <a href="{% querystring category=None page=None as all_categories %}{{ all_categories|default:request.path }}"{% if choice.data.selected %} aria-current="true"{% endif %}>{{ choice.choice_label }}</a>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </nav>
-  </aside>
-  <div class="resource-list">
-    <div class="resource-list-toolbar">
-      <h2>案例列表</h2>
-      <div class="resource-list-filters">
-        {{ filters.category.label_tag }}{{ filters.category.as_widget }}
-        {{ filters.status.label_tag }}{{ filters.status.as_widget }}
-        <button type="submit" form="resource-filters" class="resource-button">筛选</button>
-        <a href="{% url 'resources:index' %}">清除筛选</a>
-      </div>
-    </div>
-    {{ filters.non_field_errors }}
-    {% for field in filters %}{{ field.errors }}{% endfor %}
-    {% if page.object_list %}
-    <div class="scroll-table resource-table" role="region" aria-label="案例列表" tabindex="0">
-      <table>
-        <thead>
-          <tr><th scope="col"><span class="resource-visually-hidden">预览</span></th>
-          <th scope="col">编号</th><th scope="col">案例名称</th><th scope="col">分类</th>
-          <th scope="col">适用课程</th><th scope="col">发布状态</th><th scope="col">更新时间</th></tr>
-        </thead>
-        <tbody>
-          {% for resource in page %}
-          <tr{% if forloop.first %} class="is-selected"{% endif %}>
-            <td class="resource-preview-cell">
-              <button type="button" class="resource-preview-button" hidden
-                      data-resource-preview="resource-preview-{{ resource.pk }}"
-                      aria-label="预览 {{ resource.title }}" aria-controls="resource-inspector"
-                      aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
-                <span class="resource-eye" aria-hidden="true"></span>
-              </button>
-              <template id="resource-preview-{{ resource.pk }}">
-                {% include "teaching/resources/index_preview.html" with resource=resource only %}
-              </template>
-            </td>
-            <td class="resource-mono">{{ resource.code }}</td>
-            <th scope="row">
-              <a href="{% url 'resources:detail' resource.pk %}">{{ resource.title }}</a>
-              <span class="resource-mode">{{ resource.get_mode_display }}</span>
-            </th>
-            <td>{{ resource.category|default:"未分类" }}</td>
-            <td>{{ resource.course|default:"—" }}</td>
-            <td><span class="resource-status resource-status--{{ resource.status }}">{{ resource.get_status_display }}</span></td>
-            <td class="resource-mono"><time datetime="{{ resource.updated_at|date:'c' }}">{{ resource.updated_at|date:"Y-m-d H:i" }}</time></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="resource-empty">当前筛选条件下暂无案例。</p>
-    {% endif %}
-    {% if page.has_other_pages %}
-    <nav class="resource-pagination" aria-label="案例列表分页">
-      {% if page.has_previous %}<a class="resource-button" href="{% querystring page=page.previous_page_number %}">上一页</a>{% endif %}
-      <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>
-      {% if page.has_next %}<a class="resource-button" href="{% querystring page=page.next_page_number %}">下一页</a>{% endif %}
-    </nav>
-    {% endif %}
-  </div>
-  {% if page.object_list %}
-  <aside class="resource-inspector" id="resource-inspector" aria-label="案例预览">
-    <button class="resource-button resource-preview-close" type="button" aria-label="关闭预览" hidden>×</button>
-    <div class="resource-preview-content" aria-live="polite">
-      {% include "teaching/resources/index_preview.html" with resource=page.object_list.0 only %}
-    </div>
-  </aside>
-  {% endif %}
-</div>
+{% block workbench_content %}
+<div class="res-stats">案例统计　{% for label,count in statistics %}{{ label }} <b>{{ count }}</b>　{% endfor %}</div>
+<form method="get" class="cm-filter" id="resource-filters">
+{% for field in filters %}<label>{{ field.label }} {{ field }}</label>{{ field.errors }}{% endfor %}
+{{ filters.non_field_errors }}
+<button>查询</button><a href="{% url 'resources:index' %}">清除筛选</a>
 </form>
+<table aria-label="案例列表">
+<thead><tr><th>编号</th><th>案例名称</th><th>分类</th><th>适用课程</th><th>发布状态</th><th>更新时间</th><th>操作</th></tr></thead>
+<tbody data-section="resources">{% include "teaching/resources/index_rows.html" %}</tbody>
+</table>
+{% if page.has_previous %}<a class="wb-button" href="{% querystring page=page.previous_page_number %}">上一页</a>{% endif %}
+<dialog id="resource-preview" aria-label="案例预览">
+<form method="dialog"><button>关闭预览</button></form>
+<div id="preview-body"></div>
+</dialog>
 <script>{% include "teaching/resources/index.js" %}</script>
 {% endblock %}

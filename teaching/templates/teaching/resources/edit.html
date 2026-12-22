@@ -1,4 +1,4 @@
-{% extends "teaching/workbench/base.html" %}
+{% extends "teaching/resources/base.html" %}
 {% block title %}{{ heading }} · 教学资源中心{% endblock %}
 {% block breadcrumb %}
 <a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
@@ -11,23 +11,14 @@
 {% if resource %}<span class="wb-count">{{ resource.code }} · 草稿修订 {{ resource.revision }}</span>{% endif %}
 {% endblock %}
 {% block toolbar_actions %}
+{% if resource %}<a class="wb-button" href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>{% endif %}
 {% if resource %}
 <a class="wb-button" href="{% url 'resources:detail' resource.pk %}">返回案例详情</a>
 {% else %}
 <a class="wb-button" href="{% url 'resources:index' %}">返回教学资源中心</a>
 {% endif %}
 {% endblock %}
-{% block rail_page_nav %}
-{% if resource %}
-<nav class="wb-page-nav" aria-label="案例编辑步骤">
-  <h2>{{ resource.code }}</h2>
-  <a href="{% url 'resources:edit' resource.pk %}" aria-current="page">基本信息</a>
-  <a href="{% url 'resources:editor' resource.pk 'company' %}">会计内容</a>
-  <a href="{% url 'resources:scoring' resource.pk %}">评分配置</a>
-  <a href="{% url 'resources:release_case' resource.pk %}">检查并发布</a>
-</nav>
-{% endif %}
-{% endblock %}
+
 {% block workbench_content %}
 {% if resource %}{% include "teaching/resources/editor_steps.html" with step="basic" %}{% endif %}
 <section aria-labelledby="basic-form-heading">

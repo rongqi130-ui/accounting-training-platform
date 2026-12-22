@@ -1,0 +1,56 @@
+{% extends "teaching/dashboard.html" %}
+{% block title %}{{ room.name }} · 教学班详情{% endblock %}
+{% block extra_styles %}
+<style>
+.roster{margin:5px 10px;border:1px solid #9ebcd6;background:#f6fbff;padding:5px;overflow-wrap:anywhere}
+.roster summary{color:#124f80;cursor:pointer}
+.roster textarea{font:inherit;width:100%;border:1px solid #87aacb;padding:4px}
+.roster .cm-filter{margin:4px 0}
+.roster label{max-width:100%}
+.cm-list.records td:last-child{white-space:normal}
+@media(max-width:650px){.cm-list.records td:nth-child(5):before{content:"成绩 "}.cm-list.records td:last-child{grid-column:auto}}
+</style>
+{% endblock %}
+{% block desk_content %}
+<div class="cd">
+<div class="cm-bar">
+<h2 class="slice"><svg><use href="#books"/></svg><span>{{ room.name }}</span>
+<a href="{% url 'manage_classes' %}{% if room.archived_at %}?tab=history{% endif %}">返回{% if room.archived_at %}历史{% else %}当前{% endif %}教学班</a></h2>
+<div class="cm-tabs">
+<a href="?tab=students" {% if not grades %}aria-current="page"{% endif %}>学生名单</a>
+<a href="?tab=grades" {% if grades %}aria-current="page"{% endif %}>实训成绩</a>
+任课教师：{% if room.teacher.get_full_name %}{{ room.teacher.get_full_name }}（{{ room.teacher.username }}）{% else %}{{ room.teacher.username }}{% endif %}
+{% if room.archived_at %}只读 · {{ room.archived_at|date:"Y-m-d" }} 由 {{ room.archived_by.username }} 归档{% endif %}
+</div>
+<form class="cm-filter" method="get">
+{% if grades %}<input type="hidden" name="tab" value="grades">{% endif %}
+<label>查询 <input name="q" value="{{ q }}" placeholder="账号、姓名、小组{% if grades %}、任务{% endif %}"></label>
+<button>查询</button><a href="?tab={% if grades %}grades{% else %}students{% endif %}">重置</a>
+<span>共 {{ page.paginator.count }} {% if grades %}条{% else %}人{% endif %}</span>
+</form>
+</div>
+{% if not room.archived_at and not grades %}
+<details class="roster" {% if request.method == "POST" %}open{% endif %}>
+<summary>批量分班与调整任课教师</summary>
+<form method="post" class="cm-filter">
+{% csrf_token %}
+<label>学生账号（最多 200 人，用换行、空格或逗号分隔）
+<textarea name="students" rows="3" required>{{ request.POST.students }}</textarea></label>
+<button name="action" value="enroll">添加到本班</button>
+已有学生保留原分组，不补发旧任务。
+</form>
+<form method="post" class="cm-filter" data-room="{{ room.name }}">
+{% csrf_token %}<input type="hidden" name="previous" value="{{ room.teacher_id }}">
+<label>新任教师账号 <input required name="teacher" value="{{ request.POST.teacher }}" maxlength="150"></label>
+<button name="action" value="teacher">更换任课教师</button>
+</form>
+</details>
+{% endif %}
+<table class="cm-list records">
+<thead><tr>{% if grades %}<th>实训任务</th><th>学生或小组</th><th>发布时间</th><th>任务状态</th><th>成绩</th>
+{% else %}<th>学生账号</th><th>姓名</th><th>所属小组</th><th>账号状态</th>{% endif %}</tr></thead>
+<tbody data-section="records">{% include "teaching/admin_class_rows.html" %}</tbody>
+</table>
+{% if grades %}<p class="roster">按任务计分规则展示成绩。“—”表示暂无数值成绩。小组任务按组列示。</p>{% endif %}
+</div>
+{% endblock %}

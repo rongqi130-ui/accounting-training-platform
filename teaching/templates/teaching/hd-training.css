@@ -1,0 +1,86 @@
+@media screen {
+body:is(.student-workbench,.teacher-workbench){
+ --banner:clamp(78px,8.75vw,145px);--rail:clamp(146px,13.75vw,238px);
+ --wb-divider:#aec7dd;--wb-radius:0px;--wb-blue:#12558f;--wb-muted:#405973;
+ --wb-rail-text:#123551;--wb-subtle:#f0f8ff;--wb-canvas:white;
+ display:block;height:100dvh;min-height:0;margin:0;overflow:hidden;
+ color:#152e43;background:#fff;font:14px/1.5 Arial,SimSun,sans-serif
+}
+.training-banner{position:absolute;inset:0 0 auto;height:var(--banner);background:linear-gradient(166deg,#c8ffff99 9%,transparent 9.2%),linear-gradient(100deg,#76ddfa,#42a6f9 46%,#308ef5);border-bottom:clamp(7px,.97vw,15px) ridge #5976a7}
+.training-banner svg{position:absolute;height:100%;width:auto;aspect-ratio:275/56;max-width:100%}
+.training-banner a,.training-banner span{position:absolute;font-family:"Microsoft YaHei",sans-serif;font-weight:400;text-decoration:none}
+.training-banner a{left:calc(var(--banner)*1.48);top:40%;font-size:clamp(18px,2.08vw,35px);color:#125382;text-shadow:0 1px #a4dfff}
+.training-banner span{right:1.7%;bottom:10%;color:white;font-size:clamp(14px,1.52vw,25px);text-shadow:0 1px #2374ab}
+.training-banner button,.wb-rail .wb-brand,.wb-account .wb-account-mark{display:none}
+body .wb-rail{position:absolute;inset:var(--banner) auto 0 0;display:block;width:var(--rail);height:auto;padding:6px 8px 8px 0;overflow:auto;scrollbar-width:thin;background:linear-gradient(90deg,#30a4f5,#8ce0fc 66%,#c6f4ff 94%,#3e6ba3 94%,#bddbfb 95%,#829fc8 99%,#445d82 99%)}
+.wb-rail :is(nav,.wb-account){display:block;background:none;margin:0;padding:0;border:0}
+.wb-rail nav h2{color:#15476e;font:bold 13px/1.5 SimSun;padding:6px 12px;margin:0;overflow-wrap:anywhere}
+body .wb-rail :is(nav a,.wb-account-name,.wb-account button){
+ display:flex;align-items:center;gap:4px;width:100%;max-width:none;min-height:32px;height:auto;
+ padding:6px 7px 6px 12px;margin:0;text-align:left;border:0;color:#123551;
+ font:clamp(13px,1vw,17px)/1.45 SimSun,sans-serif;background:linear-gradient(90deg,transparent,#529cca88,transparent) bottom/96% 1px no-repeat;text-decoration:none
+}
+body .wb-rail :is(a:hover,button:hover,a[aria-current]){background:linear-gradient(90deg,transparent,#fff9,transparent);color:#0e477d}
+.wb-rail svg{flex:none;width:19px;height:19px}
+body #main.workspace{display:block;position:absolute;inset:var(--banner) 0 0 var(--rail);width:auto;max-width:none;height:auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0;padding:0;background:white}
+#main :is(.wb-toolbar,.au-toolbar){background:linear-gradient(#fff,#e2f2ff);border-bottom:2px solid #609ac9;padding:7px 12px;min-height:44px;flex-wrap:wrap}
+#main :is(h1,h2,h3){font-family:SimSun,sans-serif;color:#144d81}
+#main :is(.wb-button,.au-segment){border:1px solid #83a8c9;color:#134778;background:linear-gradient(#fff,#d5e9fb);border-radius:0;min-height:27px;padding:3px 10px;font:13px/1.45 SimSun,sans-serif}
+#main :is(.wb-button--primary,.wb-button:hover:not(:disabled),.au-segment[aria-pressed=true]){background:linear-gradient(#51a8e8,#165f9f);border-color:#266da7;color:#fff}
+#main :is(input,textarea,select){border-radius:0;font-variant-numeric:tabular-nums}
+#main :is(table,th,td){border-color:#acc8de}
+#main thead th:not(.is-degraded){background:linear-gradient(#f6fcff,#cde7fa);color:#174c7c}
+#main tr:nth-child(even) td:not([class]){background:#f5fbff}
+#main :is(.au-voucher,.a01-entry,.au-docs,.au-panel,.wb-section){border:1px solid #91b5d3;border-radius:0}
+#main :is(.au-voucher-head,.au-voucher-foot,.a01-entry-head,.wb-section-heading){background:#eaf6ff;border-color:#a1c3de}
+#main :is(.au-docs,.a01-doc){background:#fffcef;border-color:#c3b586}
+#main :is(.au-lines-table,.rp-table,.a01-entry table){font-variant-numeric:tabular-nums}
+#main .au-voucher:before{content:"记 账 凭 证";display:block;margin:6px auto;border-bottom:3px double #6f4933;font:bold 18px/1.45 SimSun;color:#593c2d}
+#main .au-lines-table thead th{background:#eff8f3;color:#235944;border-color:#83ae9c}
+#main .au-lines-table td{border-color:#a2c6b6}
+#main .au-lines-table input:focus{background:#fffce3}
+#main .au-editor{height:auto;min-height:0}
+#main .au-editor-grid{flex:auto;min-height:365px}
+#main .au-lines{flex:auto;min-height:160px}
+#main .au-docs{max-height:max(430px,65dvh)}
+#main .au-content{padding:10px 12px}
+#main .rp-table tbody th{background:#f2faff}
+#main [hidden]{display:none!important}
+@media(max-width:850px){
+ body:is(.student-workbench,.teacher-workbench){--rail:0px;--banner:78px}
+ .training-banner svg{width:205px;height:46px;top:0}
+ .training-banner a{left:auto;top:5px;right:9px;font-size:15px}
+ .training-banner span{bottom:5px;right:9px;font-size:13px}
+ .training-banner button{display:block;position:absolute;left:8px;bottom:2px;padding:2px 6px;min-height:22px;border:1px solid #487fad;background:#e5f5ff;color:#154478;font:12px SimSun}
+ body .wb-rail{display:none;width:185px;z-index:50}
+ body .wb-rail.training-open{display:block}
+ #main .au-content{padding:6px}
+ #main .au-editor-grid{grid-template-columns:minmax(0,1fr)}
+ #main .au-voucher-head{gap:6px;padding:6px}
+ #main .au-field :is(input,select){min-width:0;width:100%}
+}
+}
+@media print{.training-banner{display:none}}
+@media screen{
+body .wb-rail{--wb-rail-muted:#214b68;--wb-rail-active:#c3e9fd}
+#main .au-capacity{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:5px 10px;background:#f5fbff}
+#main .au-capacity :is(.au-capacity-heading,.au-capacity-summary){margin:0;font-size:12px}
+#main .training-capacity{margin-left:auto}
+#main .training-capacity[open]{width:100%}
+#main .training-capacity summary{color:#145381;cursor:pointer;font-size:12px}
+#main .au-capacity-note{flex-basis:100%}
+#main .au-voucher-foot{background:#edf6ff}
+#main .au-lines-table input{font-family:Consolas,monospace}
+}
+@media print{.training-capacity summary{display:none}}
+@media screen{
+#main :is(#classroom-form,#assign-form){padding:0 14px 14px;border:1px solid #91b5d3;background:#f8fcff;min-width:0}
+#main :is(#classroom-form,#assign-form) .wb-section-heading{margin:0 -14px 12px;padding:6px 12px;background:linear-gradient(white,#daeeff);border-bottom:1px solid #aac9e3}
+#main :is(#classroom-form,#assign-form) :is(input:not([type=checkbox],[type=radio]),select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid #88aace;background:white;padding:5px}
+#assign-form .form-field{min-width:0;overflow-wrap:anywhere}
+#main :is(#classroom-form,#assign-form) label{display:block;color:#164a79;margin-bottom:4px}
+#main :is(.au-dialog,.rp-drawer){border:1px solid #699ac4;border-radius:0;overscroll-behavior:contain}
+#main .au-dialog{max-height:calc(100dvh - 32px);overflow:auto}
+#main .au-dialog::backdrop{background:#1b385d55}
+#main :is(.wb-table-wrap,.scroll-table){max-width:100%;overflow-x:auto}
+}

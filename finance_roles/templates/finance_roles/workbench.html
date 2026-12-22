@@ -1,13 +1,20 @@
 {% extends "teaching/workbench/base.html" %}
+{% block workspace_theme %}
+<style>{% include "teaching/hd-training.css" %}{% include "finance_roles/hd-roles.css" %}</style>
+{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
+{% block workbench_body_class %} b01{% endblock %}
+{% block page_script %}<script>{% include "teaching/load_batches.js" %}</script>{% endblock %}
 {% block title %}B01 财务分岗实训{% endblock %}
 {% block breadcrumb %}
 <a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>
-<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a><span aria-hidden="true">/</span>
+{% if is_owner %}<a href="{% url 'classroom' task.publication.classroom_id %}">{{ task.publication.classroom }}</a>{% else %}<span>{{ task.publication.classroom }}</span>{% endif %}<span aria-hidden="true">/</span>
 <a href="{% url 'task' task.id %}">实训任务</a><span aria-hidden="true">/</span>
 <span aria-current="page">B01 财务分岗实训</span>
 {% endblock %}
 {% block page_title %}B01 财务分岗实训{% endblock %}
 {% block heading_meta %}
+<span class="wb-count">当前身份　{{ role_label }}</span>
 {% if exercise %}
 <span class="wb-status wb-status--{{ exercise.stage }}">{{ exercise.get_stage_display }}</span>
 {% else %}
@@ -16,7 +23,7 @@
 <span class="wb-count">{{ task.publication.classroom }} · {{ task.team }}</span>
 {% endblock %}
 {% block toolbar_actions %}
-<a class="wb-button" href="{% url 'task' task.id %}">返回任务与教师评阅</a>
+<a class="wb-button" href="{% url 'task' task.id %}">{% if is_owner %}返回任务与教师评阅{% else %}返回实训任务{% endif %}</a>
 {% endblock %}
 {% block rail_page_nav %}
 <nav class="wb-page-nav" aria-label="本页导航">
@@ -30,6 +37,24 @@
 </nav>
 {% endblock %}
 {% block workbench_content %}
+<ol class="role-flow" aria-label="财务分岗实训进度">
+{% for label in steps %}
+  <li{% if task.status == "approved" or forloop.counter < step %} class="done"{% elif forloop.counter == step %} aria-current="step"{% endif %}>
+    <span>{{ forloop.counter }}</span>{{ label }}
+  </li>
+{% endfor %}
+</ol>
+<div class="role-guide" role="status">
+{% if not exercise %}等待任课教师分配制单、审核和出纳岗位。
+{% elif exercise.stage == "returned" %}审核已退回。请制单岗修改申请后重新提交审核。
+{% elif exercise.stage == "ready" %}请制单岗核对案例资料，填写付款用途和模拟附件说明。
+{% elif exercise.stage == "review" %}请审核岗核对付款金额和模拟附件说明。退回时请填写理由。
+{% elif exercise.stage == "payment" %}审核已通过。请出纳岗核对申请，登记模拟付款回执。
+{% elif task.status == "returned" %}教师要求补充说明。模拟付款已登记，制单岗只需补充说明并重新提交评阅。
+{% elif task.status == "approved" %}教师评阅已通过，本次实训已完成。
+{% else %}模拟付款已登记，等待教师评阅。{% endif %}
+{% if return_note %}<p class="role-return"><b>退回原因　</b>{{ return_note|linebreaksbr }}</p>{% endif %}
+</div>
 <div class="wbp-grid">
   <section id="role-case" aria-labelledby="role-case-heading">
     <div class="wb-section-heading"><h2 id="role-case-heading">案例资料</h2></div>
@@ -63,7 +88,7 @@
   <div class="wb-section-heading">
     <h2 id="role-action-heading">{% if "assign" in actions %}分配岗位{% elif "apply" in actions %}填写付款申请{% elif "pay" in actions %}登记模拟回执{% elif "supplement" in actions %}补充教师要求的说明{% else %}审核付款申请{% endif %}</h2>
   </div>
-  <form method="post">
+  <form method="post" action="{% url 'finance_roles:workbench' task.pk %}">
     {% csrf_token %}
     {{ form.as_p }}
     <div class="wbp-actions">
@@ -103,22 +128,16 @@
 <section id="role-history" aria-labelledby="role-history-heading">
   <div class="wb-section-heading">
     <h2 id="role-history-heading">岗位交接记录</h2>
-    {% if history %}<span class="wb-count">{{ history|length }} 条记录</span>{% endif %}
+    {% if history %}<span class="wb-count">{{ history.paginator.count }} 条记录</span>{% endif %}
   </div>
   {% if history %}
-    <ol class="history">
-      {% for event in history %}
-        <li>
-          <strong>{{ event.get_action_display }}</strong> · {{ event.actor }} · {{ event.created_at|date:"Y-m-d H:i" }}
-          <p><span class="status status--{{ event.stage }}">{{ event.get_stage_display }}</span></p>
-          {% if event.note %}{{ event.note|linebreaks }}{% endif %}
-          {% if event.application %}
-            <p>{{ event.application.purpose }} · {{ event.application.amount|floatformat:2 }} 元</p>
-            <p>模拟附件说明：{{ event.application.supporting_note|default:"未填写" }}</p>
-          {% endif %}
-        </li>
-      {% endfor %}
-    </ol>
+    <div class="scroll-table">
+      <table class="handoff-table">
+        <thead><tr><th>时间</th><th>经办人</th><th>交接事项</th><th>处理后状态</th><th>说明</th></tr></thead>
+        <tbody data-batch-list>{% include "finance_roles/handoffs.html" %}</tbody>
+      </table>
+    </div>
+    {% if history.has_previous %}<a class="wb-button" href="?page={{ history.previous_page_number }}#role-history">上一页</a>{% endif %}
   {% else %}<p class="wb-empty">暂无交接记录。分配岗位后，制单、审核、出纳的每一步都会记录在这里。</p>{% endif %}
 </section>
 {% endblock %}

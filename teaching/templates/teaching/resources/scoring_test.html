@@ -1,4 +1,4 @@
-{% extends "teaching/workbench/base.html" %}
+{% extends "teaching/resources/base.html" %}
 {% block title %}教师评分测试 · {{ resource.title }}{% endblock %}
 {% block workbench_styles %}<style>{% include "practice/grading_details.css" %}</style>{% endblock %}
 {% block breadcrumb %}
@@ -15,13 +15,7 @@
 {% block toolbar_actions %}
 <a class="wb-button" href="{% url 'resources:scoring' resource.pk %}">返回评分配置</a>
 {% endblock %}
-{% block rail_page_nav %}
-<nav class="wb-page-nav" aria-label="本页导航">
-  <h2>{{ resource.code }}</h2>
-  <a href="#score-input">模拟学生分录</a>
-  {% if result %}<a href="#score-result">测试结果</a>{% endif %}
-</nav>
-{% endblock %}
+
 {% block workbench_content %}
 {% include "teaching/resources/editor_steps.html" %}
 {% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% endif %}

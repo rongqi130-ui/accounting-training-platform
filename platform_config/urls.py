@@ -1,8 +1,11 @@
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
+from teaching.login import PlatformLoginView, calculator
+
 urlpatterns = [
-    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("login/calculator.png", calculator, name="login_calculator"),
+    path("login/", PlatformLoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("api/student/books/", include("teaching.student_api_urls")),
     path("student/books/", include("teaching.student_ui_urls")),

@@ -8,7 +8,8 @@ from urllib.parse import quote
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, FilteredRelation, Func, OuterRef, Q, Subquery, TextField
+from django.db import connection
+from django.db.models import Exists, FilteredRelation, Func, OuterRef, Q, TextField
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Cast, Length
 from django.http import HttpResponse
@@ -16,7 +17,7 @@ from django.http import HttpResponse
 from . import book_api as api
 from . import dynamic_vouchers as vouchers
 from .attachment_validation import ATTACHMENT_FORMATS, ATTACHMENT_LIMIT
-from .book_storage import require_sqlite
+from .book_storage import require_snapshot_backend
 from .book_views import _page, _public_accounts, _success, _validated_context
 from .case_design import (
     BUSINESS_NUMBER_PATTERN, BUSINESS_TYPES, DOCUMENT_FIELDS, DOCUMENT_TYPES, MAX_ENTRY_ROWS,
@@ -101,7 +102,9 @@ def _recording_context(books):
 
 def _scoped_attachments(books, snapshot, documents):
     # JSON is a single bound parameter even when a snapshot has many documents.
-    document_ids = RawSQL("SELECT value FROM json_each(%s)",
+    sql = ("SELECT doc_id FROM JSON_TABLE(%s, '$[*]' COLUMNS(doc_id CHAR(32) PATH '$')) AS docs"
+           if connection.vendor == "mysql" else "SELECT value FROM json_each(%s)")
+    document_ids = RawSQL(sql,
                           (json.dumps([UUID(row["id"]).hex for row in documents]),))
     return CaseDocumentAttachment.objects.alias(
         snapshot_documents=Cast("content__source_documents", TextField()),
@@ -137,13 +140,20 @@ def context(request, book_id, *, student=False):
 
 
 def _page_items(page):
+    # MySQL rejects LIMIT inside an IN/ALL/ANY subquery (ER_NOT_SUPPORTED_YET,
+    # 1235). Resolve the already-sliced page identifiers first: one bounded
+    # lookup for the page, then one bounded line join for the whole page. The
+    # query count stays constant regardless of page size.
+    page_ids = list(page.values_list("pk", flat=True))
+    if not page_ids:
+        return []
     # The unique (voucher, position) constraint caps the join at 30 lines per
     # voucher. Detect any out-of-range line in the same statement, even when
     # valid positions are all present. Never return partial statistics.
     positions = Q(lines__position__range=(1, MAX_ENTRY_ROWS))
     invalid_lines = DynamicVoucherLine.objects.filter(voucher_id=OuterRef("pk")).exclude(
         position__range=(1, MAX_ENTRY_ROWS))
-    rows = DynamicVoucher.objects.filter(pk__in=Subquery(page.values("pk"))).annotate(
+    rows = DynamicVoucher.objects.filter(pk__in=page_ids).annotate(
         page_lines=FilteredRelation("lines", condition=positions),
         invalid_lines=Exists(invalid_lines),
     ).order_by("-created_at", "pk", "page_lines__position").values(
@@ -187,7 +197,7 @@ def collection(request, book_id, *, student=False):
     status = query.get("status")
     if status is not None and status not in DynamicVoucher.Status.values:
         raise api.BookApiError(400, "invalid_parameters", field="status")
-    require_sqlite()
+    require_snapshot_backend()
     books = vouchers.ready_books(actor, book_id)
     vouchers.get_book(books)
     query_set = DynamicVoucher.objects.filter(book__in=books)
@@ -204,7 +214,7 @@ def detail(request, book_id, voucher_id, *, student=False):
     actor, _ = _get_actor(request, allowed=api.METHODS_GET_PATCH, student=student)
     if request.method == "PATCH":
         return _update(request, actor, book_id, voucher_id)
-    require_sqlite()
+    require_snapshot_backend()
     current = api.project_voucher_detail(vouchers.read_voucher_with_positions(actor, book_id, voucher_id))
     if current is None:
         raise _internal_error()
@@ -322,14 +332,26 @@ def attachment(request, book_id, attachment_id, *, student=False):
     actor, _ = _get_actor(request, student=student)
     books = vouchers.ready_books(actor, book_id)
     _, recording, (_, documents) = _recording_context(books)
-    # SQLite evaluates these predicates in the statement returning the bytes.
-    # No prior attachment probe can be raced, including by same-length updates.
-    row = _scoped_attachments(books, recording.snapshot, documents).alias(
-        stored_bytes=Length("data"), storage_type=Func("data", function="typeof", output_field=TextField()),
-    ).filter(
-        pk=attachment_id, content_type__in=_ATTACHMENT_TYPES,
-        storage_type="blob", stored_bytes__range=(1, ATTACHMENT_LIMIT),
-    ).values_list("name", "content_type", "data").first()
+    # The type, ownership, MIME, non-empty and size predicates are all
+    # evaluated in the single statement returning the bytes. No prior
+    # attachment probe can be raced, including by same-length updates.
+    scope = _scoped_attachments(books, recording.snapshot, documents)
+    if connection.vendor == "mysql":
+        # MySQL stores the attachment as LONGBLOB: every non-NULL value is
+        # binary and LENGTH() counts bytes. The range predicate keeps the
+        # non-empty and 2 MiB checks in the same statement that returns bytes.
+        row = scope.alias(stored_bytes=Length("data")).filter(
+            pk=attachment_id, content_type__in=_ATTACHMENT_TYPES,
+            stored_bytes__range=(1, ATTACHMENT_LIMIT),
+        ).values_list("name", "content_type", "data").first()
+    else:
+        # SQLite is dynamically typed: require an actual BLOB value as well.
+        row = scope.alias(
+            stored_bytes=Length("data"), storage_type=Func("data", function="typeof", output_field=TextField()),
+        ).filter(
+            pk=attachment_id, content_type__in=_ATTACHMENT_TYPES,
+            storage_type="blob", stored_bytes__range=(1, ATTACHMENT_LIMIT),
+        ).values_list("name", "content_type", "data").first()
     if row is None:
         raise PermissionDenied
     name, content_type, data = row

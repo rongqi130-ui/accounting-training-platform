@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.contrib import messages
+from teaching.task_queue import enqueue
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -35,22 +37,25 @@ def edit(request, task_id):
         "revision": task.revision, "draft_version": draft.version if draft else 0,
     })
     rows = voucher_forms(posted, previous.vouchers if previous else {}, submitting=submitting)
+    queue_ticket = None
     if request.method == "POST":
         valid_rows = [form.is_valid() for _, form in rows]
         if action not in ("save", "submit"):
             revision_form.add_error(None, "请选择保存草稿或提交凭证。")
         elif revision_form.is_valid() and all(valid_rows):
             try:
-                save_workbook(
-                    task_id, request.user, {source.code: form.voucher() for source, form in rows},
-                    revision_form.cleaned_data["revision"], revision_form.cleaned_data["draft_version"],
-                    submitting,
-                )
+                vouchers = {source.code: form.voucher() for source, form in rows}
+                revision = revision_form.cleaned_data["revision"]
+                version = revision_form.cleaned_data["draft_version"]
+                if settings.DRAFT_KAFKA_ENABLED:
+                    queue_ticket = enqueue(task, request.user, action, revision, vouchers, draft_version=version)
+                else:
+                    save_workbook(task_id, request.user, vouchers, revision, version, submitting)
             except Task.DoesNotExist as error:
                 raise Http404 from error
             except ValidationError as error:
                 revision_form.add_error(None, error)
-            else:
+            if not queue_ticket and not revision_form.errors:
                 if submitting:
                     messages.success(request, "凭证已提交，账簿和报表已生成。")
                     return redirect("task", task_id=task_id)
@@ -58,7 +63,8 @@ def edit(request, task_id):
                 return redirect("basic_accounting:edit", task_id=task_id)
     return render(request, "basic_accounting/edit.html", {
         "task": task, "rows": rows, "revision_form": revision_form,
-    })
+        "queue_ticket": queue_ticket,
+    }, status=202 if queue_ticket else 200)
 
 
 @login_required

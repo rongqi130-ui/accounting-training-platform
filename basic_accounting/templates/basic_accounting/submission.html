@@ -1,4 +1,6 @@
 {% extends "teaching/workbench/base.html" %}
+{% block workspace_theme %}<style>{% include "teaching/hd-training.css" %}</style>{% endblock %}
+{% block campus_header %}{% include "teaching/hd-training.html" %}{% endblock %}
 {% block title %}A01 账簿与报表 · 会计实训{% endblock %}
 {% block breadcrumb %}
 <a href="{% url 'dashboard' %}">工作台</a><span aria-hidden="true">/</span>

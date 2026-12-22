@@ -4,7 +4,6 @@ from uuid import uuid4
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q
 from django.http import HttpResponseBadRequest
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .batches import batch
 from .models import Case, CaseAssessment, CaseCategory, CaseContent, CaseDocumentAttachment, CaseResource, Publication, Task
 from .resource_forms import CategoryForm, ResourceFilterForm, ResourceForm, visible_categories
 from .scoring_rules import bind_rules
@@ -49,7 +49,8 @@ def editable_drafts(user):
 @require_GET
 def index(request):
     resources = visible_resources(request.user)
-    counts = dict(resources.order_by().values("status").annotate(total=Count("pk")).values_list("status", "total"))
+    partial = request.GET.get("section") == "resources"
+    counts = {} if partial else dict(resources.order_by().values("status").annotate(total=Count("pk")).values_list("status", "total"))
     filters = ResourceFilterForm(request.user, request.GET or None)
     if filters.is_bound:
         filters.is_valid()
@@ -64,10 +65,9 @@ def index(request):
             resources = resources.filter(category=category)
         if status := terms.get("status"):
             resources = resources.filter(status=status)
-    page = Paginator(resources.select_related("category").order_by("-updated_at", "-pk"), 12).get_page(
-        request.GET.get("page"),
-    )
-    return render(request, "teaching/resources/index.html", {
+    page = batch(resources.select_related("category").order_by("-updated_at", "-pk"), request.GET.get("page", 1), request=request, section="resources")
+    template = "index_rows" if request.GET.get("section") == "resources" else "index"
+    return render(request, f"teaching/resources/{template}.html", {
         "filters": filters, "page": page, "statistics": [
             (label, counts.get(code, 0)) for code, label in CaseResource.Status.choices
         ],
@@ -196,17 +196,22 @@ def categories(request, category_id=None):
         item = form.save(commit=False)
         item.creator = request.user
         try:
-            if category is None:
-                item.save()
-            else:
-                item.save(update_fields=["name"])
+            # Keep the outer transaction usable when the unique index wins
+            # a concurrent create/rename race (including under MySQL).
+            with transaction.atomic():
+                if category is None:
+                    item.save()
+                else:
+                    item.save(update_fields=["name"])
         except IntegrityError:
             form.add_error("name", "无法保存该名称，请核对是否已使用。")
         else:
             messages.success(request, "案例分类已保存。")
             return redirect("resources:categories")
-    return render(request, "teaching/resources/categories.html", {
-        "form": form, "category": category, "categories": visible_categories(request.user),
+    page = batch(visible_categories(request.user).order_by("name", "pk"), request.GET.get("page", 1), request=request, section="categories")
+    template = "category_rows" if request.method == "GET" and request.GET.get("section") == "categories" else "categories"
+    return render(request, f"teaching/resources/{template}.html", {
+        "form": form, "category": category, "categories": page,
     })
 
 

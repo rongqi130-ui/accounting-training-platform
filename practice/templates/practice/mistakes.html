@@ -1,7 +1,5 @@
-{% extends "teaching/base.html" %}
+{% extends "practice/base.html" %}
 {% block title %}错题记录 · 自主实训{% endblock %}
-{% block body_class %}student-workbench practice-center{% endblock %}
-{% block page_styles %}<style>{% include "teaching/dashboard.css" %}{% include "practice/practice.css" %}</style>{% endblock %}
 {% block site_header %}{% include "practice/student_navigation.html" with nav_active="mistakes" practice_page="mistakes" %}{% endblock %}
 {% block content %}
 <header class="wb-toolbar sp-toolbar">
@@ -21,38 +19,20 @@
   <div class="wb-section-heading">
     <div>
       <h2 id="practice-mistakes-heading">有扣分的练习</h2>
-      <p class="sp-section-note">只列出得分低于 100 分的已完成练习，按提交时间倒序排列；扣分项数与评分明细一致。</p>
+      <p class="sp-section-note">只列出得分低于 100 分的已完成练习，按提交时间倒序排列。扣分项数与评分明细一致。</p>
     </div>
-    {% if page.has_other_pages %}<span class="wb-count">第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>{% endif %}
+
   </div>
   {% if page.object_list %}
+  {% if page.has_previous %}<a class="wb-button" href="{% querystring page=page.previous_page_number %}">上一页</a>{% endif %}
   <div class="scroll-table wb-table sp-table sp-table--mistakes" role="region" aria-label="个人错题记录" tabindex="0">
     <table>
       <thead><tr><th scope="col">案例</th><th scope="col">账套</th><th scope="col">提交时间</th><th scope="col">得分</th><th scope="col">扣分项</th><th scope="col">操作</th></tr></thead>
-      <tbody>
-        {% for attempt in page %}
-        <tr>
-          <th class="sp-case" scope="row">
-            <span class="sp-case-code">{{ attempt.case.code }}</span>
-            <a class="sp-case-title" href="{% url 'practice:mistake_detail' attempt.pk %}">{{ attempt.case.title }}</a>
-          </th>
-          <td class="wb-mono">#{{ attempt.pk }}</td>
-          <td class="wb-mono"><time datetime="{{ attempt.completed_at|date:'c' }}">{{ attempt.completed_at|date:"Y-m-d H:i" }}</time></td>
-          <td><span class="wb-status sp-score">{{ attempt.score }} / 100</span></td>
-          <td><span class="wb-status sp-score">{{ attempt.mistake_count }} 项扣分</span></td>
-          <td><a class="wb-row-action" href="{% url 'practice:mistake_detail' attempt.pk %}">查看错题</a></td>
-        </tr>
-        {% endfor %}
+      <tbody data-practice-list>
+        {% include "practice/mistakes_rows.html" %}
       </tbody>
     </table>
   </div>
-  {% if page.has_other_pages %}
-  <nav class="sp-pager" aria-label="错题本分页">
-    {% if page.has_previous %}<a class="wb-button" href="?page={{ page.previous_page_number }}">上一页</a>{% endif %}
-    <span class="sp-pager-note">第 {{ page.number }} 页，共 {{ page.paginator.num_pages }} 页</span>
-    {% if page.has_next %}<a class="wb-button" href="?page={{ page.next_page_number }}">下一页</a>{% endif %}
-  </nav>
-  {% endif %}
   {% else %}
   <div class="wb-empty sp-empty">
     <h3>暂无扣分记录</h3>

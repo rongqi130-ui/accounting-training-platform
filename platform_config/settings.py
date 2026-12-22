@@ -52,3 +52,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
+
+# Explicit opt-in; each database must have its own Kafka namespace.
+DRAFT_KAFKA_ENABLED = os.environ.get("ACCOUNTING_DRAFT_KAFKA") == "1"
+DRAFT_KAFKA_SERVERS = os.environ.get("ACCOUNTING_KAFKA_SERVERS", "127.0.0.1:9092")
+DRAFT_KAFKA_NAMESPACE = os.environ.get("ACCOUNTING_KAFKA_NAMESPACE", "")

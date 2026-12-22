@@ -7,7 +7,7 @@ from re import fullmatch
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F
 from django.utils.timezone import now
 
@@ -33,8 +33,14 @@ def json_data(value):
     return json.loads(json.dumps(value, cls=DjangoJSONEncoder, allow_nan=False))
 
 
-def own_book(user, task):
-    book = StudentBookAccess(user).books().filter(student_task=task).first()
+def own_book(user, task, *, lock=False):
+    books = StudentBookAccess(user).books().filter(student_task=task)
+    if lock and connection.vendor == "mysql":
+        # Same per-book row lock as `dynamic_vouchers.write_voucher`. Submit
+        # already holds the Task row lock (`lock_task`), so the global order is
+        # Task -> AccountingBook for every writer of the same task/book.
+        books = books.select_for_update(of=("self",))
+    book = books.first()
     if book is None:
         raise ValidationError("请先开始实训。")
     return book
@@ -95,6 +101,8 @@ def write_task(operation):
 def lock_task(task):
     # Shares the SQLite writer lock with the voucher lifecycle and serializes
     # the report draft, submission and return transitions on the same task.
+    # On MySQL the UPDATE takes the Task row X lock; submit then locks the
+    # AccountingBook row, while voucher writes take only the book lock.
     Task.objects.filter(pk=task.pk).update(revision=F("revision"))
     task.refresh_from_db(fields=["revision", "status"])
 
@@ -356,7 +364,11 @@ def submit(user, task_id, revision, request_key):
         return previous
     require_open(task)
     check_revision(task, revision)
-    book = own_book(user, task)
+    book = own_book(user, task, lock=True)
+    # A student voucher transaction may have held the book lock until after
+    # the assignment deadline. Validate the window again at the actual
+    # consistency boundary, before any scoring evidence is captured.
+    require_open(task)
     attempt = task.dynamic_submissions.count() + 1
     config = assignment_rules(task)
     if config["attempt_limit"] and attempt > config["attempt_limit"]:

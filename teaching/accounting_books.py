@@ -7,7 +7,7 @@ from django.db.models import F
 from django.db.models.functions import Length
 
 from .attachment_validation import ATTACHMENT_LIMIT, validate_attachment
-from .book_storage import read_source_assessment, read_source_content, require_sqlite
+from .book_storage import read_source_assessment, read_source_content, require_snapshot_backend
 from .case_design import (
     ACCOUNT_CODE_PATTERN, BUSINESS_FIELDS, BUSINESS_NUMBER_PATTERN, COMPANY_FIELDS, DOCUMENT_FIELDS,
     DOCUMENT_TYPES, completeness_issues, decimal_value, document_fields,
@@ -296,7 +296,7 @@ def _initialize(actor, resource_id, request_key, draft_revision, version_id, *, 
         raise invalid("需要有效的初始化请求标识。") from None
 
     if guarded:
-        require_sqlite()
+        require_snapshot_backend()
     return retry_sqlite_write(
         lambda: _initialize_book(actor, resource_id, request_key, draft_revision, version_id, guarded=guarded),
         busy=ValidationError("账套初始化暂时繁忙，请使用同一请求标识重试。", code="book_busy"),

@@ -1,0 +1,45 @@
+{% if queue_ticket %}
+<div class="wbp-note wbp-note--info" data-ticket="{{ queue_ticket }}" data-check="{% if queue_check %}{{ queue_check }}{% else %}{% url 'task_receipt' task.pk %}{% endif %}">
+  <span role="status">已进入队列，正在等待数据库确认。请保留当前页面。</span>
+  <button class="wb-button" type="button" hidden>重新查询</button>
+  <a class="wb-button" href="{% if queue_back %}{{ queue_back }}{% else %}{% url 'task' task.pk %}{% endif %}">返回查看</a>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const box = document.querySelector("[data-ticket]");
+  const form = box.parentElement;
+  const message = box.querySelector("[role=status]");
+  const retry = box.querySelector("button");
+  const body = new URLSearchParams({ticket:box.dataset.ticket, csrfmiddlewaretoken:form.elements.csrfmiddlewaretoken.value});
+  form.addEventListener("submit", e => e.preventDefault());
+  for (const field of form.querySelectorAll("input,textarea,select,button[type=submit]")) field.disabled=true;
+  box.scrollIntoView({block:"center"});
+  async function check() {
+    retry.hidden = true;
+    message.textContent = "已进入队列，正在等待数据库确认。";
+    try {
+      const signal = AbortSignal.timeout(20000);
+      for (let delay=300; !signal.aborted; delay=Math.min(2000,delay*2)) {
+        await new Promise(resolve => setTimeout(resolve,delay));
+        const response = await fetch(box.dataset.check,{method:"POST",body,signal,redirect:"error"});
+        const result = await response.json();
+        if (response.ok && result.status === "saved") {
+          message.textContent = "已写入数据库。";
+          location.replace(result.url);
+          return;
+        }
+        if (result.status === "conflict" || result.status === "expired") {
+          message.textContent = result.message || "任务版本已变化或回执过期，请查看任务核对最新记录。";
+          return;
+        }
+        if (result.status !== "queued") break;
+      }
+    } catch {}
+    message.textContent = "暂未确认写入，请重新查询，无需重复提交。";
+    retry.hidden = false;
+  }
+  retry.addEventListener("click",check);
+  check();
+});
+</script>
+{% endif %}

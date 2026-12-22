@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection, transaction
 from django.db.models import Q
 
+from platform_config.db_errors import is_mysql_deadlock
+
 from .models import Case, CaseResource, Classroom, Enrollment, Publication, Task, TaskEvent
 
 TEACHER_GROUP = "teachers"
@@ -14,13 +16,25 @@ def is_teacher(user):
 
 
 def retry_sqlite_write(operation, *, busy):
-    """Retry an entire failed transaction on temporary SQLite writer contention."""
+    """Retry an entire failed transaction on SQLite contention or a MySQL deadlock.
+
+    A MySQL deadlock (1213) aborts the whole transaction, so retrying is safe
+    only for complete, idempotent transactions (request keys, revisions and
+    conditional updates). Lock-wait timeouts (1205) are deliberately not
+    retried here so the caller can return a clear busy response immediately.
+    """
     for delay in (0.025, 0.05, 0.1, 0.2, None):
         try:
             return operation()
         except OperationalError as error:
-            locked = "database is locked" in str(error) or "database table is locked" in str(error)
-            if connection.vendor != "sqlite" or not locked:
+            if connection.vendor == "sqlite":
+                retryable = (
+                    "database is locked" in str(error)
+                    or "database table is locked" in str(error)
+                )
+            else:
+                retryable = is_mysql_deadlock(error)
+            if not retryable:
                 raise
             if delay is None or connection.in_atomic_block:
                 raise busy from error

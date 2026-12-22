@@ -28,8 +28,11 @@ from email.message import Message
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, SuspiciousOperation, ValidationError
+from django.db import OperationalError
 from django.http import Http404, HttpResponse, UnreadablePostError
 from django.utils.cache import patch_vary_headers
+
+from platform_config.db_errors import is_lock_contention
 
 from .case_design import ACCOUNT_CODE_PATTERN, BUSINESS_NUMBER_PATTERN, DECIMAL_PATTERN, MAX_ENTRY_ROWS
 from .dynamic_vouchers import MAX_DRAFT_PAYLOAD_BYTES, MAX_REVISION, VoucherConflict, VoucherDiscarded, VoucherLocked
@@ -916,6 +919,10 @@ def guarded_view(view=None, *, resource="book"):
             return error_response(from_permission_denied(resource=resource))
         except ValidationError as exc:
             return error_response(from_validation_error(exc))
+        except OperationalError as exc:
+            if is_lock_contention(exc):
+                return error_response(BookApiError(503, "book_busy"))
+            return _minimal_error_response()
         except Exception:  # Boundary: do not publish unregistered exceptions.
             return _minimal_error_response()
 

@@ -297,3 +297,137 @@
 - Python 3.12.14 文件型隔离 SQLite 执行当前完整 Django 套件，958 项通过。Node 前端金额、容量与报表三份专项套件通过。Chrome 复走从新建案例至退回重提的教学流程，并核对两种报表模式、跨角色隔离、故障归责及默认一次考核的退回约束。
 - 全新数据库迁移成功。V0.2.2 历史验收库副本及追加的教学样本升级至 0010，原有字段、账套与附件保留，回读恢复库及附件 SHA-256 一致。
 - 生产 Waitress 回环演练通过，正式环境等待批准。[生产配置](release-deployment.md) · [升级恢复与回滚](release-upgrade-restore.md) · [已知限制](release-known-limitations.md)
+
+## 2026-12-19 · DATA-05 全量回归验收正式关闭
+
+- 人工评审通过 DATA-05-R1 接续验收报告，批准归档并关闭 DATA-05。基线为 `release/v0.3.0-final` 的 `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297`；357 个源码及资源文件与验收快照逐文件哈希一致，1,025 个唯一用例全部具有有效验证结果。
+- 默认顺序全量回归 **1025/1025**、随机顺序全量回归 **1025/1025**（seed `20261219`）、跨模块组合测试 **65/65**，均为 `OK`、退出码 0。P0—P3 业务缺陷 **0**；环境类问题 **2** 项（第 419 项遥测审批拦截、离线守卫与 fixture 配置）均已解决。
+- 本轮未修改业务代码。原有 74 个未提交修改及 77 个未跟踪文件完整保留，业务 SQLite 哈希前后一致，Kafka 恢复副本与 MySQL 数据目录未触碰；未提交、未推送、未合并，未启动 DATA-06。
+- 遗留限制：本轮全量为文件型 SQLite 离线环境；Kafka 与 MySQL 8.0.23 真实联调未在本轮复跑，历史 R3-A 联调证据不计入本轮测试数量；阶段验收不等同于生产环境部署验收。[关闭记录](DATA-05-close.md) · [关闭报告](../../DATA-evidence/DATA-05-CLOSE/report.md)
+
+## 2026-12-20 · DATA-06 真实运行环境综合验收关闭（S0 补登）
+
+> 本条为 2026-12-21 S0 文档同步时**补登**。DATA-06 关闭当时只写了 [关闭记录](DATA-06-close.md)，未写入开发日志，属登记缺口；内容依据既有证据回填，未改动任何原始记录。
+
+- 2026-12-20 按用户批准关闭 DATA-06 并进入 DATA-07。验收基线为 `release/v0.3.0-final` 的 `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297`，与 DATA-05 关闭一致。
+- 实际范围为**本机真实运行环境综合验收与交付准备（A0–A7）**，不是新功能开发，**无业务代码修改**。环境为 Windows 10.0.26100 单机、Python 3.10.6 / Django 5.2.20 / MySQL 8.0.23 / Kafka 4.1.2 KRaft / confluent-kafka 2.16.2 / Waitress 3.0.2 / Chrome headless CDP。
+- 真实业务链路 A2-01～A2-07 全部 PASS（管理员 13/13、教师 10/10、归档退回 6/6、学生端 5/5、A01 10/10、B01 10/10、自主实训 7/7、动态实训 11/11 + 5/5），截图 55 张。
+- 事务与并发正确性 A3-01～A3-07 全部 PASS：重复事件幂等、消费者强杀恢复（lag 150 → 34.34 s 内归零）、Kafka 不可用不误报成功、MySQL 不可用时消费者重试 5 次后退出且无部分写入、并发一致性收敛唯一记录、500 条积压 4.031 s 排空、重启持久性保持偏移。
+- MySQL 兼容性：A2/A3/A4 在**隔离实例**（MySQL 15388 + 独立 `data06` Kafka 命名空间）验证通过；真实历史库 13326 仅做只读查询后关闭。本轮**未做 MySQL 兼容性代码修复**——`defects.md` 的 DEF-01～DEF-08 均为容量、部署形态与体验类观察，未改业务代码、事务协议或 Kafka 架构。
+- 全量回归：SQLite **未重跑**（无业务代码修改），沿用 DATA-05 关闭结论；`db.sqlite3`、`usage.sqlite3` 哈希与 A0 基线一致。容量观察：runserver 30 并发出现 7.84% 连接被拒（停止升级），Waitress 1/10/30/50/100 全部 0 错误、吞吐 5.9–11.6 rps、100 并发 P95 12.6 s。
+- 未发现 P0/P1 业务缺陷。255 项证据 SHA-256 已重新核验一致。
+- 关闭凭据说明：批准记录仅见于 `docs/DATA-06-close.md` 自身，**没有**独立 CLOSE 证据目录（与 `DATA-05-CLOSE/` 不同）。状态按既有文档登记，未升级。
+- 转入 DATA-07 的事项：校园网现场多设备验收、混合业务压力测试、正式服务管理、备份恢复演练。校园网现场验证 9 项未执行（单机无第二设备、未改网络与防火墙）。[验收报告](../../DATA-evidence/DATA-06/report.md) · [缺陷记录](../../DATA-evidence/DATA-06/defects.md) · [部署清单](../../DATA-evidence/DATA-06/deployment-checklist.md) · [交付清单](../../DATA-evidence/DATA-06/release-manifest.md)
+
+## 2026-12-21 · DATA-07-A5 并发正确性与容量接续验收（等待人工验收）
+
+- 接续原 Codex 中断的 DATA-07-A5 验收，未重新开发。基线 `release/v0.3.0-final` / `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297` 不变；原 7 个重点文件与既有未提交工作树完整保留。本轮仅最小修复 `tools/a5_real_recovery.py`（隔离 schema 限定探测）与 `tools/a5_f01_reverify.py`（F01-10 接受 `voucher_busy` cause=1205），新增回归测试 `tools/test_a5_real_recovery.py`。
+- 按用户指示“用D盘吧”：E 盘仅剩约 925 MB 且卷影副本导致删除不回收，已将 `v030-delivery`、`DATA-evidence` 迁至 `D:\kuaiji\` 并在 E 盘原路径建立目录联接；历史隔离状态目录迁至 `D:\kuaiji-local-state-archive` 并保留联接；旧副本留在 E 盘隐藏目录作回退。迁移后全部验证在 D 盘完成。
+- R1 复用 `A5-07-SOAK/a507r3_58d72caf7406`：100 用户 / 600 s（实际跨度 608.944 s）、48,264 请求、4,279 次完成尝试、P50 1118.375 ms / P95 2365.977 ms / P99 2474.968 ms、0 确认超时、0 非预期错误、锁等待 0、死锁 0、MySQL 峰值连接 10、Kafka 峰值 lag 46、排空 848.873 ms、最终两 topic high=committed。
+- R2 五种真实故障恢复（consumer、web1、nginx、mysql、kafka）在 `A5-06-REAL/` 全部通过；首次 mysql 轮失败记录保留。
+- R3 F01-01～12 经 `A5-03-REVERIFY/a507r3_84da8b66cda3` 全部通过；真实 Chrome 分页迁移 D 盘后 `A5-05-BROWSER/a507r3_81895dbdcb81` 通过，首次 E 盘空间失败记录保留。
+- R4 验收矩阵：A5-01～A5-07 **7/7 已通过**，未通过 0、必需项未验证 0、环境阻塞 0。原任务书可选的 1/2/4 进程对比与 >100 容量拐点未执行，不阻塞 A5。
+- R5 全量回归**运行 1113 项、通过 1094、跳过 19、失败 0、错误 0、退出码 0**（148.852 s，`OK (skipped=19)`；19 项跳过为 MySQL 专项、已由真实 MySQL 证据覆盖，不重复计入 SQLite 通过数）；A5 定向**运行 119 项、通过 100、跳过 19、失败 0、错误 0、退出码 0**（4.167 s）；Django check 0 issues；迁移无变更；业务 SQLite 哈希与 Git 工作树测试前后一致；全部 A5 证据校验清单 0 不一致。统计口径于 2026-12-21 S0 统一为「运行／通过／跳过／失败／错误／退出码」，原始日志未改动。
+- 未执行 A5 CLOSE 或 DATA-07 CLOSE，未提交、未推送、未合并、未进入 DATA-08。[验收报告](DATA-07-A5-acceptance.md) · [证据目录](../../DATA-evidence/DATA-07/A5/A5-FINAL/report.md)
+
+## 2026-12-21 · DATA-07-A5 正式关闭
+
+- 人工评审通过 DATA-07-A5 接续验收报告，批准关闭 A5。基线仍为 `release/v0.3.0-final` 的 `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297`，关闭前后未变化；工作树 224 项（82 修改 + 142 未跟踪）完整保留，未代为提交。
+- 关闭前做了一次不依赖既有校验日志的独立重算：23 份 `checksums.sha256` 共 **545 项 SHA-256 全部一致，0 不匹配、0 缺失**，含 `A5-07-R3-08-04` 嵌套的 118/3/3 三份；原 `evidence-verification.log` 只逐项校验 19 份清单、未回算 `A5-FINAL` 自身 20 项，本次一并覆盖，同样 0 不一致。
+- `outcome.json` 共 14 份清点为通过 9、失败保留 5，与报告逐项对应；失败保留的 `a507r3_1a8d2c3ea198`、`a507r3_df84967cf436`、`a507r3_3adbfabc1848`、`a507r3_bc817ffa7dcb`、`a507r3_f60a7d798c95` 原样归档。九轮矩阵逐轮相加为 26,119 请求与 2,324 次尝试，100 人三轮 9,892 请求、899 次尝试，均与报告一致。
+- 登记一项证据说明：`A5-07-SOAK/a507r3_58d72caf7406/sustained-result.json` 的 `wave_gate.pass` 为 `false`（`incomplete 20/50/100 x 3 matrix: 1/9`），因该运行按设计只执行 100 人 600 s 一轮、顶层 `pass` 为 `true`；九轮矩阵由独立运行 `A5-07-R3-08-04/a507r3_d63ccc7329f7` 完成并 9/9 通过。两处须并读，原证据未改动。
+- 本轮未修改业务规则、模型、迁移或正式配置；`tools/a5_real_recovery.py`、`tools/a5_f01_reverify.py`、`tools/test_a5_real_recovery.py` 三个验收工具仍为未跟踪状态，未提交。
+- **DATA-07 阶段不连带关闭**：A6 备份与恢复演练、A2 正式环境恢复验证、真实校园网链路与生产部署验收仍未执行，DATA-07 保持开放，未进入 DATA-08。E 盘两个回退副本经人工决定继续保留，D 盘目录联接为后续工作区布局。[关闭记录](DATA-07-A5-close.md)
+
+## 2026-12-21 · S0 Wiki 同步与开发文档修正
+
+- 本轮为纯文档维护与项目管理任务，不涉及业务功能开发，未修改业务代码、模型、迁移或正式运行配置。
+- **DOC-01 技术架构描述过期**：开发计划原写「本候选以单机私有 SQLite 部署为目标，其他数据库后端待另外验证」，已改为以现有源码与配置为依据的 MySQL + Kafka + Nginx + Waitress 架构表，并单列 SQLite 的三种现存用途（离线自动化测试、本地演示、历史 Ubuntu 部署路径），同时写明隔离环境验证不等于正式生产部署完成。Wiki 开发计划页原写「部署目标为 PostgreSQL」，一并修正。
+- **DOC-02 DATA-06 阶段记录缺失**：查实 `docs/DATA-06-close.md`（2026-12-20「按用户批准进入 DATA-07」）存在，但开发日志与开发计划均无 DATA-06 条目。已按既有证据补登实际范围、MySQL 兼容性验证边界、事务与并发正确性、全量回归沿用 DATA-05 结论及关闭状态；**明确标注关闭凭据仅见于该文档自身、无独立 CLOSE 证据目录**（与 `DATA-05-CLOSE/` 不同），未作状态升级。
+- **DOC-03 测试统计口径**：DATA-07-A5 全量回归统一为运行 1113／通过 1094／跳过 19／失败 0／错误 0／退出码 0；A5 定向统一为运行 119／通过 100／跳过 19／失败 0／错误 0／退出码 0。口径为「通过 = 运行 − 跳过」，跳过数取 `OK (skipped=N)`。原始日志 `Ran 1113 tests` 与 `OK (skipped=19)` 未改动。`DATA-07-A5-acceptance.md` 保持原样——它在 `DATA-evidence/DATA-07/A5/A5-FINAL/report.md` 有同名副本，改动会造成证据分叉，且其数字本身无误、只是未拆分。
+- **本地 Wiki 落点核实**：存在两处 Wiki。`project-management-v030/wiki/` 为**非 git 纯目录**、内容停在约 2026-12-10（3B-2A 时期），且是 `update-wiki-*.py` 同步脚本的编辑目标；`wiki-tmp/` 为 **Gogs Wiki 的 git 克隆**（`origin` 指向 `…accounting-training-platform.wiki.git`，`master` @ `5714e42`，clean），内容停在约 2026-12-12（第五次整合时期）。经人工决定，本轮**只更新 `wiki-tmp`**，`project-management-v030/wiki/` 保留不动并登记为过期快照。
+- **Wiki 同步**：`wiki-tmp` 的 Home、Development-Plan、Development-Log、Release-History、Architecture 五页已更新，从 2026-12-12 补齐至 2026-12-21，覆盖 UI-06 关闭、集成归档、FINAL–RELEASE、Gogs 发布、DATA-05／06／07-A5、当前技术架构与 S0–S4 后续路线。首页重写为「版本与基线／已关闭阶段／待完成阶段／验收边界」四段结构。历史阶段明细仍完整保留在 Release-History 与 Development-Log。
+- **新登记的分叉事实**：交付仓库本地 HEAD `7bd2eff` 领先 Gogs 发布提交 `734891e` **2 个提交**（`88cb447`、`7bd2eff`，18 个文件、+384/−71，主要为教学 UI 模板），且交付仓库**未配置任何 git remote**，该分叉无法通过远端回读核对。已写入 Wiki 首页、版本记录与交付报告。
+- **远端 Gogs Wiki 只读核验未能完成**：`git ls-remote` 返回 `CONNECT tunnel failed, response 502`，属网络受限。本地 Wiki 未提交、未推送。
+- 未执行 S0 CLOSE，未进入 DATA-07-A6，未提交或推送远端。
+
+## 2026-12-21 · S0-R1 文档补验与关闭准备
+
+- 接受 S0 已有开发成果，未重复执行 S0-01～S0-05。本轮仅做补验、表述修正、权威来源登记与延期登记；未运行业务测试或压测。
+- **CRLF 空白对照核验**：对 `wiki-tmp` 执行两种口径对照。默认 `git diff --check` 报 48 条告警，全部集中在 `Home.md`、全部为 `trailing whitespace`、退出码 2；`git -c core.whitespace=cr-at-eol diff --check` 报 0 条、退出码 0。告警在 `cr-at-eol` 下全部消失，证实 100% 由行尾 CR 引起，**不存在实际尾随空格或其他空白缺陷**。字节级直查 5 个 Wiki 页面真实尾随空格／制表符均为 0。交付仓库两种口径均为 0 告警、退出码 0。
+- 全程未修改全局或本地 Git 配置（`core.whitespace` 全局与本地均为空，`-c` 为瞬态参数）、未改动索引（暂存区 0 项）、未强制转换任何文件行尾。
+- **修正 S0 报告表述**：S0 报告第 11 项原写「交付仓库 clean」，易与工作树干净混淆，已改为明确表述为「`git diff --check` 无输出、退出码 0，即空白检查通过；不表示工作树干净——工作树实有 225 项未提交」。
+- **登记 Wiki 权威来源**（写入本文件同级的 `development-plan.md` 新增「Wiki 权威来源与维护」节，及 Wiki `Known-Issues.md`）：`wiki-tmp/` 为当前待发布 Wiki（权威来源）；`project-management-v030/wiki/` 为历史编辑目录（过期快照），内容停在约 2026-12-10。**不得使用过期 Wiki 目录直接覆盖当前 Wiki**。
+- **登记后续维护事项** WIKI-M01～M03：M01 现有同步脚本（`update-wiki-3b1cr1.py`、`update-wiki-ui05r1-release.py` 等）硬编码 `WIKI = Path(__file__).resolve().parent / "wiki"` 指向历史编辑目录，直接运行会写错过期目录，本轮未修改任何脚本；M02 `Home.md` 行尾与其余 11 页不一致；M03 历史编辑目录去留待人工裁决。
+- **经人工批准延期处理**四项：Gogs 远端网络阻塞、交付仓库未配置 remote、本地提交与远端发布版本差异、Wiki 行尾规范化。
+- 保持业务代码、数据库、历史证据、Git HEAD 与未提交修改不变。
+- 未执行 S0 CLOSE，等待人工批准；未启动 DATA-07-A6。
+
+## 2026-12-21 · S0 正式关闭
+
+- 人工批准 S0 及 S0-R1 验收结果，正式关闭 S0。接受 CRLF 兼容口径下的空白检查结果、历史证据清单取代机制及已登记的非阻塞延期事项。不再启动 S0-R2，不重复执行已有验收。
+- 关闭基线为 `release/v0.3.0-final` 的 `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297`，三轮均未变化；工作树 225 项（82 修改 + 143 未跟踪）完整保留；暂存区 0 项；未配置 remote；未提交、未推送、未合并。
+- DOC-01～DOC-03 处理结果、S0-R1 的 CRLF 空白对照结论、三轮清单取代关系、WIKI-M01～M03 维护事项及 4 项延期事项，均登记入 [关闭记录](S0-close.md)。
+- **三轮清单互不覆盖**，以维持轮次记录可追溯：S0 历史验收清单（`DATA-evidence/S0-WIKI/checksums.sha256`，9 条，其中 4 条已被 S0-R1 取代并在文件顶部注明）、S0-R1 补验清单（`DATA-evidence/S0-R1/checksums.sha256`，10 条，自洽重算 OK=10 BAD=0）、S0-CLOSE 当前归档清单（`DATA-evidence/S0-CLOSE/checksums.sha256`）。后一轮修改某文件时前一轮该条哈希即失效，但**原值保留不覆盖**。
+- 关闭前复核：A5 历史证据 545/545 项 SHA-256 全部一致、0 不匹配、0 缺失；业务 SQLite 哈希与 A5 记录逐字一致；Kafka 9092／19092／19093 与校园端口 13326 监听数均为 0；正式 MySQL 3306 未被操作；Git 全局配置未被修改。
+- **S0 关闭不改变 DATA-07 状态**：DATA-07 仍保持开放，A6 备份与恢复演练、A2 正式环境恢复验证、真实校园网链路与生产部署验收仍未执行；DATA-08 未启动。
+- 进度面板：功能开发完成度 20%（1/5），阶段关闭完成度 20%（1/5）。
+- 停在 **DATA-07-A6 开工准备状态，等待下一份正式开发任务书**，未自行开展 A6 备份与恢复操作。
+
+## 2026-12-21 · DATA-07-A6 开发、独立验收及正式关闭
+
+- 用户正式启动 A6，复用 A5 隔离运行框架，完成 MySQL 8.0.23 逻辑备份、Kafka 4.1.2 KRaft 冷备份及恢复演练。首轮发现 28 张表原始 DDL 字符串差异，实际行内容全部一致；独立诊断确认是冗余字符集声明，第二轮增加有效列元数据及完整结构、内容校验后，自验 8/8 通过。两轮原始证据保留。
+- DATA-07-A6-A 独立验收固定源基线，重算 737 项证据，使用第三套独立环境恢复，独立验收 8/8 通过。38 张表、467 行全部一致；Kafka 冷备份 278 个文件一致，四条历史消息及消费位点一致。8 项真实 HTTP 200、管理员新登录、A01 100 分、B01 分岗付款、动态实训 74.96/100.00 分历史、Excel 逐单元格一致。历史指令重放 offset 3→4、表内容不变；新增业务后两分区 high/committed 分别为 6/6 和 1/1，冷启动回读一致。拒绝记录 0。
+- 人工批准独立验收结果，**DATA-07-A6 正式关闭（CLOSED）**。A6 开发自验 737/737、A6-A 独立验收 58/58 原始证据再次校验一致。首次 DDL 诊断及五条已知 MySQL 兼容性警告原样记录，新增阻塞缺陷 0。关闭材料归档于 DATA-evidence/DATA-07/A6-CLOSE/，历史 S0 清单原值保存，本次文档取代关系另行登记。
+- 关闭基线 HEAD 7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297，旧工作树保留，关闭新增一份 DATA-07-A6-close.md 文档；无业务代码及正式配置修改。隔离服务已正常停止，未提交、未推送、未合并。
+- A6 仅验证本机合成环境同一恢复点的一致性；生产规模 RPO/RTO、跨物理磁盘/异地容灾、正式环境恢复及校园网生产部署仍待后续验收。
+- **DATA-07 整体保持开放，DATA-08 未启动。** S0、S1 正式关闭，S2（DATA-07-A2）、S3、S4 待启动。功能开发完成度 40%（2/5），阶段关闭完成度 40%（2/5）。等待下一份 A2 正式任务书。
+
+- [A6 关闭记录](DATA-07-A6-close.md) · [A6 开发报告](../../DATA-evidence/DATA-07/A6/report.md) · [A6-A 独立验收](../../DATA-evidence/DATA-07/A6-A/report.md)。
+
+## 2026-12-21 · DATA-07-A2 独立验收接续（DATA-07-R1，R0—R6）
+
+- 接续 Codex 中断的 DATA-07-A2 独立验收，未新开发功能、未修改业务代码、模型、迁移或正式配置。工作目录 `E:/software/kuaiji/v030-delivery`（D 盘实际目录），分支 `release/v0.3.0-final`、HEAD `7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297` 不变，暂存区 0、无 remote；接管时工作树 229 项（82 修改 + 147 未跟踪）原样保留。
+- **R0 接管基线**：接管时无校园/隔离监听，系统 MySQL 3306/33060 PID 6316（父 5180）未操作；D 盘可用 45G、E 盘可用 856M，新增隔离副本与证据均落 D 盘。确认 Codex 中断点为 `A2-A/final_readback.py` 已编写未执行（缺 11 个冷回读产物）。首次失败记录 `formal-console.log` / `formal-outcome.json`（Python 3.10 不支持 `HTTPConnection` 上下文管理）保留；修复后的 `formal-retry-outcome.json` 通过（run_id `25fd244b86314a9a8f539f2ba6087837`，restart_count=1，MySQL 18852/Kafka 31104 身份保持）。
+- **R1 继承**：A2 原始证据 195/195、A6-CLOSE 858/858、A2-A 原有 140 文件全部核验一致；继承任务书 15 项成果与 A2 自验 8 项矩阵，未重跑已完成验收。执行 Codex 遗留 `final_readback.py`：正式库与克隆停服冷复制回读通过（正式库逻辑摘要与位点不变；克隆 14 条记录、5 条回执匹配），`A2-A/` 新增 11 个产物、原 140 文件未改。
+- **R2 Kafka 故障**：在隔离克隆补充验证 Kafka JVM 意外退出（退出码 92）期间存在 1 条待处理 autosave 消息：监督器报 `failed` 不自动重建，HTTP/端口拒绝连接；手动重启后消息被消费一次（revision 1→2），回执保持 5 条，位点 `practice 11/11`、`task 4/4`，旧 14 条消息与历史库不变。
+- **R3 MySQL 故障**：在隔离克隆补充验证 MySQL 监听进程意外退出（退出码 93）叠加未提交事务与 1 条待处理消息：监督器报 `failed`，HTTP/MySQL 拒绝连接；手动重启后未提交 `revision+50` 事务回滚，待处理消息消费一次（revision 2→3），位点 `practice 12/12`，回执 5 条，B01 余额 3800.00 可见。
+- **R4 缺陷与回归**：无新增业务缺陷；仅验收脚本自身问题（首轮误断言 autosave 产生回执、变量遮蔽、预检状态）已修正，失败尝试证据 `r2-kafka-attempt1/2/3-precheck`、`r3-mysql-attempt1` 原样保留。定向回归 `teaching.test_campus_runtime` + `teaching.test_campus_supervisor` 运行 32 项、通过 32、失败 0、错误 0、退出码 0（5.687 s）；Django check 0 issues；迁移无变更。
+- **R5 最终核验**：`verify_final.py` 16 项全部 PASS（`R5_ALL_PASSED`）——正式存储 MySQL 244/Kafka 318 文件与停服清单一致，原始冷备与审计冷备一致，迁移范围仅 0016/0017 且仅三张元数据表变化，正式库逻辑摘要 `2af3b9dd…`、历史库 `ff856c48…` 不变，正式 Kafka 业务位点 high=0/lag=0，工作树 229 项与基线哈希一致，`wiki-tmp` HEAD 与 6 文件一致，系统 3306 与 SQLite 哈希不变。
+- **R6 交付**：报告与原始证据归档于 `DATA-evidence/DATA-07/R1-TAKEOVER/`（接管基线、证据继承索引、Kafka/MySQL 故障报告、缺陷与回归、数据库一致性、Git 对照、最终验收报告与 `checksums.sha256`），未覆盖 Codex 原有报告。最终状态：**验收通过，等待人工批准 CLOSE**。
+- 本轮文档更新仅追加本日志并更新 `docs/development-plan.md` 进度面板；未执行 DATA-07-A2 CLOSE、未执行 DATA-07 CLOSE、未提交、未推送、未合并、未进入 DATA-08。DATA-07 整体保持开放。R1 任务进度面板：执行完成度 7/7（100%），阶段关闭完成度 0/7（0%，等待人工批准）。
+
+## 2026-12-21 · DATA-07-A2 正式关闭（V0.3.0-FINAL F1）
+
+- 用户通过《V0.3.0-FINAL 执行顺序调整》指令批准并指示正式关闭 DATA-07-A2。关闭依据为 DATA-07-R1 接续验收报告「验收通过，等待人工批准 CLOSE」；关闭记录 [DATA-07-A2-close.md](DATA-07-A2-close.md)，关闭核验证据 `DATA-evidence/DATA-07/A2-CLOSE/`。
+- 关闭前核验 12 项全部通过：R1-TAKEOVER 证据 241/241、A2 原始证据 195/195、A6-CLOSE 856/858 直接一致 + 2 份文档取代已登记、正式 MySQL 244/Kafka 318 文件与停服清单一致、工作树 229 项与基线一致、业务 SQLite 哈希不变、系统 MySQL 3306 PID 6316 不变、无校园/隔离监听。
+- 登记文档取代：A6-CLOSE 清单中 `docs/development-log.md`、`docs/development-plan.md` 历史哈希原值保留，本轮关闭更新后哈希记录于 `A2-CLOSE/history-supersession.md`；R1 报告仅更正 R5 检查项计数 14→16 并重算 R1 清单，原始证据与结论未变。
+- 关闭后状态：S0、S1、S2 正式关闭，功能开发完成度 60%（3/5），阶段关闭完成度 60%（3/5）；DATA-07 整体保持开放，S3 校园网及生产部署验收延期至 2026-12-22，S4 DATA-07 整体关闭待执行。未执行 DATA-07 CLOSE，未提交、未推送、未合并。
+
+## 2026-12-21 · V0.3.0-FINAL 提前执行（F1—F4，校园网验收延期）
+
+- 用户指令调整执行顺序：校园网相关验收、DATA-07 整体关闭与最终发布批准延期至 2026-12-22，不降低标准、不将延期项标记通过；今晚连续执行无依赖工作。
+- **F1 完成**：DATA-07-A2 正式关闭（CLOSED），关闭记录 [DATA-07-A2-close.md](DATA-07-A2-close.md)；关闭核验 `DATA-evidence/DATA-07/A2-CLOSE/` 12 项通过。S0、S1、S2 已关闭，功能开发/阶段关闭完成度均为 60%（3/5），DATA-07 整体保持开放。
+- **F2 部分完成（本地通过，校园网延期）**：本地部署与环境预检 18/18 通过（Python 3.10.6、Django 5.2.20、Waitress 3.0.2、MySQL 8.0.23、Kafka 4.1.2、OpenJDK 17.0.2、Nginx 1.26.2；`pip check` 干净；Django check 0 issues；迁移无变更；生产 `check --deploy` 仅保留 W005/W021；56 个 Python 文件与 4 个启动脚本解析通过；部署清单一致；端口空闲、系统 3306 PID 6316、D 盘剩余 44.2 GiB）。未启动正式服务，未验证校园网访问。
+- **F3 部分完成（无依赖部分）**：工作区与历史记录未找到独立 DATA-08 原任务书文件，按 F1—F4 指令与现有发布文档执行。全量离线回归运行 1113、通过 1094、跳过 19、失败 0、错误 0、退出码 0（145.191 s，`OK (skipped=19)`）；继承 R4 定向回归 32/32；无新增业务缺陷，未改业务代码。
+- **F4 部分完成（无依赖部分）**：新冷备份 `D:/kuaiji/v030-delivery/.local-state/final-delivery-backup-20261221/`（MySQL 244 + Kafka 318 文件、504.9 MiB，逐文件哈希与停服清单一致，私有文件哈希不变）；部署配置哈希快照；交付文档 `V0.3.0-FINAL-delivery-readiness.md`、`V0.3.0-FINAL-campus-acceptance-checklist.md`。
+- 阻塞/待人工：防火墙未放行 8000 入站（明天管理员执行一次）；正式默认库 `kuaiji_platform` 仅 1 管理员无教学数据，历史库 `kuaiji_demo` 有 4 项待迁移且按授权未迁移，需确认明天展示范围；真实校园网/多设备未验证；工作树未提交/未推送/未合并，提交、标签、推送与 Wiki 同步待人工决定。
+- F1—F4 执行完成度 1/4（25%，F2—F4 部分完成不计入），阶段关闭完成度 1/4（25%，仅 F1）。未执行 DATA-07 CLOSE，未进入最终发布批准。证据 `DATA-evidence/DATA-08/FINAL-DELIVERY/`。
+
+## 2026-12-22 · S3 正式关闭及 S4 整体收尾审查
+
+- 用户批准 S3 现场验收，S3 正式关闭（CLOSED）。Linux 现场 17/17、Windows 现场 40/40；用户批准 S3 关闭。目标库 0014～0017 迁移成功、6055 账号（管理员 1）、168 班；三角色及校园网通过，四服务正常停启恢复、enabled/active，Linger=yes；正式消费组零积压、应用 DML 权限。Linux Nginx、HTTPS、整机重启未实测。
+- 关闭证据 DATA-evidence/DATA-07/S3-CLOSE/，现场原始证据 DATA-evidence/DATA-08/linux-live-20261222/ 与 campus-live-20261222/ 完整保留。
+- S4 整体审查完成：A3 128/128、A4 97/97、A4-R1 19/19、A5 545/545、A6 737/737、A6-A 58/58、A2 195/195、R1 241/241、A2-CLOSE 5/5、FINAL-DELIVERY 38/38。原 S0/A6 文档哈希与当前取代关系逐项登记。审查记录 DATA-evidence/DATA-07/S4-REVIEW/。
+- 进度：执行 100%（5/5），正式关闭 80%（4/5）。DATA-07 整体待正式关闭审批，DATA-08 与最终发布批准待后续。
+
+- [S3 关闭记录](DATA-07-S3-close.md) · [S4 整体审查](DATA-07-S4-review.md)
+
+## 2026-12-22 · DATA-07 整体正式关闭、DATA-08 最终交付准备
+
+- 用户批准 S4 整体审查，正式执行 DATA-07 CLOSE。S0～S4 全部正式关闭，执行和阶段关闭进度均为 100%（5/5）。
+- S3-CLOSE 13/13、S4-REVIEW 18/18 关闭前直接一致，上一轮历史 3076 项（3036 直接一致、40 项已登记取代、非预期差异 0）。本轮文档哈希取代独立登记，原始清单保留。
+- DATA-08 最终交付准备正式开展。实际已部署 Linux 包 396 项内部核验通过，384 项源文件与现行源码一致；两包外层 SHA-256 均一致，继承数据包 326 项解密核验。F1～F4 准备工作 4/4 完成，最终交付审核与发布批准待用户决定。
+- Linux 现行运维交接说明、交付索引及新目标备份指引归档于 DATA-evidence/DATA-08/FINAL-PREP/。新目标备份、主机实际重启、Nginx/HTTPS 未实测范围如实登记。未提交、未推送、未改服务器。
+
+- [DATA-07 关闭记录](DATA-07-close.md) · [DATA-08 最终交付准备](DATA-08-final-delivery-preparation.md)

@@ -1,5 +1,13 @@
 # V0.3.0 Linux 服务器部署说明（2026-12-22）
 
+## 2026-12-22 · DATA-08-GIT 当前生产与待发布程序候选
+
+**本文件下面的首次部署步骤和数据包说明为历史交付记录。** 已上线目录为 /home/ubuntu/accounting-v030，运行环境位于 /home/ubuntu/accounting-runtime，用户级 systemd 管理 MySQL 8.0.46（13326）、Kafka 4.1.2、消费者及单 Waitress。现场只读复核 388/388，当前 8444 的实际 owner 为 accounting-web.service（13:05 UTC），accounting-campus.service 为遗留 8443，另有遗留 127.0.0.1:8000。实际切换前再次确认归属，严禁停止遗留服务。
+
+DATA-08-GIT 候选为仅程序源码、配置与部署说明的候选交付，不含数据库、账号清单或密钥。G3 核验已完成，当前尚未部署。现有历史教学库、账号、归档教学班及消费位点保留，不重复导入旧加密包或重置密码。维护窗口获批后，先依据 [新一致性备份计划](docs/DATA-08-R1-backup-plan.md) 与 [P4 回滚清单](docs/DATA-08-R2-NGINX-PROD-backup-rollback-checklist.md) 建立包含部署后教学数据的新恢复点并验证，再核对目标提交及程序包 SHA-256。原首次安装说明不适用于对已有生产库重复初始化。
+
+按 [双 Waitress 条件及顺序](deploy/linux/prod/README.md) 核对 8001/8002 空闲、实际 8444 unit、Nginx、环境及迁移状态。现场再次核验后，明确指定实际旧 unit（本轮为 accounting-web.service），切换到 Nginx 8444 与双 loopback Waitress 8001/8002，保持已有 MySQL、Kafka 和消费者。回滚也须显式指定实际原 unit；已有 Nginx drop-in 时使用保存的恢复配置，不能误用脚本历史默认 unit。待审查版本没有生成或变动正式发布标签。
+
 ## 1. 本次交付
 
 部署候选基于 release/v0.3.0-final 的 HEAD 7bd2efff6d8ab7cab7cadd5feaf9f5e8db5f7297 以及当前交付工作树，其中包含 A5/A6/A2 已验收成果、0017 最新迁移及登录框缩小调整。Linux 专用运行配置位于 deploy/linux/ 和 platform_config/settings_linux_mysql.py、serve_linux.py。本包使用 MySQL + Kafka + Waitress + Nginx。

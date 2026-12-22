@@ -431,3 +431,11 @@
 - Linux 现行运维交接说明、交付索引及新目标备份指引归档于 DATA-evidence/DATA-08/FINAL-PREP/。新目标备份、主机实际重启、Nginx/HTTPS 未实测范围如实登记。未提交、未推送、未改服务器。
 
 - [DATA-07 关闭记录](DATA-07-close.md) · [DATA-08 最终交付准备](DATA-08-final-delivery-preparation.md)
+
+## 2026-12-22 · DATA-08-GIT 最终发布候选（待授权）
+
+- DATA-07 保持 CLOSED，S0～S4 子阶段全部关闭。G0～G2 已批准；G3 经 132/132 证据、610 候选文件、398 项逐文件记录、5 项生产补丁复核正式 CLOSED。
+- G3 全量 Django 1125 项（1106 通过、19 MySQL 专项跳过、0 失败/错误），真实 MySQL 定向 89/89、隔离 R2 12/12、P1 5/5、工具 57/57、P3 双拓扑冒烟 240/240 操作通过；历史数据完整，已通过的回归不再重复。
+- 本地独立发布候选在 Gogs 现有 release/v0.3.0-final 的 7bd2eff 基础上构建，G4 源码固化提交 f6bf66a75383e46507cb3e9a3c8bf6e1ecb9100e。原工作树 270 项未提交完整保留。候选包含 WorkBuddy 生产补丁、R2 并发修复及 G3 部署保护修正，待最终推送与发布。
+- 现场只读复核时间 2026-12-22 13:04 UTC：生产 388 项运行源码与原服务器归档全部精确一致；8444 由 accounting-web.service（单 Waitress）持有，8443 属于遗留 accounting-campus.service，8000 为遗留 loopback 进程。待发布候选的 Nginx/双 Waitress 与 R2 修复仍未在生产部署。
+- Gogs 发布分支与 Wiki 当前远端均已只读核验；准备普通快进推送、后续版本发布及经批准维护窗口部署。DATA-08 保持开放，最终现场一致性核验及正式关闭留待授权后。证据目录 DATA-evidence/DATA-08-GIT/FINAL/。

@@ -33,8 +33,9 @@ database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
 
 1. `bash preflight.sh > preflight-$(date +%Y%m%d-%H%M%S).txt` — confirm:
    - 8001/8002 are free;
-   - which user unit actually owns 8444 (use it as `--old-unit`, expected
-     `accounting-campus.service`);
+   - which user unit actually owns 8444 (use it as `--old-unit`; the
+     2026-12-22 13:05 UTC live check identified `accounting-web.service`,
+     while `accounting-campus.service` owns the legacy 8443 listener);
    - nginx is installed (or is to be installed in the same approved window);
    - `ACCOUNTING_PUBLIC_ORIGIN` is `http://192.168.25.252:8444`;
    - the app tree matches the hashes in the P4 source snapshot;
@@ -42,7 +43,7 @@ database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
 2. Complete the P4 backup (`docs/DATA-08-R1-backup-plan.md` plus the P4 checklist
    in the deployment prep report) and write `BACKUP-VERIFIED` into the backup
    directory only after checksums verify.
-3. `bash deploy-nginx-dual-waitress.sh --apply --old-unit accounting-campus.service --backup-dir ~/accounting-backups/<backup>`
+3. `bash deploy-nginx-dual-waitress.sh --apply --old-unit accounting-web.service --backup-dir ~/accounting-backups/<backup>`
    The script snapshots units/env hash/nginx config, starts 8001+8002, stops only
    the 8444 owner after checking its MainPID owns 8444 and neither protected legacy
    listener (8443/8000), installs the drop-in, reloads/starts nginx, verifies
@@ -54,7 +55,7 @@ database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
 
 ```
 bash rollback-to-single-waitress.sh --apply \
-    --old-unit accounting-campus.service \
+    --old-unit accounting-web.service \
     --nginx-conf /etc/nginx/conf.d/accounting-v030.conf \
     [--stop-nginx]
 ```
@@ -72,9 +73,10 @@ and never touches the legacy 8443/8000 processes.
 - `proxy_next_upstream error timeout;` deliberately omits `non_idempotent`, so
   Nginx never replays a POST/PATCH/DELETE that may already have reached a backend
   (validated in R2 scenario S12).
-- The `accounting-web.service` unit that exists today on the server is left in
-  place; if preflight shows it is active and not the 8444 owner, stop only the
-  unit passed as `--old-unit`.
+- Reconfirm the real 8444 owner at the approved maintenance window. The
+  2026-12-22 live check identified accounting-web.service on 8444 and
+  accounting-campus.service on legacy 8443. Specify the actual owner in both
+  deploy and rollback; never stop the 8443/8000 legacy services.
 - Automatic rollback restores the pre-switch drop-in from the deployment
   snapshot when it existed. For a manual rollback in that case, supply
   `--restore-config <deploy-snapshot>/nginx-campus.conf.before` along with the

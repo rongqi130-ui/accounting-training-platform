@@ -1,0 +1,81 @@
+# Campus production deployment (Nginx 8444 -> dual loopback Waitress)
+
+Prepared in DATA-08-R2-NGINX-PROD. **Nothing in this directory has been applied to
+the campus server.** These files are templates and gated scripts for the approved
+maintenance window (P5). Do not run `--apply` without explicit approval.
+
+## Target topology
+
+| Component | Listen address | Notes |
+| --- | --- | --- |
+| Nginx | `192.168.25.252:8444` | Public campus HTTP entry (no HTTPS forced) |
+| `accounting-web@8001.service` | `127.0.0.1:8001` | Waitress, 4 threads, `serve_linux` |
+| `accounting-web@8002.service` | `127.0.0.1:8002` | Waitress, 4 threads, `serve_linux` |
+| MySQL | `127.0.0.1:13326` | Existing shared instance |
+| Kafka | `127.0.0.1:9092/9093` | Existing shared broker; consumer count unchanged |
+| Legacy 8443 / 8000 | untouched | Not owned by this deployment |
+
+Both Waitress instances share the same MySQL database, Kafka topics and the
+database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
+`http://192.168.25.252:8444`.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `preflight.sh` | Read-only preflight: ports, nginx, user units, legacy processes, env keys (redacted), file hashes, MySQL/Kafka read-only probes, current 8444 probe |
+| `accounting-web@.service` | User unit template for `accounting-web@8001` / `@8002` (runs `platform_config.serve_linux --port %i --threads 4`) |
+| `nginx-campus.conf` | `/etc/nginx/conf.d/accounting-v030.conf` drop-in (upstream 8001/8002, `proxy_next_upstream error timeout`, no `non_idempotent`) |
+| `deploy-nginx-dual-waitress.sh` | Gated switch script; dry-run by default; requires `--apply --old-unit UNIT --backup-dir DIR` with a `BACKUP-VERIFIED` marker |
+| `rollback-to-single-waitress.sh` | Gated rollback; restores the original single Waitress unit on 8444; dry-run by default |
+
+## Order in the maintenance window
+
+1. `bash preflight.sh > preflight-$(date +%Y%m%d-%H%M%S).txt` — confirm:
+   - 8001/8002 are free;
+   - which user unit actually owns 8444 (use it as `--old-unit`, expected
+     `accounting-campus.service`);
+   - nginx is installed (or is to be installed in the same approved window);
+   - `ACCOUNTING_PUBLIC_ORIGIN` is `http://192.168.25.252:8444`;
+   - the app tree matches the hashes in the P4 source snapshot;
+   - legacy 8443/8000 processes are left alone.
+2. Complete the P4 backup (`docs/DATA-08-R1-backup-plan.md` plus the P4 checklist
+   in the deployment prep report) and write `BACKUP-VERIFIED` into the backup
+   directory only after checksums verify.
+3. `bash deploy-nginx-dual-waitress.sh --apply --old-unit accounting-campus.service --backup-dir ~/accounting-backups/<backup>`
+   The script snapshots units/env hash/nginx config, starts 8001+8002, stops only
+   the 8444 owner after checking its MainPID owns 8444 and neither protected legacy
+   listener (8443/8000), installs the drop-in, reloads/starts nginx, verifies
+   `http://192.168.25.252:8444/login/` returns 200, and calls the rollback script
+   automatically on any failure.
+4. Run P6 campus acceptance.
+
+## Rollback
+
+```
+bash rollback-to-single-waitress.sh --apply \
+    --old-unit accounting-campus.service \
+    --nginx-conf /etc/nginx/conf.d/accounting-v030.conf \
+    [--stop-nginx]
+```
+
+`--stop-nginx` is only for the case where Nginx was not active before the
+deployment (the deploy script records `NGINX_WAS_ACTIVE` in its snapshot
+`state.txt` and passes the flag automatically when rolling back). Code rollback
+is a separate step in the P4 plan; this script restores service topology only
+and never touches the legacy 8443/8000 processes.
+
+## Safety notes
+
+- `nginx-campus.conf` hardcodes `192.168.25.252`; the deploy script refuses to
+  run if `PUBLIC_IP` does not match the `listen` line.
+- `proxy_next_upstream error timeout;` deliberately omits `non_idempotent`, so
+  Nginx never replays a POST/PATCH/DELETE that may already have reached a backend
+  (validated in R2 scenario S12).
+- The `accounting-web.service` unit that exists today on the server is left in
+  place; if preflight shows it is active and not the 8444 owner, stop only the
+  unit passed as `--old-unit`.
+- Automatic rollback restores the pre-switch drop-in from the deployment
+  snapshot when it existed. For a manual rollback in that case, supply
+  `--restore-config <deploy-snapshot>/nginx-campus.conf.before` along with the
+  actual original unit and configuration path.

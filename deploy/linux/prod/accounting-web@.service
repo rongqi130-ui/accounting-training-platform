@@ -1,0 +1,26 @@
+# User-level systemd template for the campus server (user ubuntu, app ~/accounting-v030).
+# Install:
+#   install -m 0644 deploy/linux/prod/accounting-web@.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now accounting-web@8001.service accounting-web@8002.service
+#
+# Each instance listens on 127.0.0.1:%i and is reached only through Nginx on 8444.
+# The existing single-instance accounting-web.service / accounting-campus.service
+# remain untouched until the maintenance-window switch and are restored on rollback.
+[Unit]
+Description=Accounting v0.3.0 Web backend %i (loopback behind Nginx)
+After=accounting-consumer.service
+Requires=accounting-consumer.service
+
+[Service]
+WorkingDirectory=%h/accounting-v030
+EnvironmentFile=%h/accounting-runtime/accounting.env
+ExecStartPre=%h/accounting-v030/.venv/bin/python manage.py migrate --check
+ExecStart=%h/accounting-v030/.venv/bin/python -m platform_config.serve_linux --port %i --threads 4
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=65
+UMask=0077
+
+[Install]
+WantedBy=default.target

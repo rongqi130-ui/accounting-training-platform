@@ -1,5 +1,14 @@
 # 版本变更
 
+## 2026-12-23 · 反代应用适配（候选增量）
+
+- `platform_config.serve_linux` 新增 `--host`（默认 `127.0.0.1`）与 `--trusted-proxy`（默认 `127.0.0.1`，支持逗号分隔 IP／CIDR 列表）；`platform_config/proxy_trust.py` 按 CIDR 匹配可信代理并保留原有 `X-Forwarded-Proto` 语义，默认行为与主机 P5 脚本完全兼容。
+- 新增 `/healthz`（存活探针，不访问数据库）与 `/readyz`（就绪探针，执行 `SELECT 1`，数据库异常返回 503），匿名访问、无副作用、`Cache-Control: no-store`。
+- 新增 `tools/local_nginx_proxy_smoke.py`：真实 Nginx 1.26.2 + 双 Waitress 轮询、单后端故障转移与恢复、`serve_linux` 数据库不可达时 `/healthz` 200／`/readyz` 503 本地冒烟通过。
+- 修复 `teaching.test_voucher_discard_guard` 中时间戳微秒数字偶然包含 `"8.5"` 导致的假阳性失败。
+- 新增 `docs/DEPLOY-K8S-D1-design.md`（Nginx 反代双 Waitress 与 Kubernetes 化设计 D1）。
+- 说明：生产服务器当前网络不可达，阶段一 P5 正式切换（维护窗口）未执行；本次仅应用侧适配与本地验证。
+
 ## V0.3.0 后续交付候选 · 2026-12-22（待发布）
 
 - 整合校园 MySQL/Kafka 运行、批量分页、统计及已通过现场验收的角色与历史教学班归档补丁。

@@ -17,14 +17,15 @@
 | [a01-guide.md](a01-guide.md) · [b01-guide.md](b01-guide.md) | 2026-12-05 | A01／B01 操作与验收手册 |
 | [requirements.md](requirements.md) · [workflows.md](workflows.md) | 2026-12-05 | 软件需求与教学业务流程 |
 | [../DEPLOY-LINUX.md](../DEPLOY-LINUX.md) | 2026-12-22 | Linux 服务器部署说明（含当前生产基线、8444 归属与回滚要点） |
-| [../deploy/linux/prod/README.md](../deploy/linux/prod/README.md) | 2026-12-22 | 双 Waitress + Nginx 部署前置条件、部署与回滚顺序 |
+| [../deploy/linux/prod/README.md](../deploy/linux/prod/README.md) | 2026-12-22（2026-12-23 补后端选项与探针） | 双 Waitress + Nginx 部署前置条件、部署与回滚顺序 |
+| [DEPLOY-K8S-D1-design.md](DEPLOY-K8S-D1-design.md) | 2026-12-23 | Nginx 反代双 Waitress 与 Kubernetes 化设计 D1：现状、阶段一主机方案、阶段二 k3s 清单、A1—A3 应用适配、决策点 |
 
 ## 2. 开发管理文档
 
 | 文档 | 日期 | 内容 |
 | --- | --- | --- |
 | [development-plan.md](development-plan.md) | 2026-12-05 起，持续更新至 2026-12-22 | 开发计划与版本迭代、技术架构、G0—G4 状态 |
-| [development-log.md](development-log.md) | 2026-12-05 至 2026-12-22 | 开发日志（逐日记录，按日期倒序/正序排列） |
+| [development-log.md](development-log.md) | 2026-12-05 至 2026-12-23 | 开发日志（逐日记录，按日期排列） |
 | [S0-close.md](S0-close.md) | 2026-12-21 | S0 Wiki 同步及文档修正关闭记录 |
 | [DATA-02-MySQL.md](DATA-02-MySQL.md) · [DATA-03-Kafka.md](DATA-03-Kafka.md) | 归档 2026-12-22 | 本机 MySQL 迁移启动、自主实训草稿队列（Kafka）说明 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 按版本与日期 | 版本变更记录 |

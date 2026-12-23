@@ -119,3 +119,4 @@
 - K8s 迁移 D1 设计文档完成（阶段一 Nginx + 双 Waitress；阶段二 k3s），6 个决策点待确认，未实施。
 - Wiki 同步并推送（`c568d5b`），工单整理（关闭 9 个已交付工单，当前 15 open / 31 closed）。
 - GitHub 私有仓库 `accounting-training-platform` 建立：推送完整源码与提交历史，新增分层次 README、文档索引、本时间线与 Wiki 快照。
+- 反代应用适配（设计 A1／A2）实施：`serve_linux` 支持 `--host`／`--trusted-proxy`（IP／CIDR 列表），新增 `/healthz` `/readyz` 探针；`teaching/test_reverse_proxy.py` 16 项通过，相关回归 76 项通过；`tools/local_nginx_proxy_smoke.py` 使用真实 Nginx 1.26.2 + 双 Waitress 验证轮询、故障转移、恢复与数据库不可达探针，10/10 通过；修复时间戳微秒导致的 `test_voucher_discard_guard` 偶发假阳性。生产服务器网络不可达，P5 正式切换未执行。

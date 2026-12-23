@@ -439,3 +439,11 @@
 - 本地独立发布候选在 Gogs 现有 release/v0.3.0-final 的 7bd2eff 基础上构建，G4 源码固化提交 f6bf66a75383e46507cb3e9a3c8bf6e1ecb9100e。原工作树 270 项未提交完整保留。候选包含 WorkBuddy 生产补丁、R2 并发修复及 G3 部署保护修正，待最终推送与发布。
 - 现场只读复核时间 2026-12-22 13:04 UTC：生产 388 项运行源码与原服务器归档全部精确一致；8444 由 accounting-web.service（单 Waitress）持有，8443 属于遗留 accounting-campus.service，8000 为遗留 loopback 进程。待发布候选的 Nginx/双 Waitress 与 R2 修复仍未在生产部署。
 - Gogs 发布分支与 Wiki 当前远端均已只读核验；准备普通快进推送、后续版本发布及经批准维护窗口部署。DATA-08 保持开放，最终现场一致性核验及正式关闭留待授权后。证据目录 DATA-evidence/DATA-08-GIT/FINAL/。
+
+## 2026-12-23 · 反代应用适配（A1／A2）与本地双 Waitress 冒烟
+
+- 按《DEPLOY-K8S-D1-design》5.4 实施应用侧反代适配（阶段二 S1），均为向后兼容改动：`platform_config/proxy_trust.py` 新增可信代理中间件（支持 IP／CIDR 列表，仅信任 `X-Forwarded-Proto`，其余代理头及非可信来源的全部代理头清除）；`platform_config/serve_linux.py` 新增 `--host`（默认 `127.0.0.1`）与 `--trusted-proxy`（默认 `127.0.0.1`），默认行为与 P5 脚本一致。
+- 新增探针端点：`/healthz`（存活，无数据库访问）与 `/readyz`（`SELECT 1`，数据库异常 503），匿名、无副作用、`Cache-Control: no-store`；根路由同时接受带／不带尾斜杠。
+- 新增 `teaching/test_reverse_proxy.py` 16 项单测（CIDR 解析、可信／不可信代理头、畸形头 400、参数校验、探针状态与 405），相关回归 76 项通过；全量 1141 项中发现并修复 `test_voucher_discard_guard` 时间戳微秒含 `"8.5"` 的偶发假阳性（与本次改动无关），修复后相关用例通过。
+- 新增 `tools/local_nginx_proxy_smoke.py` 本地冒烟：真实 Nginx 1.26.2（配置镜像 `deploy/linux/prod/nginx-campus.conf`，含 `proxy_next_upstream error timeout` 且不含 `non_idempotent`）+ 两个 Waitress 后端，验证 `/healthz`、`/readyz`、`/login/` 200，8 次请求轮询覆盖 18001／18002，停掉 18002 后仍 200 且由 18001 承接，重启后回到轮询；真实 `serve_linux` CLI 指向不可达 MySQL 时 `/healthz` 200、`/readyz` 503。10 项检查全部通过。
+- 生产服务器（192.168.25.252）从当前网络 SSH 超时、不可达，阶段一 P5 正式切换未执行；生产仍为单 Waitress 8444，`v0.3.0` 标签未动。设计文档 D1 纳入 `docs/DEPLOY-K8S-D1-design.md`，部署说明 `deploy/linux/prod/README.md` 补充后端选项与探针说明；改动推送 GitHub `main`。

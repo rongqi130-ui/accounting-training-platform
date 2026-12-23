@@ -51,6 +51,7 @@
 | 2026-12-22 | G3 | **CLOSED** | 全量 1125 项、真实 MySQL 定向 89/89、R2 12/12、P1 5/5、双拓扑冒烟 240/240 操作通过 |
 | 2026-12-22 | DATA-08-GIT 候选 | 待发布 | `2210598` 含 R2 并发修复与部署脚本；未打标签、未发布、未部署 |
 | 2026-12-23 | 交付包 R1 / 源码推送 / 文档整理 | 已完成 | Linux 交付包 R1 重建并核验；源码推送 Gogs；Wiki、工单与 GitHub 仓库整理 |
+| 2026-12-23 | 反代应用适配（A1／A2） | 本地验证通过 | `serve_linux` 支持 `--host`／`--trusted-proxy`（CIDR）；新增 `/healthz` `/readyz`；真实 Nginx + 双 Waitress 本地冒烟 10/10；**生产 P5 未执行（服务器网络不可达）** |
 
 **验收边界**：生产仍为 Linux 单 Waitress 8444 拓扑；待发布候选中的 Nginx + 双 Waitress 与 R2 修复仅在隔离环境验证。`master` 保持 V0.2.2，`v0.3.0` 标签保持指向 `734891e`。
 
@@ -72,9 +73,10 @@
 | 应用 | Python 3.12 / Django 5.2.20 模块化单体，服务端模板；业务模块 `teaching`、`basic_accounting`、`finance_roles`、`practice` |
 | 数据库 | MySQL 8.x（`django.db.backends.mysql` + PyMySQL，`utf8mb4`，`STRICT_TRANS_TABLES`，read committed）；连接失败不回退其他数据库。SQLite 仅用于离线测试、本地演示与旧 Ubuntu 部署 |
 | 异步事件 | Kafka 4.x（KRaft）+ `confluent-kafka` 消费者；校园形态要求 Kafka 启用且命名空间与库名一致 |
-| 应用服务 | Waitress 3.0.2，默认 4 线程、`connection_limit=200`、`DrainGate` 优雅排空；支持 1/2/4/8 个 Web 进程 |
+| 应用服务 | Waitress 3.0.2，默认 4 线程、`connection_limit=200`、`DrainGate` 优雅排空；支持 1/2/4/8 个 Web 进程；`serve_linux` 支持 `--host`（默认 `127.0.0.1`）与 `--trusted-proxy`（默认 `127.0.0.1`，支持 IP／CIDR 列表） |
+| 健康探针 | `/healthz`（存活，不访问数据库，始终 200）；`/readyz`（就绪，`SELECT 1`，数据库异常返回 503）；匿名、无副作用、`Cache-Control: no-store` |
 | 并发一致性（待发布） | MySQL 1213 整事务有限重试、锁等待 1205 返回 503 + `Retry-After`、`DatabaseBusyMiddleware`、Kafka 回执幂等 |
-| 反向代理（待发布） | Nginx 8444 → 双 loopback Waitress 8001/8002（`deploy/linux/prod/` 预检、部署、回滚脚本）；生产当前为单 Waitress 8444 |
+| 反向代理（待发布） | Nginx 8444 → 双 loopback Waitress 8001/8002（`deploy/linux/prod/` 预检、部署、回滚脚本）；应用侧 CIDR 可信代理中间件已实现并本地冒烟通过；生产当前仍为单 Waitress 8444，P5 未执行 |
 | 容器化（规划） | K8s（k3s）设计文档完成，未实施：Deployment web×2 + consumer×1、Service、Ingress、migrate Job、PDB、NetworkPolicy、`/healthz` `/readyz` 探针 |
 
 配置档位于 `platform_config/`：`settings.py`（基础）、`settings_demo.py`（隔离演示）、`settings_mysql.py`（MySQL）、`settings_campus_mysql.py`（Windows 校园网栈）、`settings_linux_mysql.py`（Linux 生产，强校验密钥／公开地址／Kafka 命名空间）、`settings_production.py`（生产，拒绝演示数据初始化）。
@@ -164,7 +166,14 @@ $env:TEACHING_DEMO_STATE = "E:\path\to\isolated-demo-state"
 .\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 ```
 
-- 全量回归在文件型 SQLite + 离线守卫下运行；最近一次完整记录为 2026-12-22 G3 的 1125 项（1106 通过、19 项 MySQL 行锁专项跳过、0 失败／错误），真实 MySQL 定向 89/89。
+- 全量回归在文件型 SQLite + 离线守卫下运行；最近一次完整记录为 2026-12-22 G3 的 1125 项（1106 通过、19 项 MySQL 行锁专项跳过、0 失败／错误），真实 MySQL 定向 89/89；2026-12-23 加入反代适配后相关回归 76 项通过。
+- 反代本地冒烟（不触碰生产）：
+
+```powershell
+.\.venv\Scripts\python.exe tools\local_nginx_proxy_smoke.py --nginx <nginx.exe 路径>
+```
+
+  脚本使用隔离 SQLite 演示库启动两个 Waitress 后端与真实 Nginx（配置镜像 `deploy/linux/prod/nginx-campus.conf`），验证 `/healthz`、`/readyz`、`/login/`、轮询、单后端故障转移与恢复，以及真实 `serve_linux` CLI 在数据库不可达时 `/healthz` 200、`/readyz` 503。
 - 设置 `K0_FINAL_FIXTURE_REPO` 指向包含黄金账例提交的仓库可执行全部 K0 用例。
 - 验收规范见 [Test-Acceptance.md](wiki/Test-Acceptance.md)；历史验收数据见 [docs/README.md](docs/README.md)。
 

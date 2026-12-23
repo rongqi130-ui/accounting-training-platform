@@ -66,6 +66,29 @@ deployment (the deploy script records `NGINX_WAS_ACTIVE` in its snapshot
 is a separate step in the P4 plan; this script restores service topology only
 and never touches the legacy 8443/8000 processes.
 
+## Backend options and health probes (2026-12-23)
+
+`platform_config.serve_linux` keeps the existing defaults used by
+`accounting-web@.service` and adds two backward-compatible options:
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--host` | `127.0.0.1` | Bind address. Use `0.0.0.0` only inside a container; the host topology stays on loopback. |
+| `--trusted-proxy` | `127.0.0.1` | Comma-separated proxy IPs or CIDR networks whose `X-Forwarded-Proto` header is trusted (for example `127.0.0.1,10.42.0.0/16`). Other proxy headers and all proxy headers from untrusted peers are stripped. |
+
+Health endpoints (unauthenticated, no business data, no session):
+
+| Path | Behaviour |
+| --- | --- |
+| `/healthz` | Liveness: always `200 ok` while the worker can serve HTTP; never touches the database. |
+| `/readyz` | Readiness: runs `SELECT 1`; `200 ready` when the database answers, `503 unavailable` otherwise. |
+
+For local verification without touching production, run
+`python tools/local_nginx_proxy_smoke.py --nginx <path-to-nginx>`; it starts two
+Waitress backends, a real Nginx instance mirroring `nginx-campus.conf`, and the
+real `serve_linux` CLI against an unreachable MySQL port, then checks
+round-robin, failover, recovery and the health endpoints.
+
 ## Safety notes
 
 - `nginx-campus.conf` hardcodes `192.168.25.252`; the deploy script refuses to

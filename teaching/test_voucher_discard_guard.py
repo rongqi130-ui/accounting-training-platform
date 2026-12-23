@@ -98,7 +98,14 @@ class DiscardedRequestGuardTests(TestCase):
         self.discard(key, number="R1-PRIVATE", memo="机密摘要内容")
         names = {field.name for field in DiscardedVoucherRequest._meta.get_fields()}
         self.assertEqual(names, {"id", "book", "request_key", "creation_fingerprint", "discarded_at"})
-        row = json.dumps(DiscardedVoucherRequest.objects.values().get(book=self.book), default=str)
+        # Exclude the discarded_at timestamp: its microsecond digits can contain
+        # substrings such as "8.5" by chance and are not accounting data.
+        row = json.dumps(
+            DiscardedVoucherRequest.objects.values(
+                "book_id", "request_key", "creation_fingerprint"
+            ).get(book=self.book),
+            default=str,
+        )
         for leaked in ("R1-PRIVATE", "机密摘要内容", "1002", "8.5"):
             self.assertNotIn(leaked, row)
 

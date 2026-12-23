@@ -7,7 +7,8 @@ set -euo pipefail
 
 OLD_UNIT="accounting-campus.service"
 NGINX_CONF="/etc/nginx/conf.d/accounting-v030.conf"
-PUBLIC_IP="${PUBLIC_IP:-192.168.25.252}"
+# Local probe target only; the public origin is read from ACCOUNTING_PUBLIC_ORIGIN.
+PROBE_HOST="${PROBE_HOST:-127.0.0.1}"
 STOP_NGINX=0
 RESTORE_CONFIG=""
 APPLY=0
@@ -40,7 +41,7 @@ if [ "$APPLY" -ne 1 ]; then
 DRY RUN ONLY (no changes):
   1. systemctl --user disable --now accounting-web@8001.service accounting-web@8002.service
   2. Backup $NGINX_CONF; restore ${RESTORE_CONFIG:-<no previous drop-in>} or remove the new drop-in; sudo nginx -t; reload nginx (or stop it with --stop-nginx).
-  3. systemctl --user enable --now $OLD_UNIT; verify http://$PUBLIC_IP:8444/login/ returns 200.
+  3. systemctl --user enable --now $OLD_UNIT; verify http://$PROBE_HOST:8444/login/ returns 200.
   4. Leave legacy 8443/8000 processes untouched.
 EOF
     exit 0
@@ -99,11 +100,11 @@ systemctl --user enable --now "$OLD_UNIT"
 echo "[4/4] Verifying campus HTTP entry"
 deadline=$(( $(date +%s) + 60 ))
 while [ "$(date +%s)" -lt "$deadline" ]; do
-    code=$(curl -sS -m 3 -o /dev/null -w '%{http_code}' "http://$PUBLIC_IP:8444/login/" 2>/dev/null || true)
+    code=$(curl -sS -m 3 -o /dev/null -w '%{http_code}' "http://$PROBE_HOST:8444/login/" 2>/dev/null || true)
     [ "$code" = "200" ] && break
     sleep 1
 done
-code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' "http://$PUBLIC_IP:8444/login/")
+code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' "http://$PROBE_HOST:8444/login/")
 [ "$code" = "200" ]
 systemctl --user is-active --quiet "$OLD_UNIT"
 ss -ltnp | grep -E ':(8444|8001|8002)\b' || true

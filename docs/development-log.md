@@ -447,3 +447,10 @@
 - 新增 `teaching/test_reverse_proxy.py` 16 项单测（CIDR 解析、可信／不可信代理头、畸形头 400、参数校验、探针状态与 405），相关回归 76 项通过；全量 1141 项中发现并修复 `test_voucher_discard_guard` 时间戳微秒含 `"8.5"` 的偶发假阳性（与本次改动无关），修复后相关用例通过。
 - 新增 `tools/local_nginx_proxy_smoke.py` 本地冒烟：真实 Nginx 1.26.2（配置镜像 `deploy/linux/prod/nginx-campus.conf`，含 `proxy_next_upstream error timeout` 且不含 `non_idempotent`）+ 两个 Waitress 后端，验证 `/healthz`、`/readyz`、`/login/` 200，8 次请求轮询覆盖 18001／18002，停掉 18002 后仍 200 且由 18001 承接，重启后回到轮询；真实 `serve_linux` CLI 指向不可达 MySQL 时 `/healthz` 200、`/readyz` 503。10 项检查全部通过。
 - 生产服务器（192.168.25.252）从当前网络 SSH 超时、不可达，阶段一 P5 正式切换未执行；生产仍为单 Waitress 8444，`v0.3.0` 标签未动。设计文档 D1 纳入 `docs/DEPLOY-K8S-D1-design.md`，部署说明 `deploy/linux/prod/README.md` 补充后端选项与探针说明；改动推送 GitHub `main`。
+
+## 2026-12-23 · 网络入口解绑与可选 IP 访问限制
+
+- 需求：GitHub 上的项目不再限制校园网 IP，但保留按 IP 限制访问的功能。
+- 入口解绑：去除活跃部署配置中所有硬编码的 `192.168.25.252`——`deploy/linux/prod/nginx-campus.conf` 改为 `listen 8444;`／`server_name _;`（全接口），`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`；`preflight.sh`／`deploy-nginx-dual-waitress.sh`／`rollback-to-single-waitress.sh` 去掉 `PUBLIC_IP` 默认校园 IP，公开入口统一由 `ACCOUNTING_PUBLIC_ORIGIN` 提供，`PROBE_HOST`（默认 `127.0.0.1`）仅作本地探针；部署脚本校验改为要求未绑定 `listen 8444;` 与规范 `http(s)://<host>:8444` origin；`deploy/ubuntu/campus-http.sh` 的监听与 ALLOWED_HOSTS／CSRF_TRUSTED_ORIGINS 改由 `ACCOUNTING_PUBLIC_HOST` 派生。
+- 可选 IP 限制：新增 `platform_config/ip_access.py`（Django 中间件）并接入 `settings.py` 的 `MIDDLEWARE`；读取 `ACCOUNTING_ALLOWED_CLIENT_IPS`、`ACCOUNTING_DENIED_CLIENT_IPS`、`ACCOUNTING_TRUSTED_CLIENT_PROXIES`（默认 `127.0.0.1,::1`），支持 IP／CIDR、IPv4-mapped IPv6 归一化；默认全空即不限制，命中拒绝返回 403 `Forbidden`、`Cache-Control: no-store`；仅从可信代理读取 `X-Forwarded-For`（从右向左跳过可信跳）；`/healthz` `/readyz` 始终豁免。`serve_linux` 可信代理头增列 `x-forwarded-for`，使反代后能取到真实客户端 IP。
+- 验证：`teaching/test_ip_access.py` 18 项 + `test_reverse_proxy.py` 16 项定向 34 项通过；全量 1159 项通过（26 跳过）；4 个部署脚本 `bash -n` 通过；`tools/local_nginx_proxy_smoke.py` 扩至 12/12（新增 IP 白名单 403 与 `/healthz` 豁免端到端检查）。文档说明同步更新 README、HISTORY、CHANGELOG、`deploy/linux/prod/README.md`。

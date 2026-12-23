@@ -1,5 +1,13 @@
 # 版本变更
 
+## 2026-12-23 · 网络入口解绑与可选 IP 访问限制（候选增量）
+
+- 去除部署配置对校园网 IP 的硬编码绑定：`deploy/linux/prod/nginx-campus.conf` 改为全接口 `listen 8444;`／`server_name _;`，公开入口仅由 `ACCOUNTING_PUBLIC_ORIGIN` 决定；`preflight.sh`、`deploy-nginx-dual-waitress.sh`、`rollback-to-single-waitress.sh` 移除 `PUBLIC_IP` 默认值，改为从 `ACCOUNTING_PUBLIC_ORIGIN` 读取并仅用 `PROBE_HOST`（默认 `127.0.0.1`）做本地探针；`deploy/ubuntu/campus-http.sh` 的监听地址与 `ALLOWED_HOSTS` 改由 `ACCOUNTING_PUBLIC_HOST` 提供。项目不再绑定校园网 IP。
+- 保留按 IP 限制访问的能力并改为可配置：`platform_config/ip_access.py` 新增 Django 中间件，读取 `ACCOUNTING_ALLOWED_CLIENT_IPS`（白名单）、`ACCOUNTING_DENIED_CLIENT_IPS`（黑名单）、`ACCOUNTING_TRUSTED_CLIENT_PROXIES`（可信代理，默认 `127.0.0.1,::1`），支持 IP／CIDR；默认三者皆空时不作任何限制。仅信任可信代理的 `X-Forwarded-For`，`/healthz` `/readyz` 始终豁免。
+- `platform_config/serve_linux.py` 的可信代理中间件同时信任 `X-Forwarded-For`，`nginx-campus.conf` 转发 `$proxy_add_x_forwarded_for`，使反代后应用层可按真实客户端 IP 限制；Nginx 层同时提供注释式 `allow`/`deny` 模板。
+- 新增 `teaching/test_ip_access.py` 18 项单测；全量回归 1159 项通过（26 跳过）；`tools/local_nginx_proxy_smoke.py` 扩至 12/12（含启用 IP 白名单时未列入客户端 403、探针仍可访问）；相关部署脚本 `bash -n` 通过。
+- 说明：生产服务器当前网络不可达，P5 正式切换仍未执行；本次仅应用与部署模板改动及本地验证。
+
 ## 2026-12-23 · 反代应用适配（候选增量）
 
 - `platform_config.serve_linux` 新增 `--host`（默认 `127.0.0.1`）与 `--trusted-proxy`（默认 `127.0.0.1`，支持逗号分隔 IP／CIDR 列表）；`platform_config/proxy_trust.py` 按 CIDR 匹配可信代理并保留原有 `X-Forwarded-Proto` 语义，默认行为与主机 P5 脚本完全兼容。

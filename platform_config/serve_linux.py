@@ -27,7 +27,8 @@ def parse_args(argv=None):
         "--trusted-proxy", default="127.0.0.1",
         help=(
             "Comma-separated proxy IP addresses or CIDR networks whose "
-            "X-Forwarded-Proto header is trusted (default: 127.0.0.1)."
+            "X-Forwarded-Proto and X-Forwarded-For headers are trusted "
+            "(default: 127.0.0.1)."
         ),
     )
     args = parser.parse_args(argv)
@@ -59,7 +60,8 @@ def main(argv=None):
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     gate = DrainGate(get_wsgi_application())
     application = trusted_proxy_middleware(
-        gate, args.trusted_networks, trusted_proxy_headers=("x-forwarded-proto",),
+        gate, args.trusted_networks,
+        trusted_proxy_headers=("x-forwarded-proto", "x-forwarded-for"),
     )
     server = create_server(
         application, listen=format_listen(args.host, args.port), threads=args.threads,

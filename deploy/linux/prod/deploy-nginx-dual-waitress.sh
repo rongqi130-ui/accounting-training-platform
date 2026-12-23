@@ -8,7 +8,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="${APP_DIR:-$HOME/accounting-v030}"
 ENV_FILE="${ENV_FILE:-$HOME/accounting-runtime/accounting.env}"
-PUBLIC_IP="${PUBLIC_IP:-192.168.25.252}"
+# Local probe target only. The public host/origin is taken from
+# ACCOUNTING_PUBLIC_ORIGIN in ENV_FILE; no campus IP is hardcoded.
+PROBE_HOST="${PROBE_HOST:-127.0.0.1}"
 NGINX_CONF="${NGINX_CONF:-/etc/nginx/conf.d/accounting-v030.conf}"
 USER_UNIT_DIR="${USER_UNIT_DIR:-$HOME/.config/systemd/user}"
 OLD_UNIT=""
@@ -21,7 +23,8 @@ Usage: deploy-nginx-dual-waitress.sh --apply --old-unit UNIT --backup-dir DIR
   --apply               Actually change the service topology (default is dry-run plan only).
   --old-unit UNIT       Existing user unit currently owning 8444 (e.g. accounting-campus.service).
   --backup-dir DIR      P4 backup directory containing the marker file BACKUP-VERIFIED.
-Environment overrides: APP_DIR, ENV_FILE, PUBLIC_IP, NGINX_CONF, USER_UNIT_DIR
+Environment overrides: APP_DIR, ENV_FILE, PROBE_HOST, NGINX_CONF, USER_UNIT_DIR
+The public host/origin is read from ACCOUNTING_PUBLIC_ORIGIN in ENV_FILE.
 EOF
 }
 while [ $# -gt 0 ]; do
@@ -41,7 +44,7 @@ DRY RUN ONLY (no changes):
   2. Install $USER_UNIT_DIR/accounting-web@.service and start accounting-web@8001 + @8002.
   3. Check http://127.0.0.1:8001/login/ and :8002/login/ return 200.
   4. Disable and stop ${OLD_UNIT:-<--old-unit>} (only the 8444 owner).
-  5. Install $NGINX_CONF and reload/start nginx; verify http://$PUBLIC_IP:8444/login/ 200.
+  5. Install $NGINX_CONF and reload/start nginx; verify http://$PROBE_HOST:8444/login/ 200.
   6. On any failure call rollback-to-single-waitress.sh automatically.
 EOF
     exit 0
@@ -59,8 +62,8 @@ if [ ! -f "$SCRIPT_DIR/accounting-web@.service" ] || [ ! -f "$SCRIPT_DIR/nginx-c
     echo "REFUSE: deployment templates missing next to this script." >&2
     exit 4
 fi
-if ! grep -q "listen ${PUBLIC_IP}:8444;" "$SCRIPT_DIR/nginx-campus.conf"; then
-    echo "REFUSE: nginx-campus.conf does not listen on ${PUBLIC_IP}:8444; edit the template first." >&2
+if ! grep -Eq '^[[:space:]]*listen 8444;[[:space:]]*$' "$SCRIPT_DIR/nginx-campus.conf"; then
+    echo "REFUSE: nginx-campus.conf must have an unbound 'listen 8444;' (all interfaces); edit the template first." >&2
     exit 4
 fi
 if ! command -v nginx >/dev/null 2>&1; then
@@ -92,8 +95,9 @@ if ! [[ "$OLD_PID" =~ ^[1-9][0-9]*$ ]] ||
     exit 7
 fi
 origin=$(awk -F= '$1=="ACCOUNTING_PUBLIC_ORIGIN"{print substr($0, index($0,"=")+1)}' "$ENV_FILE")
-if [ "$origin" != "http://$PUBLIC_IP:8444" ]; then
-    echo "REFUSE: ACCOUNTING_PUBLIC_ORIGIN ($origin) != http://$PUBLIC_IP:8444." >&2
+# Any explicit http(s) origin on port 8444 is acceptable; no campus IP is fixed.
+if ! [[ "$origin" =~ ^https?://[^/*]+:8444$ ]]; then
+    echo "REFUSE: ACCOUNTING_PUBLIC_ORIGIN ($origin) must be http(s)://<host>:8444 without a wildcard or trailing slash." >&2
     exit 8
 fi
 # Use the same explicit Linux/MySQL profile as the user service, even when
@@ -187,7 +191,7 @@ echo "[3/5] Installing Nginx campus configuration"
 sudo install -m 0644 "$SCRIPT_DIR/nginx-campus.conf" "$NGINX_CONF"
 sudo nginx -t
 
-echo "[4/5] Enabling/reloading Nginx on 192.168.25.252:8444"
+echo "[4/5] Enabling/reloading Nginx on port 8444 (origin $origin)"
 if [ "$NGINX_WAS_ACTIVE" -eq 1 ]; then
     sudo systemctl reload nginx
 else
@@ -195,11 +199,11 @@ else
 fi
 deadline=$(( $(date +%s) + 30 ))
 while [ "$(date +%s)" -lt "$deadline" ]; do
-    code=$(curl -sS -m 3 -o /dev/null -w '%{http_code}' "http://$PUBLIC_IP:8444/login/" 2>/dev/null || true)
+    code=$(curl -sS -m 3 -o /dev/null -w '%{http_code}' "http://$PROBE_HOST:8444/login/" 2>/dev/null || true)
     [ "$code" = "200" ] && break
     sleep 1
 done
-code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' "http://$PUBLIC_IP:8444/login/")
+code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' "http://$PROBE_HOST:8444/login/")
 [ "$code" = "200" ]
 ss -ltnp | grep -E ':(8444|8001|8002)\b' || true
 

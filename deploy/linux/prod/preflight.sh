@@ -5,7 +5,8 @@ set -u
 
 APP_DIR="${APP_DIR:-$HOME/accounting-v030}"
 ENV_FILE="${ENV_FILE:-$HOME/accounting-runtime/accounting.env}"
-PUBLIC_IP="${PUBLIC_IP:-192.168.25.252}"
+# The public host/origin is read from ACCOUNTING_PUBLIC_ORIGIN in ENV_FILE;
+# no campus IP is hardcoded. Probes target the loopback Nginx listener.
 MYSQL_CNF="${MYSQL_CNF:-$HOME/accounting-runtime/mysql-admin.cnf}"
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -69,7 +70,7 @@ section "ENV KEYS (values redacted)"
 if [ -r "$ENV_FILE" ]; then
     awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/{print $1}' "$ENV_FILE" | sort
     origin=$(awk -F= '$1=="ACCOUNTING_PUBLIC_ORIGIN"{print substr($0, index($0,"=")+1)}' "$ENV_FILE")
-    printf 'ACCOUNTING_PUBLIC_ORIGIN_EXPECTED=http://%s:8444 actual=%s\n' "$PUBLIC_IP" "$origin"
+    printf 'ACCOUNTING_PUBLIC_ORIGIN=%s\n' "$origin"
     settings=$(awk -F= '$1=="DJANGO_SETTINGS_MODULE"{print substr($0, index($0,"=")+1)}' "$ENV_FILE")
     printf 'DJANGO_SETTINGS_MODULE=%s\n' "$settings"
     db=$(awk -F= '$1=="ACCOUNTING_MYSQL_DATABASE"{print substr($0, index($0,"=")+1)}' "$ENV_FILE")
@@ -120,7 +121,7 @@ fi
 section "CURRENT HTTP ENTRY (read-only GET)"
 if command -v curl >/dev/null 2>&1; then
     run curl -sS -m 8 -o /dev/null -w 'login_status=%{http_code} time=%{time_total}\n' \
-        "http://$PUBLIC_IP:8444/login/"
+        "http://127.0.0.1:8444/login/"
 fi
 
 section "RESOURCES"

@@ -1,14 +1,19 @@
-# Campus production deployment (Nginx 8444 -> dual loopback Waitress)
+# Production deployment (Nginx 8444 -> dual loopback Waitress)
 
 Prepared in DATA-08-R2-NGINX-PROD. **Nothing in this directory has been applied to
-the campus server.** These files are templates and gated scripts for the approved
+the production server.** These files are templates and gated scripts for the approved
 maintenance window (P5). Do not run `--apply` without explicit approval.
+
+No campus IP is hardcoded. Nginx listens on `8444` on all interfaces and the
+public host/origin is supplied solely by `ACCOUNTING_PUBLIC_ORIGIN` in
+`accounting.env`, so the same templates work for a campus address, a domain name
+or any other reachable host.
 
 ## Target topology
 
 | Component | Listen address | Notes |
 | --- | --- | --- |
-| Nginx | `192.168.25.252:8444` | Public campus HTTP entry (no HTTPS forced) |
+| Nginx | `*:8444` | Public HTTP entry (no HTTPS forced); host comes from `ACCOUNTING_PUBLIC_ORIGIN` |
 | `accounting-web@8001.service` | `127.0.0.1:8001` | Waitress, 4 threads, `serve_linux` |
 | `accounting-web@8002.service` | `127.0.0.1:8002` | Waitress, 4 threads, `serve_linux` |
 | MySQL | `127.0.0.1:13326` | Existing shared instance |
@@ -16,8 +21,10 @@ maintenance window (P5). Do not run `--apply` without explicit approval.
 | Legacy 8443 / 8000 | untouched | Not owned by this deployment |
 
 Both Waitress instances share the same MySQL database, Kafka topics and the
-database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
-`http://192.168.25.252:8444`.
+database-backed Django session table. Set `ACCOUNTING_PUBLIC_ORIGIN` to the exact
+`http(s)://<host>:8444` browser entry (for example
+`http://192.168.25.252:8444` on campus or `https://training.example.edu:8444`
+behind a TLS terminator), without a trailing slash.
 
 ## Files
 
@@ -37,7 +44,7 @@ database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
      2026-12-22 13:05 UTC live check identified `accounting-web.service`,
      while `accounting-campus.service` owns the legacy 8443 listener);
    - nginx is installed (or is to be installed in the same approved window);
-   - `ACCOUNTING_PUBLIC_ORIGIN` is `http://192.168.25.252:8444`;
+   - `ACCOUNTING_PUBLIC_ORIGIN` is set to the intended `http(s)://<host>:8444` entry;
    - the app tree matches the hashes in the P4 source snapshot;
    - legacy 8443/8000 processes are left alone.
 2. Complete the P4 backup (`docs/DATA-08-R1-backup-plan.md` plus the P4 checklist
@@ -47,7 +54,7 @@ database-backed Django session table. `ACCOUNTING_PUBLIC_ORIGIN` must stay
    The script snapshots units/env hash/nginx config, starts 8001+8002, stops only
    the 8444 owner after checking its MainPID owns 8444 and neither protected legacy
    listener (8443/8000), installs the drop-in, reloads/starts nginx, verifies
-   `http://192.168.25.252:8444/login/` returns 200, and calls the rollback script
+   `http://$PROBE_HOST:8444/login/` (default `127.0.0.1`) returns 200, and calls the rollback script
    automatically on any failure.
 4. Run P6 campus acceptance.
 
@@ -89,10 +96,31 @@ Waitress backends, a real Nginx instance mirroring `nginx-campus.conf`, and the
 real `serve_linux` CLI against an unreachable MySQL port, then checks
 round-robin, failover, recovery and the health endpoints.
 
+## Optional client-IP access restriction (2026-12-23)
+
+Access control by client IP is **off by default** and fully configurable, so the
+deployment is no longer locked to a campus network. Enable it with either layer
+(or both) when you need to limit who can reach the platform:
+
+| Layer | Setting | Effect |
+| --- | --- | --- |
+| Nginx (edge) | `allow` / `deny` directives in `nginx-campus.conf` | Rejects before the request reaches Waitress; keep a loopback `allow 127.0.0.1;` so probes pass. |
+| Django (app) | `ACCOUNTING_ALLOWED_CLIENT_IPS` in `accounting.env` | Comma-separated client IPs / CIDRs; non-empty means allow-list only (`403` otherwise). |
+| Django (app) | `ACCOUNTING_DENIED_CLIENT_IPS` in `accounting.env` | Comma-separated client IPs / CIDRs to reject with `403`. |
+| Django (app) | `ACCOUNTING_TRUSTED_CLIENT_PROXIES` in `accounting.env` | Proxy IPs / CIDRs whose `X-Forwarded-For` is trusted (default `127.0.0.1,::1`); must cover Nginx when restricting by real client IP. |
+
+`platform_config/ip_access.py` implements the application-level middleware.
+`/healthz` and `/readyz` are always exempt so orchestration probes keep working.
+When Nginx is the trusted proxy, `nginx-campus.conf` forwards
+`X-Forwarded-For $proxy_add_x_forwarded_for` and `serve_linux --trusted-proxy`
+decides which proxy hop may set the client address; untrusted peers cannot spoof
+it. Leave all three variables empty for unrestricted access.
+
 ## Safety notes
 
-- `nginx-campus.conf` hardcodes `192.168.25.252`; the deploy script refuses to
-  run if `PUBLIC_IP` does not match the `listen` line.
+- `nginx-campus.conf` listens on `8444` on all interfaces (`server_name _;`); the
+  deploy script refuses to run unless that unbound `listen 8444;` line is present
+  and `ACCOUNTING_PUBLIC_ORIGIN` is an explicit `http(s)://<host>:8444` origin.
 - `proxy_next_upstream error timeout;` deliberately omits `non_idempotent`, so
   Nginx never replays a POST/PATCH/DELETE that may already have reached a backend
   (validated in R2 scenario S12).

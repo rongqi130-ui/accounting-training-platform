@@ -20,7 +20,7 @@ class TrustedProxyParsingTests(SimpleTestCase):
         self.assertTrue(is_trusted_proxy("10.42.255.7", networks))
         self.assertTrue(is_trusted_proxy("::1", networks))
         self.assertFalse(is_trusted_proxy("10.43.0.1", networks))
-        self.assertFalse(is_trusted_proxy("192.168.25.252", networks))
+        self.assertFalse(is_trusted_proxy("203.0.113.5", networks))
         self.assertFalse(is_trusted_proxy("not-an-ip", networks))
         self.assertFalse(is_trusted_proxy("", networks))
 

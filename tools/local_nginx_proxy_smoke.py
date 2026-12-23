@@ -85,7 +85,7 @@ http {
             proxy_read_timeout 65s;
             proxy_set_header Host $http_host;
             proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_set_header X-Forwarded-For "";
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header Connection "";
             add_header X-Upstream $upstream_addr always;
         }
@@ -143,12 +143,13 @@ def main():
     parser.add_argument("--backend2", type=int, default=18002)
     parser.add_argument("--front", type=int, default=18444)
     parser.add_argument("--linux-cli-port", type=int, default=18003)
+    parser.add_argument("--ip-acl-port", type=int, default=18004)
     args = parser.parse_args()
 
     nginx = Path(args.nginx).resolve()
     if not nginx.exists():
         raise SystemExit(f"nginx binary not found: {nginx}")
-    for port in (args.backend1, args.backend2, args.front, args.linux_cli_port):
+    for port in (args.backend1, args.backend2, args.front, args.linux_cli_port, args.ip_acl_port):
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
                 raise SystemExit(f"port {port} is already in use")
@@ -282,6 +283,30 @@ def main():
         status, body, _ = request(base + "/readyz")
         check("serve_linux /readyz 503 with database down",
               status == 503 and body.strip() == b"unavailable", f"status={status}")
+
+        # Optional client-IP access restriction: with an allow-list that excludes
+        # loopback, ordinary pages are 403 while health probes stay reachable.
+        acl_env = dict(
+            cli_env,
+            ACCOUNTING_PUBLIC_ORIGIN=f"http://127.0.0.1:{args.ip_acl_port}",
+            ACCOUNTING_ALLOWED_CLIENT_IPS="203.0.113.5",
+        )
+        acl_log = open(work / "serve_linux_acl.log", "w", encoding="utf-8")
+        acl_proc = subprocess.Popen(
+            [sys.executable, "-m", "platform_config.serve_linux",
+             "--port", str(args.ip_acl_port), "--threads", "2"],
+            cwd=ROOT, env=acl_env, stdout=acl_log, stderr=subprocess.STDOUT,
+        )
+        processes.append(acl_proc)
+        if not wait_for_port(args.ip_acl_port):
+            raise RuntimeError("serve_linux IP-ACL instance did not start: " +
+                               (work / "serve_linux_acl.log").read_text(errors="replace"))
+        acl_base = f"http://127.0.0.1:{args.ip_acl_port}"
+        status, body, _ = request(acl_base + "/healthz")
+        check("IP allow-list still exposes /healthz", status == 200 and body.strip() == b"ok")
+        status, body, _ = request(acl_base + "/login/")
+        check("IP allow-list returns 403 for unlisted client",
+              status == 403 and body.strip() == b"Forbidden", f"status={status}")
     finally:
         if nginx.exists() and (nginx_prefix / "logs" / "nginx.pid").exists():
             subprocess.run(

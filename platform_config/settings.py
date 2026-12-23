@@ -21,6 +21,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "platform_config.ip_access.ip_access_middleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -58,3 +59,10 @@ LOGOUT_REDIRECT_URL = "login"
 DRAFT_KAFKA_ENABLED = os.environ.get("ACCOUNTING_DRAFT_KAFKA") == "1"
 DRAFT_KAFKA_SERVERS = os.environ.get("ACCOUNTING_KAFKA_SERVERS", "127.0.0.1:9092")
 DRAFT_KAFKA_NAMESPACE = os.environ.get("ACCOUNTING_KAFKA_NAMESPACE", "")
+
+# Optional client-IP access control (disabled unless explicitly configured).
+# Comma-separated IP addresses or CIDR networks; empty means no restriction.
+# ACCOUNTING_TRUSTED_CLIENT_PROXIES lists proxies whose X-Forwarded-For is trusted.
+IP_ALLOWED_CLIENTS = os.environ.get("ACCOUNTING_ALLOWED_CLIENT_IPS", "")
+IP_DENIED_CLIENTS = os.environ.get("ACCOUNTING_DENIED_CLIENT_IPS", "")
+IP_TRUSTED_PROXIES = os.environ.get("ACCOUNTING_TRUSTED_CLIENT_PROXIES", "127.0.0.1,::1")

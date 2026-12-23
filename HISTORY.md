@@ -121,3 +121,10 @@
 - GitHub 私有仓库 `accounting-training-platform` 建立：推送完整源码与提交历史，新增分层次 README、文档索引、本时间线与 Wiki 快照。
 - 反代应用适配（设计 A1／A2）实施：`serve_linux` 支持 `--host`／`--trusted-proxy`（IP／CIDR 列表），新增 `/healthz` `/readyz` 探针；`teaching/test_reverse_proxy.py` 16 项通过，相关回归 76 项通过；`tools/local_nginx_proxy_smoke.py` 使用真实 Nginx 1.26.2 + 双 Waitress 验证轮询、故障转移、恢复与数据库不可达探针，10/10 通过；修复时间戳微秒导致的 `test_voucher_discard_guard` 偶发假阳性。生产服务器网络不可达，P5 正式切换未执行。
 - 网络入口解绑与可选 IP 访问限制：去除 `deploy/linux/prod/` 与 `deploy/ubuntu/campus-http.sh` 中对校园网 IP 的硬编码监听，Nginx 改为全接口 `listen 8444`、`server_name _`，公开入口由 `ACCOUNTING_PUBLIC_ORIGIN` 决定；`serve_linux` 可信代理同时信任 `X-Forwarded-For` 以传递真实客户端 IP。新增 `platform_config/ip_access.py`，通过 `ACCOUNTING_ALLOWED_CLIENT_IPS`／`ACCOUNTING_DENIED_CLIENT_IPS`／`ACCOUNTING_TRUSTED_CLIENT_PROXIES` 提供可选的按 IP 白名单／黑名单限制（默认不启用），`/healthz` `/readyz` 豁免；新增 `teaching/test_ip_access.py` 18 项，全量回归 1159 项通过（26 跳过），本地冒烟扩至 12/12（含未列入客户端 403 与探针豁免）。
+
+### 2026-12-23 · 全站统一深色侧栏蓝白现代风 UI（仅 GitHub 镜像）
+
+- 按「现代风同步到 GitHub，gogs 保持原样」实施：仅本仓库改为深色侧栏 `#13161c` + 主蓝 `#0d368b` + 蓝白卡片工作台，保留 5110c52 以来的全部业务功能，只做样式层替换。
+- 根模板 `teaching/base.html` 移除 `classic.css`／`.campus` 蓝天顶栏；`dashboard.html` 改为继承根模板的 `.wb-rail` + `.wb-toolbar` 现代风工作台；`registration/login.html` 改为 `.login-shell` 现代风分栏登录页（保留身份单选、计算器入口与院校名）；403／404／500 移除蓝天覆盖。
+- 蓝天覆盖资源去蓝天化：`hd-training.css`／`hd-training.html`／`hd-roles.css`／`hd-practice.css`、`resources/index.css`、`dashboard.css` 子视图兼容层；`accounting_ui` 内层样式块改名 `accounting_extra_css` 避免冲突。
+- 更新蓝天横幅相关 UI 断言；全量 1159 项通过（26 跳过），隔离演示库真实渲染 + Chrome 截图逐页核验通过。Gogs `release/v0.3.0-final` @ `2210598` 未改动。

@@ -1,53 +1,53 @@
-@media screen {
-body.practice-center{
-  --sp-radius:0;--sp-divider:#aac6dc;--sp-blue:#12558f;--sp-muted:#435e74;
-  --sp-subtle:#edf7ff;--sp-ink:#183951;--sp-canvas:#fff
-}
-.practice-center .sp-grading{--spg-divider:#bad1e2;--spg-strong-line:#769ebd;--spg-radius:0;--spg-subtle:#eff8ff}
-.practice-center #main .sp-toolbar{background:white;border-bottom:3px solid #347cb8;padding:9px 0;margin:0 16px}
-.practice-center #main .sp-toolbar h1{font-size:17px;line-height:24px}
-.practice-center .sp-heading{gap:1px}
-.practice-center .sp-heading-meta{margin:0}
-.practice-center #main .sp-section,.practice-center #main .sp-filter,.practice-center #main .sp-summary{
-  margin:12px 16px;padding:0;border:1px solid #a4c4db;background:white;border-radius:0;box-shadow:none
-}
-.practice-center #main .sp-filter,.practice-center #main .sp-summary{padding:9px 12px;background:#eff8ff}
-.practice-center #main .sp-summary strong{font-size:15px;color:#114c7e;font-variant-numeric:tabular-nums}
-.practice-center #main .wb-section-heading{margin:0;padding:7px 10px;background:linear-gradient(white,#deefff);border-bottom:1px solid #a4c4db}
-.practice-center #main .wb-section-heading h2{font-size:15px;margin:0}
-.practice-center #main .sp-section-note{line-height:18px}
-.practice-center #main .wb-table,.practice-center .spg-table{border:0;border-radius:0;margin:0}
-.practice-center #main .sp-table table{min-width:0;width:100%;border-collapse:collapse}
-.practice-center #main .sp-table :is(td,th){border:1px solid #c1d8e7;padding:8px;overflow-wrap:normal}
-.practice-center #main .sp-table .sp-case{min-width:135px}
-.practice-center #main .sp-description{min-width:140px}
-.practice-center #main .sp-table tr:nth-child(even)>*{background:#f4fbff}
-.practice-center #main .sp-table tbody tr:hover>*{background:#e2f5ff}
-.practice-center #main .sp-table .wb-row-action{color:#07518d;text-decoration:underline;white-space:nowrap}
-.practice-center #main .sp-score{background:#ebf6ff;color:#115080;border:1px solid #c1d8e7;white-space:nowrap;border-radius:0}
-.practice-center #main .sp-status--active{background:#e9f8ed;color:#246531;border-radius:0}
-.practice-center .sp-meter-fill{background:linear-gradient(#59afe9,#2069ac)}
-.practice-center .spg-reason{color:#943415;background:#fff3dd;padding:3px}
-.practice-center #main [data-more] td{text-align:center}
-.practice-center #main .sp-report{padding:10px}
-.practice-center #main .sp-empty{padding:16px}
-
-.practice-center #main .sp-table thead th{white-space:nowrap}
-.practice-center #main .sp-table .wb-mono{white-space:nowrap}
-.practice-center #main .sp-table:not(:has([data-practice-list])) table{min-width:430px}
-.practice-center #main .sp-table--entries table{min-width:590px}
-.practice-center #main .sp-table--catalog table{min-width:840px}
-.practice-center #main .sp-table .sp-case-title{white-space:normal}
-@media(max-width:850px){
-  .practice-center #main :is(.sp-section,.sp-filter,.sp-summary,.sp-toolbar){margin:7px}
-  .practice-center #main .sp-table:has([data-practice-list]) :is(table,tbody){display:block;min-width:0;width:100%}
-  .practice-center #main .sp-table:has([data-practice-list]) thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
-  .practice-center #main .sp-table:has([data-practice-list]) tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid #8db4d0}
-  .practice-center #main .sp-table:has([data-practice-list]) :is(td,th){border:none;padding:6px;min-width:0;width:auto;white-space:normal;overflow-wrap:anywhere}
-  .practice-center #main .sp-table:has([data-practice-list]) :is(th,td[colspan],td:has(.sp-description),td:last-child){grid-column:1/-1}
-  .practice-center #main .sp-table:has([data-practice-list]) tbody th{background:#e8f5ff}
-  .practice-center #main .sp-table:has([data-practice-list]) td:last-child{text-align:right}
-  .practice-center #main .sp-table:has([data-practice-list]) time{white-space:normal}
-  .practice-center #main .sp-filter-fields{grid-template-columns:1fr}
-}
+/* 自主实训补充样式（现代风，与 dashboard.css 共用设计令牌） */
+@layer components {
+  .practice-center #main .sp-toolbar {
+    background: var(--wb-paper, #fff); border-bottom: 1px solid var(--wb-divider, #e2e5eb);
+    padding: 8px 16px; margin: 0; min-height: 48px;
+  }
+  .practice-center #main .sp-toolbar h1 { font-size: 14px; line-height: 20px; font-weight: 600; }
+  .practice-center .sp-heading { gap: 8px; }
+  .practice-center .sp-heading-meta { margin: 0; }
+  .practice-center #main :is(.sp-section, .sp-filter, .sp-summary) {
+    margin: 12px 16px; padding: 0; border: 1px solid var(--wb-divider, #e2e5eb);
+    background: var(--wb-paper, #fff); border-radius: var(--wb-radius, 4px); box-shadow: none;
+  }
+  .practice-center #main :is(.sp-filter, .sp-summary) { padding: 10px 12px; background: var(--wb-paper, #fff); }
+  .practice-center #main .sp-summary strong { font-size: 13px; color: var(--wb-blue, #0d368b); font-variant-numeric: tabular-nums; }
+  .practice-center #main .wb-section-heading { margin: 0; padding: 8px 12px; background: var(--wb-subtle, #f1f2f6); border-bottom: 1px solid var(--wb-divider, #e2e5eb); }
+  .practice-center #main .wb-section-heading h2 { font-size: 14px; margin: 0; }
+  .practice-center #main .sp-section-note { line-height: 20px; color: var(--wb-muted, #444652); font-size: 12px; }
+  .practice-center #main :is(.wb-table, .spg-table) { border: 0; border-radius: 0; margin: 0; }
+  .practice-center #main .sp-table table { min-width: 0; width: 100%; border-collapse: collapse; font-size: 12px; line-height: 18px; }
+  .practice-center #main .sp-table :is(td, th) { border: 1px solid var(--wb-divider, #e2e5eb); padding: 8px; overflow-wrap: normal; }
+  .practice-center #main .sp-table thead th { background: var(--wb-subtle, #f1f2f6); color: var(--wb-muted, #444652); font-weight: 500; }
+  .practice-center #main .sp-table .sp-case { min-width: 135px; }
+  .practice-center #main .sp-description { min-width: 140px; }
+  .practice-center #main .sp-table tbody tr:hover > * { background: var(--wb-subtle, #f1f2f6); }
+  .practice-center #main .sp-table .wb-row-action { color: var(--wb-blue, #0d368b); text-decoration: none; white-space: nowrap; }
+  .practice-center #main .sp-table .wb-row-action:hover { text-decoration: underline; }
+  .practice-center #main .sp-score { background: #e6f0fc; color: #234f7d; border: 1px solid var(--wb-divider, #e2e5eb); white-space: nowrap; border-radius: 2px; }
+  .practice-center #main .sp-status--active { background: #dcfce7; color: #14532d; border-radius: 2px; }
+  .practice-center .sp-meter-fill { background: var(--wb-blue, #0d368b); }
+  .practice-center .spg-reason { color: #78350f; background: #fef3c7; padding: 3px 6px; border-radius: 2px; }
+  .practice-center #main [data-more] td { text-align: center; }
+  .practice-center #main .sp-report { padding: 12px; }
+  .practice-center #main .sp-empty { padding: 16px; }
+  .practice-center #main .sp-table thead th { white-space: nowrap; }
+  .practice-center #main .sp-table .wb-mono { white-space: nowrap; }
+  .practice-center #main .sp-table:not(:has([data-practice-list])) table { min-width: 430px; }
+  .practice-center #main .sp-table--entries table { min-width: 590px; }
+  .practice-center #main .sp-table--catalog table { min-width: 840px; }
+  .practice-center #main .sp-table .sp-case-title { white-space: normal; }
+  @media (max-width: 850px) {
+    .practice-center #main :is(.sp-section, .sp-filter, .sp-summary, .sp-toolbar) { margin: 8px; }
+    .practice-center #main .sp-table:has([data-practice-list]) :is(table, tbody) { display: block; min-width: 0; width: 100%; }
+    .practice-center #main .sp-table:has([data-practice-list]) thead { position: absolute; clip-path: inset(100%); height: 1px; width: 1px; overflow: hidden; }
+    .practice-center #main .sp-table:has([data-practice-list]) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--wb-divider, #e2e5eb); }
+    .practice-center #main .sp-table:has([data-practice-list]) :is(td, th) { border: 0; padding: 6px; min-width: 0; width: auto; white-space: normal; overflow-wrap: anywhere; }
+    .practice-center #main .sp-table:has([data-practice-list]) :is(th, td[colspan], td:has(.sp-description), td:last-child) { grid-column: 1 / -1; }
+    .practice-center #main .sp-table:has([data-practice-list]) tbody th { background: var(--wb-subtle, #f1f2f6); }
+    .practice-center #main .sp-table:has([data-practice-list]) td:last-child { text-align: right; }
+    .practice-center #main .sp-table:has([data-practice-list]) time { white-space: normal; }
+    .practice-center #main .sp-filter-fields { grid-template-columns: 1fr; }
+  }
 }

@@ -1,71 +1,107 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{% if admin_desk %}管理员工作台{% else %}{% if classroom %}{{ classroom.name }} · {% endif %}{% if can_create %}教学{% else %}学习{% endif %}工作台{% endif %} · 大数据与会计{% endblock %}</title>
-<style>{% include "teaching/hd-desk.css" %}</style>
-{% block extra_styles %}{% endblock %}
-</head>
-<body>
-{% include "teaching/hd-icons.html" %}
-<div id="frame">
-<header>
-  <svg aria-hidden="true"><use href="#campus" width="100%" height="100%"/></svg>
-  <b>山东外国语职业技术大学</b><span>大数据与会计综合实训教学平台</span>
-</header>
-<nav aria-label="功能菜单">
+{% extends "teaching/base.html" %}
+{% block title %}{% if admin_desk %}管理员工作台{% elif classroom %}{{ classroom.name }} · {% if can_create %}教学{% else %}学习{% endif %}工作台{% elif managing %}教学班管理{% elif can_create %}教学工作台{% else %}学习工作台{% endif %} · 大数据与会计{% endblock %}
+{% block body_class %}teacher-workbench{% endblock %}
+{% block page_styles %}<style>{% include "teaching/dashboard.css" %}</style>{% endblock %}
+
+{% block site_header %}
+<aside class="wb-rail" aria-label="功能导航">
+  <a class="wb-brand" href="{% url 'dashboard' %}">
+    <span class="wb-brand-mark" aria-hidden="true">账</span>
+    <span>大数据与会计综合实训<small>教学平台</small></span>
+  </a>
+  <nav class="wb-main-nav" aria-label="主导航">
   {% if admin_desk %}
-  <a class="navitem" href="{% url 'admin_home' %}"><svg><use href="#house"/></svg>管理员首页</a>
-  <a class="navitem" href="{% url 'admin_stats' %}"><svg><use href="#chart"/></svg>教学统计</a>
-  <a class="navitem" href="{% url 'accounts' 'teacher' %}"><svg><use href="#user"/></svg>教师账号</a>
-  <a class="navitem" href="{% url 'accounts' 'student' %}"><svg><use href="#user"/></svg>学生账号</a>
-  <a class="navitem" href="{% url 'manage_classes' %}"><svg><use href="#books"/></svg>当前教学班</a>
-  <a class="navitem" href="{% url 'manage_classes' %}?tab=history"><svg><use href="#folder"/></svg>历史教学班</a>
-  <a class="navitem" href="{% url 'admin_password' %}"><svg><use href="#pen"/></svg>修改密码</a>
+    <a href="{% url 'admin_home' %}"{% if request.resolver_match.url_name == 'admin_home' %} aria-current="page"{% endif %}>管理员首页</a>
+    <a href="{% url 'admin_stats' %}"{% if request.resolver_match.url_name == 'admin_stats' %} aria-current="page"{% endif %}>教学统计</a>
+    <a href="{% url 'accounts' 'teacher' %}">教师账号</a>
+    <a href="{% url 'accounts' 'student' %}">学生账号</a>
+    <a href="{% url 'manage_classes' %}"{% if request.resolver_match.url_name == 'manage_classes' and not request.GET.tab %} aria-current="page"{% endif %}>当前教学班</a>
+    <a href="{% url 'manage_classes' %}?tab=history">历史教学班</a>
+    <a href="{% url 'admin_password' %}">修改密码</a>
   {% else %}
-  <a class="navitem" href="{% url 'dashboard' %}"><svg><use href="#house"/></svg>首页</a>
-  <a class="navitem" href="{% if can_create or can_manage_resources or user.is_superuser %}{% url 'manage_classes' %}{% else %}#wb-classes{% endif %}"><svg><use href="#books"/></svg>{% if can_create or can_manage_resources or user.is_superuser %}教学班管理{% else %}我的教学班{% endif %}</a>
-  {% if can_create or can_manage_resources %}
-  <a class="navitem" href="{% url 'create_classroom' %}"><svg><use href="#pen"/></svg>创建班级</a>
-  {% if can_manage_resources %}
-  <a class="navitem" href="{% url 'resources:index' %}"{% if request.resolver_match.namespace == 'resources' %} aria-current="location"{% endif %}><svg><use href="#folder"/></svg>教学资源中心</a>
-  <a class="navitem" href="{% url 'resources:create' %}"><svg><use href="#book"/></svg>新建教学案例</a>
-  <a class="navitem" href="{% url 'accounting_ui:index' %}"><svg><use href="#chart"/></svg>动态会计工作台</a>
+    <a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' and not classroom and not managing %} aria-current="page"{% endif %}>首页</a>
+    <a href="{% if can_create or can_manage_resources or user.is_superuser %}{% url 'manage_classes' %}{% else %}#wb-classes{% endif %}">{% if can_create or can_manage_resources or user.is_superuser %}教学班管理{% else %}我的教学班{% endif %}</a>
+    {% if can_create or can_manage_resources %}
+    <a href="{% url 'create_classroom' %}">创建班级</a>
+    {% if can_manage_resources %}
+    <a href="{% url 'resources:index' %}"{% if request.resolver_match.namespace == 'resources' %} aria-current="page"{% endif %}>教学资源中心</a>
+    <a href="{% url 'resources:create' %}">新建教学案例</a>
+    <a href="{% url 'accounting_ui:index' %}">动态会计工作台</a>
+    {% endif %}
+    {% endif %}
+    <a href="{% url 'dashboard' %}#wb-tasks">{% if can_create or can_manage_resources %}近期实训任务{% else %}我的实训任务{% endif %}</a>
+    {% if can_self_practice %}
+    <a href="{% url 'practice:home' %}">自主实训</a>
+    <a href="{% url 'practice:history' %}">历史成绩</a>
+    <a href="{% url 'practice:mistakes' %}">错题记录</a>
+    {% endif %}
   {% endif %}
-  {% endif %}
-  <a class="navitem" href="{% url 'dashboard' %}#wb-tasks"><svg><use href="#book"/></svg>{% if can_create or can_manage_resources %}近期实训任务{% else %}我的实训任务{% endif %}</a>
-  {% if can_self_practice %}
-  <a class="navitem" href="{% url 'practice:home' %}"><svg><use href="#pen"/></svg>自主实训</a>
-  <a class="navitem" href="{% url 'practice:history' %}"><svg><use href="#chart"/></svg>历史成绩</a>
-  <a class="navitem" href="{% url 'practice:mistakes' %}"><svg><use href="#folder"/></svg>错题记录</a>
-  {% endif %}
-  {% endif %}
-  <div class="navitem" title="{{ user.get_username }}"><svg><use href="#user"/></svg><span>{{ user.get_username }}</span></div>
-  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="navitem"><svg><use href="#exit"/></svg>退出系统</button></form>
-</nav>
-<main id="main" tabindex="0" aria-label="教学数据区">
-<div id="home">
-{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+  </nav>
+  <nav class="wb-page-nav" aria-label="本页导航">
+    <h2>本页</h2>
+    <a href="#wb-classes">我的班级</a>
+    {% if not admin_desk %}<a href="#wb-tasks">{% if can_create or can_manage_resources %}近期实训任务{% else %}我的实训任务{% endif %}</a>{% endif %}
+    {% if can_create %}<a href="#wb-actions">快捷操作</a>{% endif %}
+  </nav>
+  <div class="wb-account">
+    <span class="wb-account-mark" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+    <span class="wb-account-name" title="{{ user.get_username }}">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="wb-button wb-button--rail" type="submit">退出</button>
+    </form>
+  </div>
+</aside>
+{% endblock %}
+
+{% block content %}
+<header class="wb-toolbar">
+  <div class="wb-heading">
+    <span class="wb-breadcrumb" aria-hidden="true">工作台 /</span>
+    <h1>{% if admin_desk %}管理员工作台{% elif classroom %}{{ classroom.name }}{% elif managing %}教学班管理{% elif can_create %}教学工作台{% else %}学习工作台{% endif %}</h1>
+    <span class="wb-count">大数据与会计综合实训教学平台</span>
+  </div>
+  <div class="wb-toolbar-actions">
+    {% if can_create %}<a class="wb-button wb-button--primary" href="{% url 'create_classroom' %}"><span aria-hidden="true">+</span> 创建班级</a>{% endif %}
+    {% if can_manage_resources %}<a class="wb-button" href="{% url 'resources:index' %}">教学资源中心</a>{% endif %}
+  </div>
+</header>
 {% block desk_content %}
 {% if classroom %}{% include "teaching/classroom.html" %}{% elif managing %}{% include "teaching/class_manager.html" %}{% else %}
-<h2 class="slice"><svg><use href="#book"/></svg><span>我的课程</span></h2>
-<a class="course" href="{% if can_create and can_manage_resources %}{% url 'resources:index' %}{% else %}#wb-tasks{% endif %}">
-  <svg><use href="#chart"/></svg><strong>大数据与会计综合实训</strong>【{% if can_create and can_manage_resources %}进入备课{% else %}查看实训任务{% endif %}】
-</a>
-<h2 class="slice" id="wb-classes"><svg><use href="#house"/></svg><span>我的教学班</span></h2>
-<div data-section="classrooms">{% include "teaching/dashboard_classrooms.html" %}</div>
-<h2 class="slice" id="wb-tasks"><svg><use href="#book"/></svg><span>{% if can_create or can_manage_resources %}近期实训任务{% else %}我的实训任务{% endif %}</span></h2>
-{% if selected %}<p>{{ selected.name }}　<a href="{% url 'dashboard' %}#wb-tasks">查看全部任务</a></p>{% endif %}
-<table>
-<thead><tr><th>案例</th><th>班级</th><th>提交人或小组</th><th>状态</th><th>发布时间</th><th>操作</th></tr></thead>
-<tbody data-section="tasks">{% include "teaching/dashboard_tasks.html" %}</tbody>
-</table>
+<section class="wb-section" id="wb-courses" aria-labelledby="wb-courses-heading">
+  <div class="wb-section-heading"><h2 id="wb-courses-heading">我的课程</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% if can_create and can_manage_resources %}{% url 'resources:index' %}{% else %}#wb-tasks{% endif %}">大数据与会计综合实训 · {% if can_create and can_manage_resources %}进入备课{% else %}查看实训任务{% endif %}</a>
+  </div>
+</section>
+<section class="wb-section" id="wb-classes" aria-labelledby="wb-classes-heading">
+  <div class="wb-section-heading"><h2 id="wb-classes-heading">我的教学班</h2></div>
+  <div class="wb-class-grid" data-section="classrooms">{% include "teaching/dashboard_classrooms.html" %}</div>
+</section>
+<section class="wb-section" id="wb-tasks" aria-labelledby="wb-tasks-heading">
+  <div class="wb-section-heading">
+    <h2 id="wb-tasks-heading">{% if can_create or can_manage_resources %}近期实训任务{% else %}我的实训任务{% endif %}</h2>
+    {% if selected %}<span class="wb-count">{{ selected.name }}　<a href="{% url 'dashboard' %}#wb-tasks">查看全部任务</a></span>{% endif %}
+  </div>
+  <div class="scroll-table wb-table" role="region" aria-label="实训任务列表" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">案例</th><th scope="col">班级</th><th scope="col">提交人或小组</th><th scope="col">状态</th><th scope="col">发布时间</th><th scope="col">操作</th></tr></thead>
+      <tbody data-section="tasks">{% include "teaching/dashboard_tasks.html" %}</tbody>
+    </table>
+  </div>
+</section>
+{% if can_create %}
+<section class="wb-section" id="wb-actions" aria-labelledby="wb-actions-heading">
+  <div class="wb-section-heading"><h2 id="wb-actions-heading">快捷操作</h2></div>
+  <div class="wb-quick">
+    <a class="wb-button" href="{% url 'create_classroom' %}">创建班级</a>
+    {% if can_manage_resources %}
+    <a class="wb-button" href="{% url 'resources:create' %}">新建教学案例</a>
+    <a class="wb-button" href="{% url 'resources:index' %}">教学资源中心</a>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 {% endif %}
 {% endblock %}
-</div>
-</main>
-</div>
-<script>{% include "teaching/hd-desk.js" %}{% include "teaching/load_batches.js" %}</script>
-</body>
-</html>
+<script>{% include "teaching/load_batches.js" %}</script>
+{% endblock %}

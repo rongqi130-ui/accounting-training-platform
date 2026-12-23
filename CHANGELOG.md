@@ -1,5 +1,15 @@
 # 版本变更
 
+## 2026-12-23 · 全站统一为深色侧栏蓝白现代风 UI（仅本仓库）
+
+- 按「现代风同步到 GitHub，Gogs 保持原样」的要求，仅在本仓库应用深色侧栏蓝白现代风（设计令牌：深色侧栏 `#13161c`、主蓝 `#0d368b`、画布 `#f6f7f9`、纸面 `#fff`、4px 圆角、13px 正文、224px 侧栏、48px 工具栏、高密度表格），不触碰 Gogs 开发主库 `release/v0.3.0-final` @ `2210598`。
+- 采用「样式层手术」策略，保留 5110c52 以来的全部业务功能、DOM、JS 与模板增量，仅替换蓝天覆盖层：
+  - `teaching/base.html` 移除 `classic.css`／`.campus` 蓝天顶栏注入，补齐 `page_styles`／`extra_styles`／`workspace_theme` 模板块占位；`dashboard.html` 改为继承根模板的 `.wb-rail` + `.wb-toolbar` 现代风工作台外壳，保留管理员、教师、学生全部功能入口与 `desk_content` 分支；`registration/login.html` 改为 `.login-shell`／`.login-intro`／`.login-form` 现代风登录页，保留 `form.role` 身份单选、`login_calculator` 计算器入口与院校名称。
+  - `teaching/dashboard.css` 追加教学管理子视图（班级详情、教学班管理、任务表）的现代风兼容样式；`teaching/resources/index.css` 改写为现代风；`hd-training.css`／`hd-training.html`／`hd-roles.css`／`hd-practice.css` 全部去蓝天化，`hd-training.html` 清空蓝天横幅与卡通图标注入脚本；403／404／500 移除 `classic.css`／`campus.css` 与蓝天顶栏。
+  - 为消除块名冲突，`accounting_ui` 系列把内层样式块改名为 `accounting_extra_css`，其子页面 CSS 正常在 `<style>` 内加载。
+- 同步更新 UI 相关断言：`teaching/test_hd_training.py`、`finance_roles/tests.py`、`practice/tests.py` 的蓝天横幅断言改为现代风 `.wb-rail`；管理员首页导航不再出现学生专属「我的实训任务」；登录页保留院校名称。
+- 验证：全量 Django 1159 项通过（26 跳过、0 失败）；使用隔离演示库真实渲染并 Chrome 截图逐页核验教师／学生首页、教学资源中心、教学班管理、班级详情、动态会计工作台、财务分岗、自主实训、任务详情、登录与 403 页面，统一呈现代风且无错位。
+
 ## 2026-12-23 · 网络入口解绑与可选 IP 访问限制（候选增量）
 
 - 去除部署配置对校园网 IP 的硬编码绑定：`deploy/linux/prod/nginx-campus.conf` 改为全接口 `listen 8444;`／`server_name _;`，公开入口仅由 `ACCOUNTING_PUBLIC_ORIGIN` 决定；`preflight.sh`、`deploy-nginx-dual-waitress.sh`、`rollback-to-single-waitress.sh` 移除 `PUBLIC_IP` 默认值，改为从 `ACCOUNTING_PUBLIC_ORIGIN` 读取并仅用 `PROBE_HOST`（默认 `127.0.0.1`）做本地探针；`deploy/ubuntu/campus-http.sh` 的监听地址与 `ALLOWED_HOSTS` 改由 `ACCOUNTING_PUBLIC_HOST` 提供。项目不再绑定校园网 IP。

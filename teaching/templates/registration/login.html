@@ -1,60 +1,53 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 · 大数据与会计综合实训教学平台</title>
-<style>{% include "registration/hd-login.css" %}</style>
-</head>
-<body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
-<linearGradient id="frameBlue" x2="0" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#96c7f1"/></linearGradient>
-<linearGradient id="tile" x2="0" y2="1"><stop stop-color="#fffbb3"/><stop offset="1" stop-color="#eca343"/></linearGradient>
-<linearGradient id="redRoof" x2=".2" y2="1"><stop stop-color="#ffab61"/><stop offset=".5" stop-color="#dc4820"/><stop offset="1" stop-color="#932819"/></linearGradient>
-<radialGradient id="leaf" cx=".28" cy=".2" r=".86"><stop stop-color="#d4f769"/><stop offset=".6" stop-color="#6aba38"/><stop offset="1" stop-color="#217b42"/></radialGradient>
-<linearGradient id="window" x2=".45" y2="1"><stop stop-color="#28639b"/><stop offset=".62" stop-color="#7bd5ff"/><stop offset=".65" stop-color="#c1f2ff"/><stop offset="1" stop-color="#3d9ac9"/></linearGradient>
-
-<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fffcdc"/><stop offset=".5" stop-color="#ffd640"/><stop offset="1" stop-color="#e98708"/></linearGradient>
-<linearGradient id="ice" x2=".3" y2="1"><stop stop-color="#85ddff"/><stop offset="1" stop-color="#0570cd"/></linearGradient>
-<linearGradient id="page" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#fffbd8"/><stop offset="1" stop-color="#ddac41"/></linearGradient>
-<radialGradient id="ball" cx=".35" cy=".2" r=".8"><stop stop-color="white"/><stop offset=".5" stop-color="#6ce2fd"/><stop offset="1" stop-color="#1553bf"/></radialGradient>
-<symbol id="user" viewBox="0 0 32 32"><path fill="url(#gold)" stroke="#ca790a" d="M5 24Q7 14 16 15T28 25L17 31Z"/><circle cx="16" cy="11" r="9" fill="url(#ball)"/><path fill="#fff" d="M10 19L16 22L22 19L18 26L16 23L14 26Z"/></symbol>
-<symbol id="lock" viewBox="0 0 32 32"><path d="M7 16V10A9 9 0 0 1 25 10V16" fill="none" stroke="#33466a" stroke-width="4"/><path d="M7 16V10A9 9 0 0 1 25 10V16" fill="none" stroke="#f4fcff" stroke-width="2"/><rect x="4" y="13" width="24" height="17" rx="2" fill="url(#ice)" stroke="#1b3362"/><path fill="#393566" d="M5 23L27 15V29H5Z"/><path d="M14 25L15 21A3 3 0 1 1 17 21L18 25Z" fill="#fff6b0"/><path stroke="#ffc956" stroke-width="2" d="M6 26l3 3m2-3 3 3m2-3 3 3m2-3 3 3"/></symbol>
-</defs></svg>
-<section id="login" aria-label="会计实训登录"><svg class="air" viewBox="0 0 720 447" preserveAspectRatio="none" aria-hidden="true">
-<path fill="#fff" opacity=".095" d="M0 359Q460 286 720 180V222Q522 282 0 376ZM0 337Q278 271 720 246V252Q409 265 0 356Z"/>
-<g stroke="#fff" opacity=".11" fill="none"><circle cx="49" cy="32" r="5"/><circle cx="62" cy="32" r="5"/><circle cx="75" cy="32" r="5"/><circle cx="581" cy="14" r="5"/><circle cx="594" cy="14" r="5"/><circle cx="607" cy="14" r="5"/><path d="M0 359Q311 303 720 227M0 351Q380 263 720 232"/></g>
-<path fill="#006dc0" opacity=".07" d="M597 0L687 116L620 0ZM77 179L139 0L108 0Z"/></svg>
-<form method="post" id="sheet">
-{% csrf_token %}
-<input type="hidden" name="next" value="{{ next }}"><div class="welcome">Welcome to</div><div class="mirror" aria-hidden="true"><img class="calculator" alt="" src="{% url 'login_calculator' %}"></div>
-
-<div class="school">山东外国语职业技术大学</div><div class="glass"><img class="calculator" alt="会计计算器" width="159" height="203" src="{% url 'login_calculator' %}"></div>
-<div class="platform">大数据与会计综合实训教学平台</div>
-<div class="sign">用户登录 <span>│ LOGIN</span></div>
-<svg aria-hidden="true" class="ico" style="top:222px"><use href="#user" width="100%" height="100%"/></svg><svg aria-hidden="true" class="ico" style="top:254px"><use href="#lock" width="100%" height="100%"/></svg>
-<label for="account" class="caption" style="top:228px">用户名:</label>
-
-<input class="field" id="account" name="username" autocomplete="username" value="{{ form.username.value|default_if_none:'' }}" required maxlength="150">
-<label for="secret" class="caption" style="top:265px">密　码:</label>
-<input class="field" id="secret" name="password" type="password" autocomplete="current-password" required>
-<div id="roles" role="radiogroup" aria-label="身份（可选，默认自动识别）">
-{% for value,label in form.role.field.choices %}
-<label><input type="radio" name="role" value="{{ value }}"{% if form.role.value == value %} checked{% endif %}>{{ label }}</label>
-{% endfor %}
+{% extends "teaching/base.html" %}
+{% block title %}登录 · 大数据与会计综合实训教学平台{% endblock %}
+{% block body_class %}login-view{% endblock %}
+{% block page_styles %}
+<style>
+.login-school { margin: .75rem 0 0; color: #aeb6c6; font-size: 12px; letter-spacing: .04em; }
+.role-choices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: .3rem; }
+.role-choices label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-size: 12px; cursor: pointer; }
+.role-choices input[type="radio"] { accent-color: var(--accent); }
+.login-calc { margin-top: 12px; width: 72px; height: auto; border-radius: var(--radius); opacity: .9; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="login-shell">
+  <div class="login-intro">
+    <span class="brand-mark" aria-hidden="true">账</span>
+    <p class="login-school">山东外国语职业技术大学</p>
+    <h1>大数据与会计<br>综合实训教学平台</h1>
+    <p>面向基础会计与财务分岗实训。请使用教学平台账号登录工作台。</p>
+    <div class="ledger-illustration" aria-hidden="true"></div>
+    <img class="login-calc" alt="会计计算器" width="72" height="92" src="{% url 'login_calculator' %}">
+  </div>
+  <div class="login-form">
+    <h2>登录工作台</h2>
+    {% if form.errors %}
+    <ul class="errorlist" role="alert"><li>{% if form.role.errors %}请核对所选身份{% else %}请核对用户名和密码{% endif %}</li></ul>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-field">
+        <label for="account">用户名</label>
+        <input id="account" name="username" type="text" autocomplete="username" value="{{ form.username.value|default_if_none:'' }}" required maxlength="150">
+      </div>
+      <div class="form-field">
+        <label for="secret">密码</label>
+        <input id="secret" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      {% if form.role.field.choices %}
+      <div class="form-field">
+        <span class="helptext">身份（可选，默认自动识别）</span>
+        <div id="roles" class="role-choices" role="radiogroup" aria-label="身份（可选，默认自动识别）">
+          {% for value,label in form.role.field.choices %}
+          <label><input type="radio" name="role" value="{{ value }}"{% if form.role.value == value %} checked{% endif %}>{{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      <button type="submit">登录工作台</button>
+    </form>
+  </div>
 </div>
-<button id="enter" type="submit" aria-label="登录工作台">登　录</button>
-{% if form.errors %}<div class="error" role="alert">{% if form.role.errors %}请核对所选身份{% else %}请核对用户名和密码{% endif %}</div>{% endif %}
-</form>
-</section>
-<script>
-const sheet = document.getElementById('sheet');
-function resizeLogin() {
-  const fit = Math.min(innerWidth / 720, innerHeight / 447);
-  sheet.style.setProperty('--s', Math.min(1.05, fit));
-}
-window.addEventListener('resize', resizeLogin);
-resizeLogin();
-</script>
-</body>
-</html>
+{% endblock %}

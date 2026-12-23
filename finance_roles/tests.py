@@ -186,7 +186,7 @@ class B01FlowTests(TestCase):
         self.assign()
         self.client.force_login(self.maker)
         page = self.client.get(self.workbench)
-        self.assertContains(page, 'class="training-banner"')
+        self.assertContains(page, 'class="wb-rail"')
         self.assertContains(page, "当前身份　制单岗")
         self.assertNotContains(page, reverse("classroom", args=[self.classroom.pk]))
         self.assertContains(page, 'value="apply"')

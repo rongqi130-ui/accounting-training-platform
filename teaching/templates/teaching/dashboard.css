@@ -293,3 +293,105 @@
   .wb-summary > div { padding-inline: 6px; }
   .wb-section { margin-inline: 12px; }
 }
+
+/* 教学管理子视图（班级详情、教学班管理、任务表）现代风样式 */
+.teacher-workbench .cd, .teacher-workbench .cm-bar { min-width: 0; }
+.teacher-workbench .slice svg, .teacher-workbench .row svg, .teacher-workbench .course svg { display: none; }
+.teacher-workbench .slice {
+  display: flex; align-items: center; gap: 6px; min-height: 28px;
+  margin: 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--wb-ink);
+}
+.teacher-workbench .slice span, .teacher-workbench .slice > span { border: 0; padding: 0; }
+.teacher-workbench .slice a { color: var(--wb-blue); text-decoration: none; }
+.teacher-workbench .slice a:hover { text-decoration: underline; }
+.teacher-workbench .cm-bar {
+  position: static; padding: 12px 16px 0; background: transparent;
+}
+.teacher-workbench .cm-bar > p { margin: 4px 0 10px; color: var(--wb-muted); font-size: 12px; }
+.teacher-workbench .cm-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px;
+  border-bottom: 1px solid var(--wb-divider);
+}
+.teacher-workbench .cm-tabs a {
+  display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: transparent; color: var(--wb-muted); font-size: 12px; font-weight: 500;
+  text-decoration: none;
+}
+.teacher-workbench .cm-tabs a:hover { color: var(--wb-blue); background: var(--wb-subtle); }
+.teacher-workbench .cm-tabs a[aria-current="page"] {
+  border-bottom-color: var(--wb-blue); color: var(--wb-blue); font-weight: 600; background: transparent;
+}
+.teacher-workbench .cm-filter, .teacher-workbench .cd-edit {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 16px 10px; padding: 8px 12px;
+  border: 1px solid var(--wb-divider); border-radius: var(--wb-radius); background: var(--wb-paper);
+  font-size: 12px;
+}
+.teacher-workbench .cd-edit { display: block; }
+.teacher-workbench .cd-edit p { margin: 4px 0; }
+.teacher-workbench .cm-filter label { display: inline-flex; align-items: center; gap: 6px; color: var(--wb-muted); }
+.teacher-workbench .cm-filter input, .teacher-workbench .cd select, .teacher-workbench .cd-edit select {
+  border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+  padding: 4px 8px; font: 12px/18px inherit; color: var(--wb-ink); background: var(--wb-paper);
+}
+.teacher-workbench .cm-filter input[type="search"] { width: 180px; max-width: 100%; }
+.teacher-workbench .cm-filter input:focus, .teacher-workbench .cd select:focus { border-color: var(--wb-blue); outline: 2px solid var(--wb-selection); }
+.teacher-workbench .cm-filter button, .teacher-workbench .cd-edit button,
+.teacher-workbench .cm-filter a.wb-button {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px;
+  border: 1px solid var(--wb-blue); border-radius: var(--wb-radius);
+  background: var(--wb-blue); color: #fff; font: 500 12px/18px inherit; text-decoration: none; cursor: pointer;
+}
+.teacher-workbench .cm-filter button:hover, .teacher-workbench .cd-edit button:hover { background: var(--wb-blue-hover); }
+.teacher-workbench .cm-filter > a:not(.wb-button), .teacher-workbench .cd td a {
+  color: var(--wb-blue); text-decoration: none; font-size: 12px;
+}
+.teacher-workbench .cm-filter > a:not(.wb-button):hover,
+.teacher-workbench .cd td a:hover { text-decoration: underline; }
+.teacher-workbench .cm-list button, .teacher-workbench .cm-list .more button {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 2px 9px;
+  border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+  background: var(--wb-paper); color: var(--wb-blue);
+  font: 500 12px/18px inherit; cursor: pointer;
+}
+.teacher-workbench .cm-list button:hover, .teacher-workbench .cm-list .more button:hover {
+  background: var(--wb-subtle); border-color: var(--wb-blue-hover);
+}
+.teacher-workbench .cm-filter span { margin-left: auto; color: var(--wb-muted); font-size: 12px; }
+.teacher-workbench .cd > p { margin: 0 16px 10px; color: var(--wb-muted); font-size: 12px; }
+.teacher-workbench .cd h3.slice { margin: 4px 16px 8px; }
+.teacher-workbench .wb-class-grid { padding: 0; }
+.teacher-workbench .row, .teacher-workbench .course {
+  display: grid; gap: 2px; box-sizing: border-box; width: auto; min-width: 0; min-height: 0;
+  margin: 0; padding: 10px 12px; border: 1px solid var(--wb-divider); border-radius: var(--wb-radius);
+  background: var(--wb-paper); color: var(--wb-ink); font-size: 12px; line-height: 18px; text-decoration: none;
+}
+.teacher-workbench .row strong, .teacher-workbench .course strong { font-size: 13px; font-weight: 600; }
+.teacher-workbench .row:hover, .teacher-workbench .course:hover { border-color: var(--wb-blue-hover); background: var(--wb-subtle); }
+.teacher-workbench .more, .teacher-workbench .more td {
+  padding: 8px; border: 0; text-align: center; font-size: 12px;
+}
+.teacher-workbench .more button, .teacher-workbench .more a {
+  color: var(--wb-blue); background: none; border: 0; font: 500 12px/18px inherit;
+  text-decoration: none; cursor: pointer;
+}
+.teacher-workbench .more button:hover, .teacher-workbench .more a:hover { text-decoration: underline; }
+.teacher-workbench .cd table, .teacher-workbench .cm-list, .teacher-workbench .wb-section table {
+  width: 100%; border-collapse: collapse; font-size: 12px; line-height: 18px;
+  background: var(--wb-paper);
+}
+.teacher-workbench .cd table, .teacher-workbench .cm-list {
+  border: 1px solid var(--wb-divider); border-radius: var(--wb-radius); overflow: hidden;
+  margin: 0 16px 16px; width: calc(100% - 32px);
+}
+.teacher-workbench th, .teacher-workbench td {
+  padding: 7px 8px; border: 1px solid var(--wb-divider); text-align: left; overflow-wrap: anywhere;
+}
+.teacher-workbench thead th { background: var(--wb-subtle); color: var(--wb-muted); font-weight: 500; }
+.teacher-workbench tbody tr:hover { background: var(--wb-subtle); }
+.teacher-workbench td:last-child, .teacher-workbench th:last-child { white-space: nowrap; }
+.teacher-workbench .cd .errorlist { color: #b42318; margin: 2px 0; padding: 0; list-style: none; font-size: 12px; }
+.teacher-workbench .cm-list strong, .teacher-workbench .cd td strong { color: var(--wb-blue); font-weight: 600; }
+.teacher-workbench .wb-table .more td { border: 0; }
+

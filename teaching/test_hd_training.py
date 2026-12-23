@@ -26,9 +26,9 @@ class TrainingWorkspaceTests(TestCase):
         for name, anchor in (("create_classroom", "classroom-form"), ("assign_dynamic", "assign-form")):
             with self.subTest(page=name):
                 page = self.client.get(reverse(name))
-                self.assertContains(page, 'class="training-banner"', count=1)
+                self.assertContains(page, 'class="wb-rail"', count=1)
                 self.assertContains(page, f'id="{anchor}"', count=1)
-                self.assertContains(page, 'aria-controls="training-menu"', count=1)
+                self.assertContains(page, 'class="wb-main-nav"', count=1)
 
     def test_workspace_pages(self):
         self.client.force_login(self.student)
@@ -36,7 +36,7 @@ class TrainingWorkspaceTests(TestCase):
                      "general-ledger", "trial-balance", "report-balance-sheet", "report-income-statement"):
             with self.subTest(page=name):
                 page = self.client.get(reverse("student_ui:" + name, args=[self.book.pk]))
-                self.assertContains(page, 'class="training-banner"', count=1)
+                self.assertContains(page, 'class="wb-rail"', count=1)
                 self.assertContains(page, reverse("task", args=[self.task.pk]))
                 self.assertNotContains(page, 'href="' + reverse("resources:index"))
                 if name == "voucher-new":

@@ -1,6 +1,6 @@
 {% extends "teaching/accounting_ui/base.html" %}
 {% block title %}凭证列表 · 动态会计工作台{% endblock %}
-{% block extra_styles %}{% include "teaching/accounting_ui/vouchers.css" %}{% endblock %}
+{% block accounting_extra_css %}{% include "teaching/accounting_ui/vouchers.css" %}{% endblock %}
 {% block accounting_title %}凭证列表{% endblock %}
 {% block accounting_data %} data-book-id="{{ book_id }}" data-book-detail="{{ book_detail }}"
      data-voucher-collection="{{ voucher_collection }}" data-voucher-context="{{ voucher_context }}"

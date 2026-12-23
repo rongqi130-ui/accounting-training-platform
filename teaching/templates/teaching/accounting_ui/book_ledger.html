@@ -1,7 +1,7 @@
 {% extends "teaching/accounting_ui/base.html" %}
 {% block title %}{{ ledger_title }} · 动态会计工作台{% endblock %}
 {% block accounting_title %}{{ ledger_title }}{% endblock %}
-{% block extra_styles %}{% include "teaching/accounting_ui/book_ledger.css" %}{% endblock %}
+{% block accounting_extra_css %}{% include "teaching/accounting_ui/book_ledger.css" %}{% endblock %}
 {% block accounting_data %} data-book-id="{{ book_id }}" data-ledger-kind="{{ ledger_kind }}"
      data-ledger-query="{{ ledger_query }}" data-account-ledger="{{ account_ledger_page }}"
      data-capacity-service='{"vouchers":"query","dimensions":["vouchers","lines","accounts","depth","response"]}'{% endblock %}

@@ -344,7 +344,7 @@ class SelfPracticeTests(TestCase):
         for name in ("history", "mistakes"):
             url = reverse("practice:" + name)
             first = self.client.get(url)
-            self.assertContains(first, 'class="training-banner"')
+            self.assertContains(first, 'class="wb-rail"')
             self.assertContains(first, "data-attempt=", count=20)
             self.assertContains(first, 'href="?page=2"')
             rest = self.client.get(url, {"page": 2, "section": "rows"})
